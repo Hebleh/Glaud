@@ -1,6 +1,6 @@
 # Finishing Glaud on a Mac
 
-**Nobody has run Glaud on a Mac yet.** This page has everything that is left to do there, in the order to do it. Tick things off as you go, and write what you find under [Results](#results).
+**Glaud has now run on a Mac, but not yet in a real class or call.** This page has everything that is left to do there, in the order to do it. Tick things off as you go, and write what you find under [Results](#results).
 
 What could be checked on a Windows PC:
 
@@ -355,7 +355,7 @@ These are known without testing. The most useful come first.
 - [ ] **Import M4A and MP3 files.** Glaud needs ffmpeg for them. Even with ffmpeg from Homebrew it will most likely say that ffmpeg is missing, because apps that are not started from a terminal do not look in `/opt/homebrew/bin`. Every Mac can already convert these files, so try this before ffmpeg in `importAudioFile` in `DesktopAudio.kt`:
 
   ```bash
-  afconvert -f WAVE -d LEI16@16000 -c 1 memo.m4a memo.wav
+  afconvert -f WAVE -d LEI16@16000 -c 1 --mix memo.m4a memo.wav
   ```
 
 - [ ] **Say which microphone is used.** macOS switches to AirPods when they connect, and Glaud uses what macOS uses when the recording starts. For a call that is right. For a class, the Mac's own microphones are probably better. Show the name on the card, and consider always using the built-in ones for classes, as the phone already does.
@@ -497,4 +497,15 @@ Write down what happened, also when it went well. Leave out anything personal.
 
 | Date | Step | Mac and macOS | Result |
 |---|---|---|---|
-| | | | |
+| 2026-12-25 | 2 | M3, 16 GB, macOS 26.6.2 | The microphone entry was missing from the signature, as expected. With `mac.entitlements` macOS asks, and the microphone works. |
+| 2026-12-25 | 3 | M3, 16 GB, macOS 26.6.2 | All 21 checks pass. Two failed at first, because packaging had taken away the right to run from `glaud-capture` and `llama-server`. |
+| 2026-12-25 | 5 | M3, 16 GB, macOS 26.6.2 | Asked for the microphone and, 4 seconds later, for the Mac's sound. Sound was there from the first moment. **Not tried:** answering late or refusing, and listening to a recording. |
+| 2026-12-25 | 5 | M3, 16 GB, macOS 26.6.2 | 233 s by the clock, 233.9 s saved. |
+| 2026-12-25 | 6 | M3, 16 GB, macOS 26.6.2 | Went on recording with the window closed. Longer runs are not done yet. |
+| 2026-12-25 | 7 | M3, 16 GB, macOS 26.6.2 | Killed with `kill -9`, with the real microphone: saving sound again after 1.9 s, 1.3 s noted as missing. Finder stayed in front and no window opened. |
+| 2026-12-25 | 7 | M3, 16 GB, macOS 26.6.2 | **Quit** in the menu is refused while recording, and the window says why. |
+| 2026-12-25 | 9 | M3, 16 GB, macOS 26.6.2 | A sentence played by the Mac is in the recording, also **with the volume at zero and muted**. No call has been tried. |
+| 2026-12-25 | 10 | M3, 16 GB, macOS 26.6.2 | Speech model on a synthetic lecture of 65 s: 1.0% of the words wrong up close and 2.9% from far away, 18 and 31 times faster than real time. |
+| 2026-12-25 | 14 | M3, 16 GB, macOS 26.6.2 | M4A, MP3, FLAC, MP4 and MOV convert with `afconvert`. Without `--mix` it drops one side of some stereo files. |
+| 2026-12-25 | 14 | M3, 16 GB, macOS 26.6.2 | Signed with a certificate made on this Mac, the app kept its permissions after a new build. |
+| 2026-12-25 | 14 | M3, 16 GB, macOS 26.6.2 | **Settings** and **Window**, **Close** work from the menu bar while recording. Nobody has pressed the shortcut keys yet. |

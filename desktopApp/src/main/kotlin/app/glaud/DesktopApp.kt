@@ -87,7 +87,9 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         glaud.recorder.onProblem = { alert("Check your recording", it) }
         scope.launch {
             val silence = "No sound is coming in. Check the microphone, and whether this computer lets Glaud use it."
-            val watch = RecordingWatch(silenceMs = 20_000, silence, freeBytes = { root.usableSpace }, alert = ::alert)
+            val permission = if (CaptureHelper.isMac) " Also check that Glaud is on under System Settings, Privacy & Security, Screen & System Audio Recording." else ""
+            val computerSilence = "This computer has been silent. If you can hear a call, play it through the speakers, so that the microphone picks it up.$permission"
+            val watch = RecordingWatch(silenceMs = 20_000, silence, computerSilence, freeBytes = { root.usableSpace }, alert = ::alert)
             while (true) {
                 watch.check(glaud.recorder.live.value)
                 delay(1_000)

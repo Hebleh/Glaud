@@ -8,6 +8,8 @@ class RecordingWatch(
     /** How long total silence may last. On computers, noise filters cause it whenever nobody speaks. */
     private val silenceMs: Long,
     private val silence: String,
+    /** What to say when a computer records its own sound, but there is none. That is normal in a meeting without a call. */
+    private val computerSilence: String = "",
     private val freeBytes: () -> Long,
     private val clear: () -> Unit = {},
     private val alert: (title: String, text: String) -> Unit,
@@ -16,6 +18,8 @@ class RecordingWatch(
     private var alerted: String? = null
     private var alertedAt = 0L
     private var pausedSince: Long? = null
+    private var computerSilentSince: Long? = null
+    private var computerAlerted = false
     private var spaceCheckedAt: Long? = null
     private var spaceAlerted = false
 
@@ -26,6 +30,7 @@ class RecordingWatch(
     fun check(live: LiveRecording?, blocked: String? = null, onCall: Boolean = false, now: Long = steadyClockMs()) {
         checkSound(live, blocked, onCall, now)
         checkPause(live, now)
+        checkComputer(live, now)
         checkSpace(live, now)
     }
 
@@ -56,6 +61,17 @@ class RecordingWatch(
         }
     }
 
+    /** Says it once, and again only if the sound had come back in between. */
+    private fun checkComputer(live: LiveRecording?, now: Long) {
+        if (live?.computerHeard != false) computerAlerted = false
+        if (live?.computerHeard != false || live.paused || computerAlerted) {
+            computerSilentSince = null
+        } else if (now - (computerSilentSince ?: now.also { computerSilentSince = it }) >= COMPUTER_MS) {
+            computerAlerted = true
+            alert("Only the microphone so far", computerSilence)
+        }
+    }
+
     private fun checkSpace(live: LiveRecording?, now: Long) {
         if (live == null) {
             spaceCheckedAt = null
@@ -74,6 +90,7 @@ class RecordingWatch(
     private companion object {
         const val PROBLEM_MS = 7_000L // on top of the few seconds it takes to notice
         const val REMIND_MS = 3 * 60_000L
+        const val COMPUTER_MS = 60_000L
         const val LOW_SPACE = 300L shl 20
         const val BYTES_PER_HOUR = 15L shl 20
     }

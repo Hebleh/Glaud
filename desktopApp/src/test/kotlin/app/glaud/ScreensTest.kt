@@ -121,6 +121,14 @@ class ScreensTest {
     }
 
     @Test
+    fun showsWhetherTheComputerIsHeard() {
+        app.startRecording(RecordingKind.Meeting)
+        runBlocking { withTimeout(5_000) { app.glaud.recorder.live.first { it?.computerHeard == false } } }
+        draw("computer-meeting", 1680, 1110)
+        app.glaud.recorder.stop()
+    }
+
+    @Test
     fun relayScriptIsReadyToPaste() {
         val script = app.relayScript()
         assertTrue(Regex("const SECRET = '[0-9a-f]{64}';").containsMatchIn(script), script.take(600))

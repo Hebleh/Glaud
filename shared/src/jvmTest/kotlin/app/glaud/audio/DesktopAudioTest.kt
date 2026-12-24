@@ -6,9 +6,16 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.SequenceInputStream
+import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import javax.sound.sampled.LineUnavailableException
+import javax.sound.sampled.TargetDataLine
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -17,6 +24,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,23 +59,112 @@ class DesktopAudioTest {
         assertTrue(rms(tooHigh.copyOfRange(1_000, 15_000)) < 0.005f)
     }
 
-    /** Plays the part of the helper: a header, half a second of tone, then "device changed". */
-    private class FakeHelper(private val code: Int, amplitude: Float) : Process() {
-        private val audio = ByteBuffer.allocate(24_000 * 2 * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
-            repeat(24_000) { i -> repeat(2) { putFloat(amplitude * sin(i * 0.05).toFloat()) } }
-        }.array()
+    /** Plays the part of the helper: a header, then a tone of [loudness] for so many seconds each. Ends with [code] at once, or when told to. */
+    private class FakeHelper(private val code: Int, vararg loudness: Pair<Float, Double>, private val staysOpen: Boolean = false) : Process() {
+        private val audio = loudness.map { (amplitude, seconds) ->
+            ByteBuffer.allocate((48_000 * seconds).toInt() * 2 * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
+                repeat(capacity() / 8) { i -> repeat(2) { putFloat(amplitude * sin(i * 0.05).toFloat()) } }
+            }.array()
+        }
+        val allRead = CountDownLatch(1)
+        private val ended = CountDownLatch(1)
+        private val end = object : InputStream() {
+            override fun read(): Int {
+                allRead.countDown()
+                if (staysOpen) ended.await()
+                return -1
+            }
+        }
+
         override fun getOutputStream(): OutputStream = OutputStream.nullOutputStream()
-        override fun getInputStream(): InputStream = ByteArrayInputStream("GLAUD 48000 2\n".encodeToByteArray() + audio)
+        override fun getInputStream(): InputStream =
+            SequenceInputStream(ByteArrayInputStream(audio.fold("GLAUD 48000 2\n".encodeToByteArray()) { a, b -> a + b }), end)
         override fun getErrorStream(): InputStream = InputStream.nullInputStream()
         override fun waitFor() = code
         override fun exitValue() = code
-        override fun destroy() = Unit
+        override fun destroy() = ended.countDown()
+    }
+
+    private fun ShortArray.secondsOfTone() = count { abs(it.toInt()) > 1_600 } / 16_000.0 / 0.938 // the rest is on its way through zero
+
+    /** What is recorded within [seconds] after the computer has played [loudness] all at once. */
+    private fun recordAfter(seconds: Int, vararg loudness: Pair<Float, Double>): ShortArray {
+        val helper = FakeHelper(code = 0, *loudness, staysOpen = true)
+        val recorded = ShortArray(SAMPLE_RATE * seconds)
+        ComputerAudio { helper }.use { computer ->
+            assertTrue(helper.allRead.await(20, TimeUnit.SECONDS))
+            for (at in recorded.indices step 1_600) ShortArray(1_600).also { computer.mixInto(it, it.size) }.copyInto(recorded, at)
+        }
+        return recorded
+    }
+
+    @Test
+    fun keepsAllOfACallWhenTheMicrophoneArrivesLate() {
+        assertEquals(12.0, recordAfter(12, 0.5f to 12.0).secondsOfTone(), 0.1)
+    }
+
+    @Test
+    fun makesUpForADelayDuringAPause() {
+        val recorded = recordAfter(12, 0.5f to 6.0, 0f to 4.0, 0.5f to 2.0)
+        assertEquals(8.0, recorded.secondsOfTone(), 0.1)
+        assertEquals(2.0, recorded.copyOfRange(SAMPLE_RATE * 6, SAMPLE_RATE * 9).secondsOfTone(), 0.1, "the pause was not used to catch up")
+    }
+
+    @Test
+    fun knowsWhetherTheComputerIsHeard() {
+        fun heard(helper: FakeHelper): Boolean? = MixedSource(SilentSource(), ComputerAudio { helper }).use { source ->
+            assertTrue(helper.allRead.await(20, TimeUnit.SECONDS))
+            source.computerHeard
+        }
+        assertEquals(true, heard(FakeHelper(code = 0, 0.1f to 1.0, staysOpen = true)))
+        assertEquals(false, heard(FakeHelper(code = 0, 0f to 1.0, staysOpen = true))) // a Mac without the permission
+        assertNull(SilentSource().computerHeard)
+
+        val starts = AtomicInteger()
+        ComputerAudio { if (starts.getAndIncrement() == 0) FakeHelper(code = 3, 0.1f to 1.0) else null }.use { computer ->
+            val until = System.nanoTime() + 10_000_000_000
+            while (starts.get() < 2 && System.nanoTime() < until) Thread.sleep(20)
+            Thread.sleep(50)
+            assertEquals(false, computer.heard, "it was heard before, but not since")
+        }
+    }
+
+    /** A microphone with [seconds] of sound, after which it is as good as unplugged. */
+    private fun fakeMicrophone(seconds: Double, onClose: () -> Unit = {}): TargetDataLine {
+        var left = (SAMPLE_RATE * 2 * seconds).toInt()
+        return Proxy.newProxyInstance(javaClass.classLoader, arrayOf(TargetDataLine::class.java)) { _, method, arguments ->
+            when (method.name) {
+                "available" -> left
+                "read" -> (arguments[2] as Int).also {
+                    check(it <= left) { "would wait forever" }
+                    (arguments[0] as ByteArray).fill(1, 0, it)
+                    left -= it
+                }
+                "close" -> onClose()
+                else -> null
+            }
+        } as TargetDataLine
+    }
+
+    @Test
+    fun switchesToAnotherMicrophoneWhenOneIsUnplugged() {
+        var closed = 0
+        val lines = ArrayDeque(listOf(fakeMicrophone(1.0) { closed++ }, null, fakeMicrophone(2.0)))
+        val source = MicrophoneSource { lines.removeFirst() ?: throw LineUnavailableException() }
+        assertTrue(source.isConnected)
+        val until = System.nanoTime() + 8_000_000_000
+        var samples = 0
+        while (samples < SAMPLE_RATE * 3 && System.nanoTime() < until) samples += source.read(ShortArray(1_600))
+        assertEquals(SAMPLE_RATE * 3, samples)
+        assertEquals(1, closed)
+        source.close()
+        assertEquals(-1, source.read(ShortArray(1_600)))
     }
 
     @Test
     fun mixesComputerAudioAndRestartsWhenHeadphonesAreSwapped() {
         var starts = 0
-        val computer = ComputerAudio { if (starts++ < 2) FakeHelper(code = 3, amplitude = 0.5f) else null }
+        val computer = ComputerAudio { if (starts++ < 2) FakeHelper(code = 3, 0.5f to 0.5) else null }
         val heard = FloatArray(16_000 * 2)
         val source = MixedSource(SilentSource(), computer)
         var filled = 0

@@ -9,7 +9,7 @@ class RecordingWatchTest {
     private var cleared = 0
     private var free = Long.MAX_VALUE
     private var second = 0L
-    private val watch = RecordingWatch(silenceMs = 7_000, silence = "silence", freeBytes = { free }, clear = { cleared++ }) { title, text -> alerts += "$second: $title. $text" }
+    private val watch = RecordingWatch(silenceMs = 7_000, silence = "silence", computerSilence = "computer", freeBytes = { free }, clear = { cleared++ }) { title, text -> alerts += "$second: $title. $text" }
 
     private val fine = LiveRecording("a")
     private val silent = fine.copy(signal = Signal.Silent)
@@ -51,6 +51,20 @@ class RecordingWatchTest {
         watch(silent, 9)
         watch(silent, 5, blocked = "blocked")
         assertEquals(listOf("7: Check your recording. silence", "9: Check your recording. blocked"), alerts)
+    }
+
+    @Test
+    fun saysOnceWhenNothingComesFromTheComputer() {
+        val alone = fine.copy(computerHeard = false)
+        watch(alone, 50)
+        watch(alone.copy(paused = true), 100) // waiting for the call to begin
+        watch(alone, 300)
+        assertEquals(listOf("210: Only the microphone so far. computer"), alerts)
+        watch(fine.copy(computerHeard = true), 300)
+        assertEquals(1, alerts.size)
+        watch(alone, 300) // other headphones, for example
+        assertEquals("810: Only the microphone so far. computer", alerts.last())
+        assertEquals(2, alerts.size)
     }
 
     @Test

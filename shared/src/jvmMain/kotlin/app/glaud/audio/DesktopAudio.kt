@@ -12,6 +12,7 @@ import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.TargetDataLine
+import kotlin.math.abs
 
 private val PCM_16K = AudioFormat(SAMPLE_RATE.toFloat(), 16, 1, true, false)
 
@@ -19,21 +20,24 @@ private fun ByteArray.toShorts(count: Int, out: ShortArray) {
     ByteBuffer.wrap(this, 0, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(out, 0, count)
 }
 
+private fun openMicrophone(): TargetDataLine {
+    // Slack for when the computer is busy. A Mac also slows down apps whose window is hidden, sometimes for seconds.
+    val seconds = if (CaptureHelper.isMac) 20 else 2
+    return AudioSystem.getTargetDataLine(PCM_16K).apply { open(PCM_16K, SAMPLE_RATE * 2 * seconds) }
+}
+
 /**
- * The default microphone. If it is unplugged, switches to whichever one the system picks next. Returns 0 now and then
- * while there is none.
+ * The default microphone. If it is unplugged, switches to whichever one the system picks next. Returns 0 while there is
+ * nothing new.
  */
-class MicrophoneSource : PcmSource {
+class MicrophoneSource(private val openLine: () -> TargetDataLine = ::openMicrophone) : PcmSource {
     private var line: TargetDataLine? = open()
     private val bytes = ByteArray(SAMPLE_RATE / 5)
     private var lastAudio = System.nanoTime()
     @Volatile private var closed = false
 
     private fun open(): TargetDataLine? = try {
-        AudioSystem.getTargetDataLine(PCM_16K).apply {
-            open(PCM_16K, SAMPLE_RATE * 2 * 2) // two seconds of slack for when the computer is busy
-            start()
-        }
+        openLine().apply { start() }
     } catch (_: LineUnavailableException) {
         null
     } catch (_: IllegalArgumentException) { // there is no microphone at all
@@ -44,13 +48,15 @@ class MicrophoneSource : PcmSource {
 
     override fun read(buffer: ShortArray): Int {
         if (closed) return -1
-        val read = line?.read(bytes, 0, minOf(bytes.size, buffer.size * 2)) ?: 0
+        val wanted = minOf(bytes.size, buffer.size * 2)
+        // Asks first, because Java's own waiting looks only twice a second, and never ends once the microphone is gone.
+        val read = line?.let { if (it.available() >= wanted) it.read(bytes, 0, wanted) else 0 } ?: 0
         if (read > 0) {
             lastAudio = System.nanoTime()
             bytes.toShorts(read / 2, buffer)
             return read / 2
         }
-        Thread.sleep(100)
+        Thread.sleep(20)
         if (System.nanoTime() - lastAudio > TimeUnit.SECONDS.toNanos(2)) {
             line?.close()
             line = open()
@@ -101,11 +107,18 @@ object CaptureHelper {
 
 /** What the computer is playing. Runs the helper and restarts it when the output device changes. */
 class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.start("system") }) : AutoCloseable {
-    private val queue = FloatArray(SAMPLE_RATE * 2)
+    private val queue = FloatArray(SAMPLE_RATE * 20)
     private var head = 0
     private var size = 0
+    private var mixed = 0
+    private var leftOver = Int.MAX_VALUE
+    private var delayed = false
     @Volatile private var closed = false
     @Volatile private var process: Process? = null
+
+    /** False until something other than silence arrives. A Mac without the permission sends silence instead of an error. */
+    @Volatile var heard = false
+        private set
 
     init {
         Thread(::run, "glaud-computer-audio").apply { isDaemon = true }.start()
@@ -113,6 +126,7 @@ class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.st
 
     private fun run() {
         while (!closed) {
+            heard = false
             val current = runCatching { startHelper() }.getOrNull()
             if (current == null) {
                 Thread.sleep(5_000)
@@ -147,6 +161,7 @@ class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.st
 
     @Synchronized
     private fun add(samples: FloatArray) {
+        if (samples.any { abs(it) > QUIET }) heard = true
         for (sample in samples) {
             queue[(head + size) % queue.size] = sample
             if (size < queue.size) size++ else head = (head + 1) % queue.size
@@ -156,14 +171,28 @@ class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.st
     /** Adds up to [count] samples onto [target]. The computer sends nothing while it is silent, so there may be fewer. */
     @Synchronized
     fun mixInto(target: ShortArray, count: Int) {
-        // The two devices run on slightly different clocks. Skip ahead if this one has built up a delay.
-        if (size > SAMPLE_RATE) drop(size - SAMPLE_RATE / 5)
+        while (delayed && size > 2 * count && (0 until count).all { abs(queue[(head + it) % queue.size]) < QUIET }) drop(count)
         val n = minOf(count, size)
         for (i in 0 until n) {
-            val mixed = target[i] + queue[(head + i) % queue.size] * 32767f
-            target[i] = mixed.toInt().coerceIn(-32768, 32767).toShort()
+            val sum = target[i] + queue[(head + i) % queue.size] * 32767f
+            target[i] = sum.toInt().coerceIn(-32768, 32767).toShort()
         }
         drop(n)
+        noticeDelay(count)
+    }
+
+    /**
+     * Sound piles up here whenever the computer is busy, and is used up again right after. What is left over all the time
+     * is a delay, for example because the microphone was gone for a while. It is made up for during the next pause, so
+     * that nobody is cut off.
+     */
+    private fun noticeDelay(count: Int) {
+        leftOver = minOf(leftOver, size)
+        mixed += count
+        if (mixed < SAMPLE_RATE * 5) return
+        delayed = leftOver > SAMPLE_RATE / 5
+        leftOver = Int.MAX_VALUE
+        mixed = 0
     }
 
     private fun drop(count: Int) {
@@ -178,6 +207,7 @@ class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.st
 
     private companion object {
         const val DEVICE_CHANGED = 3
+        const val QUIET = 0.001f // -60 dB
     }
 }
 
@@ -185,6 +215,8 @@ class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.st
 class MixedSource(private val microphone: PcmSource, private val computer: ComputerAudio) : PcmSource {
     private var lastHeard = System.nanoTime()
     private var standIn: SilentSource? = null
+
+    override val computerHeard get() = computer.heard
 
     override fun read(buffer: ShortArray): Int {
         var count = microphone.read(buffer)
@@ -208,7 +240,7 @@ class MixedSource(private val microphone: PcmSource, private val computer: Compu
 private val fakeMicrophone = System.getProperty("glaud.fakeMicrophone") != null
 
 fun openDesktopSource(withComputerAudio: Boolean): PcmSource {
-    if (fakeMicrophone) return SilentSource()
+    if (fakeMicrophone) return if (withComputerAudio) MixedSource(SilentSource(), ComputerAudio { null }) else SilentSource()
     val computerAudio = withComputerAudio && CaptureHelper.isAvailable
     val microphone = MicrophoneSource()
     if (!microphone.isConnected && !computerAudio) throw IllegalStateException("No microphone found")

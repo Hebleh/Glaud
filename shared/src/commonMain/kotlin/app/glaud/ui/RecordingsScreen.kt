@@ -199,6 +199,12 @@ private fun LivePanel(model: AppModel, live: LiveRecording) = Panel {
         style = MaterialTheme.typography.bodySmall,
         color = if (live.problem != null || live.paused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    if (live.computerHeard != null && !live.paused) {
+        Text(
+            if (live.computerHeard) "This computer's sound is recorded too." else "No sound from this computer yet.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { recorder.mark() }, Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {
             Icon(Icons.Star, contentDescription = null, Modifier.size(18.dp), tint = MarkAmber)

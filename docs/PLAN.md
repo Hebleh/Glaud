@@ -41,6 +41,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Own models | Any server with an OpenAI-compatible API. With LM Studio, Glaud also loads the model with enough context and unloads it afterwards | A PC with a big graphics card gives far better summaries. |
 | Model delivery | Download on first use, checked against a pinned hash | Too large to ship inside the app. |
 | Computer sound | Small Rust helper using cpal: WASAPI loopback on Windows, Core Audio tap on macOS 14.6+ | Java cannot reach either API. One program covers both. |
+| Nothing heard from the computer | Shown while recording, and one notification after a minute | A Mac that was refused the permission sends silence instead of an error, so half a call could be missing without anyone noticing. |
 | When to record it | On for meetings, off for classes, switchable per recording type | Otherwise a video or game running during a lecture would end up in it. |
 | Between devices | HTTPS with a pinned certificate and a token, both carried by the pairing code | Safe on networks nobody controls, such as school Wi-Fi. No account or server. |
 | Finding the computer | Every address known at pairing, then local discovery, then the relay | Works on any network. |

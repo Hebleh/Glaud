@@ -4,6 +4,8 @@ Plaud-style recorder. An Android phone, a Mac or a Windows PC records, transcrib
 
 Read `docs/PLAN.md` for decisions and status, and update it when one changes. Setup and tests are in `docs/DEVELOPING.md`.
 
+**On a Mac, switch to the branch `mac-testing`** and start with `docs/MAC.md` there. Nobody has run the Mac app yet, and it has a known bug that keeps it from recording.
+
 ## What matters most
 
 1. **A recording is never lost**, during a class or afterwards, whatever crashes, fills up or gets killed.

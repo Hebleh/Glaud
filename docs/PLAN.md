@@ -55,7 +55,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 |---|---|
 | Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. **Not yet run on a real phone** |
 | Windows app | Continues within 2 seconds when killed while recording. **No live microphone or full call recorded yet** |
-| Mac app | **Nobody has run it yet** |
+| Mac app | **Nobody has run it yet**, and most likely it cannot use the microphone. What is left is in [MAC.md](https://github.com/Hebleh/Glaud/blob/mac-testing/docs/MAC.md) on the branch `mac-testing` |
 | Transcripts and speakers | Work on Windows and on the emulator |
 | Export to chat apps | Text, file and audio are handed over correctly on the emulator. **Not tried with the real chat apps** |
 | Local summaries | Work on Windows. On the emulator the engine ran with a tiny model. **Not tried on a phone or a Mac** |

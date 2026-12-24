@@ -52,9 +52,27 @@ val appResources = tasks.register<Sync>("appResources") {
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(appResources) }
 
 // Packaging forgets which files are programs. Glaud repairs that when it can, but not for a second person on the same Mac.
-tasks.matching { it.name == "createDistributable" && os.isMacOsX }.configureEach {
+tasks.matching { it.name.startsWith("createDistributable") && os.isMacOsX }.configureEach {
     val packaged = layout.buildDirectory.dir("compose/binaries/main/app/Glaud.app/Contents/app/resources")
     doLast { listOf("glaud-capture", "llama/llama-server").map { packaged.get().file(it).asFile }.filter { it.exists() }.forEach { it.setExecutable(true, false) } }
+}
+
+// The packaging tool signs the app in the installer once more, without what is in mac.entitlements. So the installer is made
+// again here, from the app that check-mac.sh tests. Only rm may clean up: Kotlin would follow the link and empty /Applications.
+tasks.matching { it.name == "packageDmg" && os.isMacOsX }.configureEach {
+    val app = layout.buildDirectory.dir("compose/binaries/main/app/Glaud.app")
+    val installers = layout.buildDirectory.dir("compose/binaries/main/dmg")
+    val contents = layout.buildDirectory.dir("installer")
+    doLast {
+        fun run(vararg command: String) = check(ProcessBuilder(*command).inheritIO().start().waitFor() == 0) { command.joinToString(" ") }
+        val folder = contents.get().asFile.path
+        run("/bin/rm", "-rf", folder)
+        run("ditto", app.get().asFile.path, "$folder/Glaud.app")
+        run("ln", "-s", "/Applications", "$folder/Applications")
+        val installer = installers.get().asFile.listFiles()!!.single { it.extension == "dmg" }
+        run("hdiutil", "create", "-quiet", "-ov", "-volname", "Glaud", "-srcfolder", folder, "-format", "UDZO", installer.path)
+        run("/bin/rm", "-rf", folder)
+    }
 }
 
 tasks.processResources { from(rootProject.file("relay/Code.gs")) }

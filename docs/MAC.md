@@ -509,3 +509,6 @@ Write down what happened, also when it went well. Leave out anything personal.
 | 2026-12-25 | 14 | M3, 16 GB, macOS 26.6.2 | M4A, MP3, FLAC, MP4 and MOV convert with `afconvert`. Without `--mix` it drops one side of some stereo files. |
 | 2026-12-25 | 14 | M3, 16 GB, macOS 26.6.2 | Signed with a certificate made on this Mac, the app kept its permissions after a new build. |
 | 2026-12-25 | 14 | M3, 16 GB, macOS 26.6.2 | **Settings** and **Window**, **Close** work from the menu bar while recording. Nobody has pressed the shortcut keys yet. |
+| 2026-12-25 | 4 | M3, 16 GB, macOS 26.6.2 | The app in the installer was signed without `mac.entitlements`, and its helper programs could not run. The installer now contains the app that was tested. Nobody has installed it by hand yet. |
+| 2026-12-25 | 7 | M3, 16 GB, macOS 26.6.2 | Disk full for a minute, with silence as the microphone: 77 s by the clock, 77 s saved, nothing missing. |
+| 2026-12-25 | 10 | M3, 16 GB, macOS 26.6.2 | A synthetic class of 13 minutes: 1.9% of the words wrong, 5 times faster than real time while the Mac also recorded. |

@@ -13,14 +13,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.toPainter
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
+import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
@@ -195,12 +193,10 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                     title = if (recording) "Glaud, recording" else "Glaud",
                     icon = status,
                     state = rememberWindowState(size = DpSize(1120.dp, 760.dp)),
-                    onPreviewKeyEvent = {
-                        val close = CaptureHelper.isMac && it.isMetaPressed && it.key == Key.W && it.type == KeyEventType.KeyDown
-                        if (close) visible = false
-                        close
-                    },
                 ) {
+                    if (CaptureHelper.isMac) {
+                        MenuBar { Menu("Window") { Item("Close", onClick = { visible = false }, shortcut = KeyShortcut(Key.W, meta = true)) } }
+                    }
                     App(app.model)
                 }
             }

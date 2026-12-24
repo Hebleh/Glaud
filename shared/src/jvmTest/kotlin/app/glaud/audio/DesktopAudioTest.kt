@@ -14,6 +14,10 @@ import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.sound.sampled.AudioFileFormat
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioInputStream
+import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.TargetDataLine
 import kotlin.math.PI
@@ -130,14 +134,14 @@ class DesktopAudioTest {
     }
 
     /** A microphone with [seconds] of sound, after which it is as good as unplugged. */
-    private fun fakeMicrophone(seconds: Double, onClose: () -> Unit = {}): TargetDataLine {
+    private fun fakeMicrophone(seconds: Double, value: Byte = 1, onClose: () -> Unit = {}): TargetDataLine {
         var left = (SAMPLE_RATE * 2 * seconds).toInt()
         return Proxy.newProxyInstance(javaClass.classLoader, arrayOf(TargetDataLine::class.java)) { _, method, arguments ->
             when (method.name) {
                 "available" -> left
                 "read" -> (arguments[2] as Int).also {
                     check(it <= left) { "would wait forever" }
-                    (arguments[0] as ByteArray).fill(1, 0, it)
+                    (arguments[0] as ByteArray).fill(value, 0, it)
                     left -= it
                 }
                 "close" -> onClose()
@@ -159,6 +163,24 @@ class DesktopAudioTest {
         assertEquals(1, closed)
         source.close()
         assertEquals(-1, source.read(ShortArray(1_600)))
+    }
+
+    @Test
+    fun opensTheMicrophoneAgainWhenItOnlySendsZeros() {
+        var closed = 0
+        val lines = ArrayDeque(listOf(fakeMicrophone(5.0, value = 0) { closed++ }, fakeMicrophone(1.0)))
+        val source = MicrophoneSource(deadAfterMs = 2_000) { lines.removeFirst() }
+        var silent = 0
+        var heard = 0
+        while (heard < SAMPLE_RATE && silent < SAMPLE_RATE * 5) {
+            val buffer = ShortArray(1_600)
+            val n = source.read(buffer)
+            if (buffer.any { it != 0.toShort() }) heard += n else silent += n
+        }
+        source.close()
+        assertEquals(SAMPLE_RATE * 2, silent)
+        assertEquals(SAMPLE_RATE, heard)
+        assertEquals(1, closed)
     }
 
     @Test
@@ -232,6 +254,26 @@ class DesktopAudioTest {
         val target = File(root, "out.opus")
         importAudioFile(source, target)
         assertEquals(54_809.0, OggOpusReader.durationMs(target).toDouble(), 60.0)
+    }
+
+    @Test
+    fun aMacImportsBothSidesOfStereoFilesWithoutFfmpeg() {
+        org.junit.Assume.assumeTrue("not a Mac", CaptureHelper.isMac)
+        val rightSideOnly = ByteBuffer.allocate(SAMPLE_RATE * 3 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until SAMPLE_RATE * 3) rightSideOnly.putShort(0).putShort((sin(2 * PI * 440 * i / SAMPLE_RATE) * 16_000).toInt().toShort())
+        val wav = File(root, "call.wav")
+        val stereo = AudioFormat(SAMPLE_RATE.toFloat(), 16, 2, true, false)
+        AudioSystem.write(AudioInputStream(ByteArrayInputStream(rightSideOnly.array()), stereo, SAMPLE_RATE * 3L), AudioFileFormat.Type.WAVE, wav)
+        for ((container, codec) in listOf("m4af" to "aac", "flac" to "flac")) {
+            val source = File(root, "call.$container")
+            assertEquals(0, ProcessBuilder("afconvert", "-f", container, "-d", codec, wav.path, source.path).inheritIO().start().waitFor())
+            val target = File(root, "$container.opus")
+            assertTrue(importWithMac(source, target), container)
+            assertEquals(3_000.0, OggOpusReader.durationMs(target).toDouble(), 150.0, container)
+            val loudest = OggOpusReader(target).use { reader -> generateSequence { reader.read() }.maxOf { block -> block.maxOf { abs(it.toInt()) } } }
+            assertTrue(loudest > 4_000, "$container: $loudest")
+        }
+        assertTrue(!importWithMac(File(root, "notes.txt").apply { writeText("hello") }, File(root, "bad.opus")))
     }
 
     @Test

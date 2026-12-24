@@ -51,6 +51,12 @@ val appResources = tasks.register<Sync>("appResources") {
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(appResources) }
 
+// Packaging forgets which files are programs. Glaud repairs that when it can, but not for a second person on the same Mac.
+tasks.matching { it.name == "createDistributable" && os.isMacOsX }.configureEach {
+    val packaged = layout.buildDirectory.dir("compose/binaries/main/app/Glaud.app/Contents/app/resources")
+    doLast { listOf("glaud-capture", "llama/llama-server").map { packaged.get().file(it).asFile }.filter { it.exists() }.forEach { it.setExecutable(true, false) } }
+}
+
 tasks.processResources { from(rootProject.file("relay/Code.gs")) }
 
 tasks.test {

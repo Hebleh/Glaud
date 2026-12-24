@@ -12,6 +12,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.toPainter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ApplicationScope
@@ -28,6 +33,7 @@ import app.glaud.audio.CaptureHelper
 import app.glaud.audio.Signal
 import app.glaud.store.RecordingKind
 import app.glaud.ui.App
+import app.glaud.ui.Tab
 import java.awt.Color
 import java.awt.Desktop
 import java.awt.RenderingHints
@@ -133,6 +139,10 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
         LaunchedEffect(Unit) {
             if (CaptureHelper.isMac) {
                 Desktop.getDesktop().addAppEventListener(AppReopenedListener { visible = true })
+                Desktop.getDesktop().setPreferencesHandler { // Cmd+comma, and Settings in the menu
+                    app.model.tab = Tab.Settings
+                    visible = true
+                }
                 Desktop.getDesktop().setQuitHandler { _, response -> if (mayQuit()) response.performQuit() else response.cancelQuit() }
             }
             while (true) {
@@ -185,6 +195,11 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                     title = if (recording) "Glaud, recording" else "Glaud",
                     icon = status,
                     state = rememberWindowState(size = DpSize(1120.dp, 760.dp)),
+                    onPreviewKeyEvent = {
+                        val close = CaptureHelper.isMac && it.isMetaPressed && it.key == Key.W && it.type == KeyEventType.KeyDown
+                        if (close) visible = false
+                        close
+                    },
                 ) {
                     App(app.model)
                 }

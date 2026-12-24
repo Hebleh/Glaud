@@ -46,6 +46,8 @@ grows() {
     echo "stuck at $(size) bytes"
     return 1
 }
+# -128 means that Glaud said no. Without macOS's permission to ask it, there is another number, and Glaud never knew.
+refused() { echo "$answer"; [[ $answer == *-128* ]]; }
 same_app() { [ -n "$pid" ] && [ "$(app)" = "$pid" ]; }
 hears() { sleep 5 | "$1" system | head -c 12 | grep GLAUD; }
 closes() {
@@ -94,6 +96,7 @@ echo "$ID" >"$WORK/active" # as if Glaud had died while recording it
 launchctl setenv JAVA_TOOL_OPTIONS "$OPTIONS" # the only way to reach an app that something else opens
 [ "$(launchctl getenv JAVA_TOOL_OPTIONS)" = "$OPTIONS" ] || { echo "Could not give Glaud a folder of its own"; exit 1; }
 
+export JAVA_TOOL_OPTIONS=$OPTIONS # an app opened from a terminal also gets what is set there
 open "$APP"
 check "continues a recording that was cut off" grows 40 || { cat "$WORK/errors.txt" 2>/dev/null; exit 1; }
 pid=$(app)
@@ -102,9 +105,10 @@ check "starts again after being killed, and goes on" grows 20
 if same_app; then fail "it was not killed"; fi
 
 pid=$(app)
-osascript -e "tell application \"$APP\" to quit" >/dev/null 2>&1
+answer=$(osascript -e "tell application \"$APP\" to quit" 2>&1)
 sleep 3
-check "does not quit while recording" same_app
+check "refuses when it is asked to quit while recording" refused
+check "and does not quit" same_app
 check "and goes on recording" grows 10
 open -n "$APP"
 sleep 8

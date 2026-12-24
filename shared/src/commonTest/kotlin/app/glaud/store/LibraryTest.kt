@@ -96,6 +96,16 @@ class LibraryTest {
     }
 
     @Test
+    fun canDeleteWhenNothingCanBeWritten() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class, title = "Physics").id
+        File(root, "recordings/$id/recording.json.tmp").mkdir()
+        library.delete(id)
+        assertTrue(library.items.value.isEmpty())
+        assertEquals("Physics", Library(root).apply { emptyOldTrash() }.trash.value.single().title)
+    }
+
+    @Test
     fun remembersWhichRecordingWasRunning() {
         val library = Library(root)
         val id = library.create(RecordingKind.Class).id

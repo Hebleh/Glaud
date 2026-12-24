@@ -170,6 +170,22 @@ class RecordingEngineTest {
     }
 
     @Test
+    fun carriesOnAfterAnErrorNobodyExpected() {
+        val outcome = Outcome()
+        var writes = 0
+        val shaky = object : RandomAccessFile(file, "rw") {
+            override fun write(bytes: ByteArray) {
+                if (++writes == 6) throw OutOfMemoryError("on purpose")
+                super.write(bytes)
+            }
+        }
+        engine(outcome, Tone(100), writer = { OggOpusWriter.over(shaky) }).start()
+        outcome.await()
+        assertNull(outcome.error)
+        assertTrue(OggOpusReader.durationMs(file) >= 9_900, "only ${OggOpusReader.durationMs(file)} ms of 10 seconds")
+    }
+
+    @Test
     fun waitsForAFileThatCannotBeCreatedYet() {
         val outcome = Outcome()
         var attempts = 0
@@ -218,6 +234,34 @@ class RecordingEngineTest {
     }
 
     @Test
+    fun notesWhenSomethingElseHadTheMicrophone() {
+        for (callEnds in listOf(true, false)) {
+            val outcome = Outcome()
+            val gaps = ArrayList<Pair<Long, Long>>()
+            var served = 0
+            // Two seconds of a lecture, a moment without the microphone that is not worth a note, and then a phone call.
+            val source = object : PcmSource {
+                override val muted get() = served in 6..10 || served in 21..60 || (!callEnds && served > 60)
+                override fun read(buffer: ShortArray): Int {
+                    if (++served > 80) return -1
+                    buffer.fill(if (muted) 0 else 5_000)
+                    return buffer.size
+                }
+                override fun close() = Unit
+            }
+            val engine = RecordingEngine("test", file, source, { throw IOException() }, timing = quick, onGap = { at, lost -> gaps += at to lost }) { ms, _ ->
+                outcome.durationMs = ms
+                outcome.done.countDown()
+            }
+            engine.start()
+            outcome.await()
+            assertEquals(8_000, outcome.durationMs)
+            assertEquals(listOf(2_000L to if (callEnds) 4_000L else 6_000L), gaps)
+            assertEquals(if (callEnds) Signal.Good else Signal.Silent, engine.state.value.signal)
+        }
+    }
+
+    @Test
     fun continuesAfterACrashAndAfterAStop() {
         val writer = OggOpusWriter(file)
         writer.write(ShortArray(SAMPLE_RATE * 5) { 6_000 })
@@ -254,6 +298,27 @@ class RecordingEngineTest {
         recorder.start(RecordingKind.Class) { Tone(20) }
         waitUntil("the recording") { saved.isNotEmpty() }
         assertEquals(2_000, library.items.value.single().recording.durationMs)
+        scope.cancel()
+    }
+
+    @Test
+    fun continuingNeverCostsWhatWasSavedBefore() {
+        val library = Library(root)
+        val recorder = Recorder(library, scope) {}
+        recorder.start(RecordingKind.Class) { Tone(50) }
+        waitUntil("the first part") { library.items.value.singleOrNull()?.recording?.durationMs == 5_000L && !recorder.isRecording.value }
+        val id = library.items.value.single().recording.id
+        val audio = library.audioFile(id)
+        audio.setWritable(false) // stands in for storage that refuses to go on
+
+        recorder.resume(id) { Tone(20, Tone.Then.Wait) }
+        waitUntil("the warning") { recorder.live.value?.problem == Problem.Storage }
+        recorder.stop()
+        waitUntil("the end") { !recorder.isRecording.value }
+        audio.setWritable(true)
+        assertEquals(5_000, library.get(id)?.durationMs)
+        assertEquals(5_000, OggOpusReader.durationMs(audio))
+        assertEquals(null, Library(root).interrupted, "a recording that was stopped must not come back by itself")
         scope.cancel()
     }
 

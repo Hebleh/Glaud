@@ -28,6 +28,11 @@ android {
         debug {
             ndk { abiFilters += "x86_64" } // for the emulator
         }
+        release {
+            // The one to use every day: Android compiles it properly, so recording takes less power. It has the same key as
+            // the debug build, so that either can replace the other without losing recordings.
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 }
 

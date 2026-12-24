@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -43,6 +44,10 @@ import app.glaud.Speaker
 import app.glaud.Step
 import app.glaud.Transcript
 import app.glaud.formatTimestamp
+import app.glaud.prompt.missingFrom
+import app.glaud.prompt.missingNote
+import app.glaud.prompt.transcriptLines
+import app.glaud.store.Gap
 import app.glaud.store.Library
 import app.glaud.store.LibraryItem
 
@@ -62,6 +67,8 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
     val transcript = remember(id, item, changes) { model.glaud.library.transcript(id) }
     val summary = remember(id, item) { model.glaud.library.summary(id) }
     val playback by model.glaud.player.state.collectAsState()
+    val recording by model.glaud.recorder.isRecording.collectAsState()
+    val running = recording && model.isRunning(id) // someone pressed Continue
     var showTranscript by remember(id) { mutableStateOf(false) }
     var dialog by remember(id) { mutableStateOf<Dialog?>(null) }
     val position = playback?.takeIf { it.recordingId == id }?.positionMs
@@ -75,7 +82,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
                 Column(Modifier.weight(1f)) {
                     Text(item.recording.title, Modifier.clickable { dialog = Dialog.Rename }, style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        listOfNotNull(dateOf(item.recording.createdAtMs), item.recording.durationMs?.let(::formatTimestamp), statusOf(item, job)).joinToString("  ·  "),
+                        listOfNotNull(dateOf(item.recording.createdAtMs), item.recording.durationMs?.let(::formatTimestamp), if (running) "Recording" else statusOf(item, job)).joinToString("  ·  "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -92,7 +99,8 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
             item.recording.error?.let { error -> item { ErrorCard(error) } }
             item.recording.summaryError?.let { error -> item { Hint("The summary did not work out: $error") } }
         }
-        item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
+        missingFrom(item.recording)?.let { missing -> item { Hint("Could not be recorded: $missing") } }
+        if (!running) item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
 
         if (summary != null && transcript != null) {
             item {
@@ -126,12 +134,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
             title = { Text("Delete this recording?") },
             text = { Text("You can get it back from Recently deleted for ${Library.KEEP_DELETED_DAYS} days.") },
             confirmButton = {
-                TextButton(onClick = {
-                    model.glaud.player.stop()
-                    model.glaud.processor.cancel(id)
-                    model.openRecording = null
-                    model.glaud.library.delete(id)
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { model.delete(id) }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text("Keep") } },
         )
@@ -164,7 +167,8 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
                 OutlinedButton(onClick = {
                     model.glaud.library.transcript(id)?.let { transcript ->
                         val summary = model.glaud.library.summary(id)?.let { "$it\n\n---\n\n" }.orEmpty()
-                        model.platform.saveOrShareFile(item.recording.title, "# ${item.recording.title}\n\n$summary## Transcript\n\n${transcript.toText().replace("\n", "\n\n")}\n")
+                        val text = transcriptLines(transcript, item.recording.marks, item.recording.missing).joinToString("\n\n")
+                        model.platform.saveOrShareFile(item.recording.title, "# ${item.recording.title}\n\n$summary## Transcript\n\n$text\n")
                     }
                 }) { Text("Export notes") }
             }
@@ -201,6 +205,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.transcriptItems(
     if (transcript.segments.isEmpty()) {
         item { Text("No speech was found in this recording.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
+    val firstMs = transcript.segments.firstOrNull()?.startMs ?: 0
+    items(item.recording.missing.filter { it.atMs < firstMs }) { MissingRow(it) }
     itemsIndexed(transcript.segments) { index, segment ->
         val end = transcript.segments.getOrNull(index + 1)?.startMs ?: Long.MAX_VALUE
         val from = if (index == 0) 0 else segment.startMs
@@ -214,7 +220,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.transcriptItems(
             onPlay = { onPlay(segment.startMs) },
             onSpeaker = onSpeaker,
         )
+        for (gap in item.recording.missing) if (gap.atMs in segment.startMs until end) MissingRow(gap)
     }
+}
+
+@Composable
+private fun MissingRow(gap: Gap) = Row(Modifier.padding(vertical = 4.dp)) {
+    Text(formatTimestamp(gap.atMs), Modifier.width(64.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(missingNote(gap), color = MaterialTheme.colorScheme.error)
 }
 
 @Composable

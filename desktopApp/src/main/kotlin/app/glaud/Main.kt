@@ -11,8 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPainter
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ApplicationScope
@@ -26,16 +25,21 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import app.glaud.audio.CaptureHelper
+import app.glaud.audio.Signal
 import app.glaud.store.RecordingKind
 import app.glaud.ui.App
+import java.awt.Color
 import java.awt.Desktop
+import java.awt.RenderingHints
 import java.awt.desktop.AppReopenedListener
+import java.awt.geom.Ellipse2D
+import java.awt.image.BufferedImage
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.Instant
+import javax.imageio.ImageIO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
-import org.jetbrains.skia.Image
 
 fun main() {
     // Not in Documents, which Windows and macOS often copy to the cloud.
@@ -62,7 +66,9 @@ fun main() {
 
 /** The window and the tray icon. */
 private class Screens(private val app: DesktopApp, private val showRequest: File, private val errors: File, private val continued: Boolean) {
-    private val iconImage = Image.makeFromEncoded(DesktopApp::class.java.getResourceAsStream("/icon.png")!!.readBytes()).toComposeImageBitmap()
+    private val icon = iconWithDot(null).toPainter()
+    private val recordingIcon = iconWithDot(Color(0xE5322D)).toPainter()
+    private val troubleIcon = iconWithDot(Color(0xFFB300)).toPainter()
     private var visible by mutableStateOf(!continued)
     private var crashes by mutableStateOf(0)
 
@@ -94,10 +100,11 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     private fun ApplicationScope.Contents(onQuit: () -> Unit) {
-        val icon = remember { BitmapPainter(iconImage) }
         val tray = rememberTrayState()
         val recording by app.glaud.recorder.isRecording.collectAsState()
         val live by app.glaud.recorder.live.collectAsState()
+        val trouble = live.let { it != null && (it.paused || it.problem != null || it.signal == Signal.Silent) }
+        val status = if (trouble) troubleIcon else if (recording) recordingIcon else icon
 
         LaunchedEffect(Unit) {
             if (CaptureHelper.isMac) Desktop.getDesktop().addAppEventListener(AppReopenedListener { visible = true })
@@ -110,13 +117,17 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
             app.glaud.finished.collect { tray.sendNotification(Notification(it.recording.title, it.message)) }
         }
         LaunchedEffect(Unit) {
+            app.alerts.collect { (title, text) -> tray.sendNotification(Notification(title, text, Notification.Type.Warning)) }
+        }
+        LaunchedEffect(Unit) {
             if (continued) tray.sendNotification(Notification("Glaud had to restart", "Your recording is running again.", Notification.Type.Warning))
             snapshotFlow { crashes }.drop(1).collect {
                 tray.sendNotification(Notification("Glaud had a problem", "Only the window was affected. Open it again from here.", Notification.Type.Warning))
             }
         }
 
-        Tray(icon, tray, tooltip = if (recording) "Glaud is recording" else "Glaud", onAction = { visible = true }) {
+        val tooltip = if (trouble) "Glaud is recording no sound" else if (recording) "Glaud is recording" else "Glaud"
+        Tray(status, tray, tooltip, onAction = { visible = true }) {
             if (recording) {
                 Item("Stop recording") { app.glaud.recorder.stop() }
                 Item("Mark this moment") { app.glaud.recorder.mark() }
@@ -145,12 +156,28 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                     onCloseRequest = { visible = false }, // recording and processing carry on in the tray
                     visible = visible,
                     title = if (recording) "Glaud, recording" else "Glaud",
-                    icon = icon,
+                    icon = status,
                     state = rememberWindowState(size = DpSize(1120.dp, 760.dp)),
                 ) {
                     App(app.model)
                 }
             }
         }
+    }
+}
+
+/** The tray icon, with a dot in its corner while something is going on. It is all there is to see while the window is closed. */
+internal fun iconWithDot(color: Color?): BufferedImage {
+    val image = ImageIO.read(DesktopApp::class.java.getResource("/icon.png"))
+    if (color == null) return image
+    return BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_ARGB).also { result ->
+        val drawing = result.createGraphics()
+        drawing.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        drawing.drawImage(image, 0, 0, null)
+        for ((size, fill) in listOf(0.56 to Color.WHITE, 0.46 to color)) {
+            drawing.color = fill
+            drawing.fill(Ellipse2D.Double(image.width * (0.72 - size / 2), image.height * (0.72 - size / 2), image.width * size, image.height * size))
+        }
+        drawing.dispose()
     }
 }

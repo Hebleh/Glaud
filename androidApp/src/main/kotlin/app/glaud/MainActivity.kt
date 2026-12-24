@@ -2,6 +2,8 @@ package app.glaud
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -32,6 +34,7 @@ import app.glaud.store.ChatApp
 import app.glaud.store.RecordingKind
 import app.glaud.ui.App
 import app.glaud.ui.AppModel
+import app.glaud.ui.Obstacle
 import app.glaud.ui.Platform
 import app.glaud.ui.Tab
 import com.journeyapps.barcodescanner.ScanContract
@@ -47,14 +50,15 @@ import kotlinx.coroutines.withContext
 class ScreenState(app: GlaudApp) : ViewModel() {
     val phone = Phone(app)
     val model = AppModel(app.glaud, phone).also { phone.model = it }
+
+    /** What to record as soon as the phone allows Glaud to use the microphone. */
+    var onceAllowed: () -> Unit = {}
 }
 
 class MainActivity : ComponentActivity() {
     private val state: ScreenState by viewModels { viewModelFactory { initializer { ScreenState(application as GlaudApp) } } }
-    private var pendingKind = RecordingKind.Class
-
-    private val askToRecord = registerForActivityResult(RequestMultiplePermissions()) {
-        if (hasMicrophone()) startService() else state.model.message = "Allow the microphone in Android settings to record"
+    private val askForMicrophone = registerForActivityResult(RequestMultiplePermissions()) {
+        if (hasMicrophone()) record(state.onceAllowed) else state.model.message = "Allow the microphone in Android settings to record"
     }
     private val pickAudio = registerForActivityResult(OpenMultipleDocuments()) { it.forEach(::import) }
     private val scan = registerForActivityResult(ScanContract()) { result -> result.contents?.let(state.model::pair) }
@@ -78,6 +82,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         state.phone.onScreen(this)
+        // Only an app on screen can get the microphone back, in case Android had taken it away.
+        if (glaud.recorder.isRecording.value) GlaudService.send(this, GlaudService.REFRESH)
         val waiting = glaud.library.items.value.any { it.recording.sendToComputer }
         if (waiting) SyncWorker.start(this) // no need to wait for the next automatic attempt
     }
@@ -85,17 +91,24 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent) {
         intent.getStringExtra(OPEN)?.let(state.model::open)
         if (intent.action == Intent.ACTION_SEND) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(::import)
+        // Other apps can send this too, so it only ever leads to Android's question.
+        if (intent.action == RECORD && !hasMicrophone()) {
+            val id = intent.getStringExtra(StartRecordingActivity.CONTINUE)
+            val app = applicationContext
+            record { if (id != null) GlaudService.continueRecording(app, id) else GlaudService.startRecording(app, glaud.library.settings.value.defaultKind) }
+        }
     }
 
     private fun hasMicrophone() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    fun startRecording(kind: RecordingKind) {
-        pendingKind = kind
-        if (hasMicrophone()) startService() else askToRecord.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
-    }
-
-    private fun startService() {
-        GlaudService.startRecording(this, pendingKind)
+    /** Asks for the microphone first if needed, which is every time for someone who picked "Only this time". */
+    fun record(start: () -> Unit) {
+        if (!hasMicrophone()) {
+            state.onceAllowed = start
+            askForMicrophone.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+            return
+        }
+        start()
         lifecycleScope.launch {
             delay(1_000)
             GlaudService.startError?.let { state.model.message = it }
@@ -124,6 +137,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val OPEN = "open"
+        const val RECORD = "record"
     }
 }
 
@@ -137,20 +151,22 @@ class Phone(private val context: Context) : Platform {
     private val power = context.getSystemService(PowerManager::class.java)
 
     override val isPhone = true
-    override var backgroundUseAllowed by mutableStateOf(true)
+    override var obstacles by mutableStateOf(emptyList<Obstacle>())
         private set
 
     fun onScreen(activity: MainActivity) {
         this.activity = WeakReference(activity)
-        backgroundUseAllowed = power.isIgnoringBatteryOptimizations(context.packageName)
+        obstacles = findObstacles()
         waiting?.let(::start)
     }
 
     override fun startRecording(kind: RecordingKind) {
-        activity.get()?.startRecording(kind)
+        activity.get()?.record { GlaudService.startRecording(context, kind) }
     }
 
-    override fun continueRecording(id: String) = GlaudService.continueRecording(context, id)
+    override fun continueRecording(id: String) {
+        activity.get()?.record { GlaudService.continueRecording(context, id) }
+    }
 
     override fun importAudio() {
         activity.get()?.pickAudio()
@@ -161,8 +177,29 @@ class Phone(private val context: Context) : Platform {
     }
 
     @SuppressLint("BatteryLife") // recording a whole class with the screen off is what this app is for
-    override fun allowBackgroundUse() {
-        start(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
+    private fun findObstacles() = buildList {
+        val glaud = Uri.parse("package:${context.packageName}")
+        if (context.getSystemService(ActivityManager::class.java).isBackgroundRestricted) {
+            add(
+                Obstacle("This phone is set to stop Glaud in the background, so a recording ends when you leave the app. Allow background use under Battery.", "Open settings") {
+                    start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, glaud))
+                },
+            )
+        } else if (!power.isIgnoringBatteryOptimizations(context.packageName)) {
+            add(
+                Obstacle("This phone may stop Glaud to save battery, which would cut a recording short.", "Let Glaud run in the background") {
+                    start(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, glaud))
+                },
+            )
+        }
+        val asked = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED // both at once
+        if (asked && !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+            add(
+                Obstacle("Glaud cannot tell you when a recording is in trouble, because its notifications are off.", "Turn them on") {
+                    start(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                },
+            )
+        }
     }
 
     override fun openChat(text: String, app: ChatApp) {

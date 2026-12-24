@@ -34,7 +34,7 @@ class RecoveryReceiver : BroadcastReceiver() {
             if (context.glaud.recorder.isRecording.value) return
             val id = library.interrupted ?: return
             if (library.worthContinuing() == null) {
-                attempt { library.setActive(null) }
+                context.glaud.endInterrupted()
                 Alerts.show(context, "A recording was cut short", "Everything up to then is saved. Tap to continue it.", id)
                 return
             }

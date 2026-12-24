@@ -20,7 +20,7 @@ pass() { echo "  ok    $1"; }
 fail() { echo "  FAIL  $1"; failures=$((failures + 1)); }
 app() { phone pidof app.glaud; }
 start() { phone am start -n app.glaud/.StartRecordingActivity >/dev/null; }
-send() { phone am start-foreground-service -n app.glaud/.GlaudService -a "$1" >/dev/null; }
+send() { phone am startservice -n app.glaud/.GlaudService -a "$1" >/dev/null; }
 id() { phone cat $FILES/active 2>/dev/null; }
 size() { phone stat -c %s "$FILES/recordings/$ID/audio.opus"; }
 alerts() { phone dumpsys notification --noredact | awk '/NotificationRecord\(/{ours=index($0,"app.glaud")>0} ours&&/android.title=/'; }

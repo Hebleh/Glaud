@@ -55,6 +55,14 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
         }
     }
 
+    /** Ends the recording that was running when the app died, for when it is not continued. From here on it is like any other. */
+    fun endInterrupted(): Recording? {
+        val recording = library.interrupted?.let(library::get) ?: return null
+        attempt { library.setActive(null) }
+        processNew(recording)
+        return recording
+    }
+
     /**
      * Picks up everything that should have a transcript by now but does not: work cut short when the app was closed or
      * killed, recordings made before the speech model was downloaded, and ones still waiting for a computer that is away.
@@ -127,7 +135,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     fun exportPrompt(id: String): String? {
         val recording = library.get(id) ?: return null
         val transcript = library.transcript(id) ?: return null
-        return buildSummaryPrompt(recording, transcriptLines(transcript, recording.marks, recording.gaps).joinToString("\n"))
+        return buildSummaryPrompt(recording, transcriptLines(transcript, recording.marks, recording.missing).joinToString("\n"))
     }
 
     companion object {

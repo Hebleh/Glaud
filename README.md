@@ -7,8 +7,8 @@ A Plaud-style recorder for hardware you already own. Record a class or meeting o
 ## What it does
 
 - **Records in the background**, with the phone locked or the computer's window closed.
-- **Is built not to lose a recording.** It survives crashes, a full storage and restarts, and the phone keeps a second copy.
-- **Boosts quiet voices**, such as a professor at the far end of the room, and warns you when the sound is too weak.
+- **Is built not to lose a recording.** It survives crashes, a full storage and restarts, and the phone keeps a second copy. If sound stops coming in, it warns you, and the phone vibrates even on silent.
+- **Boosts quiet voices**, such as a professor at the far end of the room, and tells you when to move closer.
 - **Records both sides of a call** on a Mac or PC, with no bot in the meeting.
 - **Transcribes offline** and labels who is speaking. Name a voice once and Glaud recognizes it from then on.
 - **Lets you mark a moment** while recording. Marked parts are always covered in the summary.
@@ -22,15 +22,15 @@ There are no downloads yet, so you build it yourself. You need the Android SDK (
 
 | Device | Command | Result |
 |---|---|---|
-| Phone | `.\gradlew.bat :androidApp:installDebug` | Installs on a phone connected with USB debugging on. Needs Android 14 |
+| Phone | `.\gradlew.bat :androidApp:installRelease` | Installs on a phone connected with USB debugging on. Needs Android 14 |
 | Windows | `.\gradlew.bat :desktopApp:packageMsi` | Installer in `desktopApp/build/compose/binaries` |
 | Mac | `./gradlew :desktopApp:packageDmg` | Disk image in the same folder. Has to be run on a Mac with an Apple chip and macOS 14.6 |
 
 ## First steps
 
 1. Open **Settings** and download the speech model (704 MB). You can record without it, and transcribe later.
-2. On the phone, tap **Let Glaud run in the background**. Then add the **Record** tile to Quick Settings.
-3. Make a short test recording with the screen off, and play it back.
+2. On the phone, deal with any red card on the first screen. It means that a setting of the phone could cut a recording short. Then add the **Record** tile to Quick Settings.
+3. Make a short test recording with the screen off, and play it back. On a computer, do the same with the window closed. The icon in the tray or menu bar has a red dot while Glaud records, and an orange one when no sound is being recorded.
 
 Recording laws and school rules vary, so ask before you record.
 
@@ -46,9 +46,12 @@ Recording laws and school rules vary, so ask before you record.
 
 ## Good to know
 
+- **You can use the phone for other things** while it records: browse, watch videos, take photos, switch apps.
+- **Some things take the microphone away.** Those are answering a call, filming with sound and talking to a voice assistant. Glaud warns you, goes on afterwards, and notes in the transcript what is missing. A call you do not answer changes nothing.
+- **Other apps get silence** while Glaud records, for example when you send a voice message.
+- **Glaud uses the phone's own microphone**, unless another one is already plugged in when you start.
 - **After a phone restarts**, Android needs one tap on Glaud's notification before it can use the microphone again.
 - **After a force stop**, Glaud can do nothing until you open it.
-- **During a phone call**, Android silences the microphone for other apps. Glaud warns you, and recording continues afterwards.
 - **Closing a laptop's lid** leaves a gap, which is noted in the transcript.
 - **Deleted recordings** stay under **Recently deleted** for 30 days.
 - **The second copy** on the phone is in `Recordings/Glaud`. It survives uninstalling Glaud, and other apps that may read audio can see it. You can turn it off in the settings.

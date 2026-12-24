@@ -1,6 +1,7 @@
 package app.glaud
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -27,10 +28,10 @@ class RecordTile : TileService() {
     }
 
     override fun onClick() {
-        if (glaud.recorder.isRecording.value) {
-            GlaudService.send(this, GlaudService.STOP)
-        } else {
-            startActivityAndCollapse(PendingIntent.getActivity(this, 0, Intent(this, StartRecordingActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+        val live = glaud.recorder.live.value
+        when {
+            live == null -> startActivityAndCollapse(PendingIntent.getActivity(this, 0, Intent(this, StartRecordingActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            live.elapsedMs > 2_000 -> GlaudService.send(this, GlaudService.STOP) // a double tap must not stop what it just started
         }
     }
 
@@ -45,7 +46,9 @@ class StartRecordingActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            startActivity(Intent(this, MainActivity::class.java))
+            val id = intent.getStringExtra(CONTINUE)
+            val recording = id != null || intent.action != FIX
+            startActivity(Intent(this, MainActivity::class.java).setAction(if (recording) MainActivity.RECORD else null).putExtra(CONTINUE, id))
             finish()
         }
     }
@@ -54,12 +57,15 @@ class StartRecordingActivity : ComponentActivity() {
         super.onResume()
         if (isFinishing) return
         val id = intent.getStringExtra(CONTINUE)
+        val fixing = intent.action == FIX
         when {
             glaud.recorder.isRecording.value -> GlaudService.send(this, GlaudService.REFRESH)
             id != null -> GlaudService.continueRecording(this, id)
-            intent.action == FIX -> startActivity(Intent(this, MainActivity::class.java))
+            fixing -> Unit
             else -> GlaudService.startRecording(this, glaud.library.settings.value.defaultKind)
         }
+        // There it says what else has to change, if anything does.
+        if (fixing && (id == null || getSystemService(ActivityManager::class.java).isBackgroundRestricted)) startActivity(Intent(this, MainActivity::class.java))
         lifecycleScope.launch {
             withTimeoutOrNull(3_000) { glaud.recorder.isRecording.first { it } }
             finish()

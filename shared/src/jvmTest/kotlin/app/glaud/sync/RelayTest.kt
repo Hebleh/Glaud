@@ -6,6 +6,7 @@ import app.glaud.Segment
 import app.glaud.Speaker
 import app.glaud.Step
 import app.glaud.Transcript
+import app.glaud.attempt
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
@@ -168,7 +169,7 @@ class RelayTest {
             memory.failAfter = attempt % 7
             done = send()
             memory.failAfter = attempt / 2 % 7
-            runCatching { poll() }
+            attempt { poll() }
             finishWork()
             if (done) break
         }

@@ -19,11 +19,12 @@ On Windows. On a Mac, use `./gradlew`.
 - Test the relay script: `node --test relay/test/*.test.mjs`
 - Test with real models: `.\gradlew.bat modelTest`
 - Try to break recording on an emulator: `scripts/torture-recording.sh emulator-5554`
-- Build everything: `.\gradlew.bat jvmTest :desktopApp:test :androidApp:assembleDebug :desktopApp:createDistributable`
+- Record while a phone is busy with other things, safe on a real one: `scripts/stress-recording.sh <serial> 10`
+- Build everything: `.\gradlew.bat jvmTest :desktopApp:test :androidApp:assembleRelease :desktopApp:createDistributable`
 - Run the desktop app: `.\gradlew.bat :desktopApp:run`
-- Install on a phone: `.\gradlew.bat :androidApp:installDebug`
+- Install on a phone: `.\gradlew.bat :androidApp:installRelease`
 
-**Never run `connectedDebugAndroidTest` on a phone that has real recordings on it.** It uninstalls the app, which deletes them. For the same reason, never uninstall Glaud to get around a signature error.
+**Never run `connectedDebugAndroidTest` on a phone that has real recordings on it.** It uninstalls the app, which deletes them. For the same reason, never uninstall Glaud to get around a signature error. Do not install a new version while the phone is recording either, because Android stops the old one.
 
 `packageDmg` only works on a Mac, and `packageMsi` only on Windows.
 

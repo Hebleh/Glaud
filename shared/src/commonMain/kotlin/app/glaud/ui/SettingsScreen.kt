@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,11 +29,6 @@ fun SettingsScreen(model: AppModel) = Column(
 
     if (model.platform.isPhone) {
         SendingSection(model, settings, change, divider = false)
-        if (!model.platform.backgroundUseAllowed) {
-            Section("Background recording")
-            Hint("OnePlus phones stop background apps to save battery, which could cut a recording short.")
-            OutlinedButton(onClick = model.platform::allowBackgroundUse) { Text("Let Glaud run in the background") }
-        }
         Section("Safety copy")
         Toggle("Keep a copy in the phone's Recordings folder", settings.keepSecondCopy) { on -> change { it.copy(keepSecondCopy = on) } }
         Hint("Survives uninstalling Glaud. Other apps you allow to read audio can see it.")

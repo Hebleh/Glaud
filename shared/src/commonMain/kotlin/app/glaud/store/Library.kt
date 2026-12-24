@@ -1,6 +1,7 @@
 package app.glaud.store
 
 import app.glaud.Transcript
+import app.glaud.attempt
 import app.glaud.audio.OggOpusReader
 import app.glaud.speech.KnownVoice
 import java.io.File
@@ -25,7 +26,7 @@ enum class RecordingKind(val label: String) { Class("Class"), Meeting("Meeting")
 @Serializable
 data class Mark(val atMs: Long, val note: String = "")
 
-/** A stretch that was not recorded, because the app was killed or the recording was stopped and then continued. */
+/** A stretch that was not recorded: the app was killed, something else had the microphone, or the recording was stopped and then continued. */
 @Serializable
 data class Gap(val atMs: Long, val lostMs: Long)
 
@@ -47,7 +48,10 @@ data class Recording(
     /** Why there is no summary from this device. The recording and its transcript are fine. */
     val summaryError: String? = null,
     val deletedAtMs: Long? = null,
-)
+) {
+    /** The [gaps] that are long enough to mention. */
+    val missing: List<Gap> get() = gaps.filter { it.lostMs >= 1_000 }
+}
 
 /** A recording plus what has been produced from it so far. */
 data class LibraryItem(val recording: Recording, val hasTranscript: Boolean, val hasSummary: Boolean)
@@ -160,14 +164,15 @@ class Library(val root: File) {
         add(change(current))
     }
 
-    /** Moves a recording to the trash. */
+    /** Moves a recording to the trash. Works on a full storage too, because that is when people clean up. */
     @Synchronized
     fun delete(id: String) {
         val recording = get(id) ?: return
-        metaFile(id).writeJson(Recording.serializer(), recording.copy(deletedAtMs = System.currentTimeMillis(), sendToComputer = false))
-        trashDir.mkdirs()
-        File(trashDir, id).deleteRecursively() // an earlier version, if it was sent here again after being deleted
-        Files.move(dir(id).toPath(), File(trashDir, id).toPath())
+        val target = File(trashDir.apply { mkdirs() }, id)
+        target.deleteRecursively() // an earlier version, if it was sent here again after being deleted
+        Files.move(dir(id).toPath(), target.toPath())
+        // Without the date it is never deleted by itself, which is the safe way to fail.
+        attempt { File(target, "recording.json").writeJson(Recording.serializer(), recording.copy(deletedAtMs = System.currentTimeMillis(), sendToComputer = false)) }
         refresh()
     }
 

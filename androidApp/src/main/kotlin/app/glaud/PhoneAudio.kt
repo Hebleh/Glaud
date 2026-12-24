@@ -2,8 +2,11 @@ package app.glaud
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
 import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -33,6 +36,19 @@ class MicrophoneSource(private val context: Context) : PcmSource {
     private val reading = ReentrantLock()
     @Volatile private var closed = false
 
+    /** Calls, voice assistants and filming with sound get the microphone to themselves. Everything else has to wait for us. */
+    @Volatile override var muted = false
+        private set
+    private val watcher = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+            muted = configs.any { it.clientAudioSessionId == record.audioSessionId && it.isClientSilenced }
+        }
+    }
+
+    init {
+        attempt { record.registerAudioRecordingCallback(Runnable::run, watcher) }
+    }
+
     @Suppress("MissingPermission") // checked before the recording service starts
     private fun open(): AudioRecord {
         val record = AudioRecord.Builder()
@@ -44,12 +60,23 @@ class MicrophoneSource(private val context: Context) : PcmSource {
             .setPrivacySensitive(true)
             .setContext(context)
             .build()
+        record.preferredDevice = builtIn()
         record.startRecording()
         if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
             record.release()
             throw IOException("The microphone is not available")
         }
         return record
+    }
+
+    /**
+     * Stays with the phone's own microphone, because earphones plugged in halfway hear their wearer instead of the room.
+     * One that is already connected is there on purpose, so then Android chooses as usual.
+     */
+    private fun builtIn(): AudioDeviceInfo? {
+        val microphones = context.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
+        val external = listOf(AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADSET)
+        return microphones.find { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }.takeIf { microphones.none { it.type in external } }
     }
 
     override fun read(buffer: ShortArray): Int {

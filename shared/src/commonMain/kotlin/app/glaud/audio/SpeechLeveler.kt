@@ -3,7 +3,6 @@ package app.glaud.audio
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
@@ -66,7 +65,6 @@ class SpeechLeveler {
 }
 
 fun toDb(amplitude: Float): Float = 20f * log10(maxOf(amplitude, 1e-6f))
-fun fromDb(db: Float): Float = 10f.pow(db / 20f)
 
 fun ShortArray.toFloats(count: Int = size) = FloatArray(count) { this[it] / 32768f }
 fun FloatArray.toShorts() = ShortArray(size) { (this[it] * 32767f).toInt().coerceIn(-32768, 32767).toShort() }

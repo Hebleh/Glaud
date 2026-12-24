@@ -55,6 +55,7 @@ tasks.processResources { from(rootProject.file("relay/Code.gs")) }
 tasks.test {
     dependsOn("prepareAppResources")
     systemProperty("compose.application.resources.dir", layout.buildDirectory.dir("compose/tmp/prepareAppResources").get().asFile.path)
+    systemProperty("glaud.fakeMicrophone", "1") // tests never listen in on anyone
     jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 

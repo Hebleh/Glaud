@@ -29,8 +29,11 @@ GitHub also builds the Mac app for every change. Open the latest run of **Check*
 | `gradlew modelTest` | Real speech and language models. Set `GLAUD_LONG=1` to add a 13-minute class | 2 min, or 6 with the long class |
 | `gradlew :androidApp:connectedDebugAndroidTest` | Recording with the screen off, and how summaries look, on an emulator | 1 min |
 | `scripts/torture-recording.sh emulator-5554` | Kills, crashes, restarts and fills up an emulator while it records | 3 min |
+| `scripts/stress-recording.sh <serial> 10` | Records while the phone browses, plays videos, rotates, goes offline and more, then checks that nothing is missing. **Safe on a real phone** | 10 min, or what you ask for |
 
 `connectedDebugAndroidTest` uninstalls the app when it finishes, **which deletes its recordings**. The torture script wipes the app's data, and refuses to run on a real phone. Use an emulator for both.
+
+An emulator records silence. To have something to check, start it with a steady tone as its microphone: add `-append-userspace-opt androidboot.audio.tinyalsa.simulate_input=true` to the `emulator` command.
 
 To test on a phone that you record with, install both APKs over the existing app and start the tests by hand. That keeps the recordings:
 
@@ -73,6 +76,7 @@ For the relay, run `node relay/test/serve.mjs <secret>` with the secret that `Re
 | Part | Where |
 |---|---|
 | Recording that survives trouble | `RecordingEngine.kt`, `Recorder.kt` and `OggOpus.kt` in `shared/.../audio`. The phone's service is `GlaudService.kt`, with `Recovery.kt` and `SecondCopy.kt` next to it |
+| When to warn someone | `RecordingWatch.kt`. Phones show it with `Alerts.kt`, computers in the tray |
 | Microphones | `PhoneAudio.kt` and `DesktopAudio.kt` |
 | Computer sound, and restarting after a crash | `native/capture`, a small Rust program |
 | Speech and speakers | `shared/.../speech` |

@@ -30,7 +30,8 @@ class SecondCopy(private val context: Context, private val library: Library) {
 
     private fun copy(id: String): Unit = library.audioFile(id).inputStream().use { source ->
         val existing = find(id)
-        if (existing != null && existing.second == source.channel.size()) return
+        // A recording only ever grows. If the copy is longer, the original was damaged and the copy is the good one.
+        if (existing != null && existing.second >= source.channel.size()) return
         val target = existing?.first ?: resolver.insert(
             files,
             ContentValues().apply {

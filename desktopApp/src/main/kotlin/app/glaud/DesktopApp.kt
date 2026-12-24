@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.glaud.audio.CaptureHelper
+import app.glaud.audio.RecordingWatch
 import app.glaud.audio.SpeakerSink
 import app.glaud.audio.exportWav
 import app.glaud.audio.guardAgainstCrashes
@@ -47,6 +48,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -70,9 +73,26 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         private set
     private val sendNow = Channel<Unit>(Channel.CONFLATED)
     private val exports = File(root, "exports")
+    private val _alerts = MutableSharedFlow<Pair<String, String>>(replay = 1)
+
+    /** Titles and texts of what cannot wait until someone opens the window. */
+    val alerts = _alerts.asSharedFlow()
+
+    private fun alert(title: String, text: String) {
+        model.message = text
+        scope.launch { _alerts.emit(title to text) }
+    }
 
     init {
-        glaud.recorder.onProblem = { model.message = it }
+        glaud.recorder.onProblem = { alert("Check your recording", it) }
+        scope.launch {
+            val silence = "No sound is coming in. Check the microphone, and whether this computer lets Glaud use it."
+            val watch = RecordingWatch(silenceMs = 20_000, silence, freeBytes = { root.usableSpace }, alert = ::alert)
+            while (true) {
+                watch.check(glaud.recorder.live.value)
+                delay(1_000)
+            }
+        }
         glaud.onSendToComputer = { sendNow.trySend(Unit) }
         glaud.onRecorded = { scope.launch(Dispatchers.IO) { glaud.library.reserveSpace() } }
         scope.launch(Dispatchers.IO) {
@@ -119,8 +139,8 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         val id = glaud.library.interrupted ?: return false
         if (glaud.library.worthContinuing() != null) continueRecording(id)
         if (glaud.recorder.isRecording.value) return true
-        attempt { glaud.library.setActive(null) }
-        model.message = "The last recording was interrupted. Everything up to then is saved. Open it to continue."
+        glaud.endInterrupted()
+        alert("A recording was cut short", "Everything up to then is saved. Open it to continue.")
         model.openRecording = id
         return false
     }
@@ -195,7 +215,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         try {
             start()
         } catch (e: Exception) {
-            model.message = e.message ?: "Could not start recording"
+            alert("Not recording", e.message ?: "The microphone is not available")
         }
     }
 

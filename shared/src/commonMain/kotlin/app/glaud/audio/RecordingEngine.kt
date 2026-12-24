@@ -16,7 +16,13 @@ import kotlinx.coroutines.flow.update
 interface PcmSource : Closeable {
     /** Blocks until some samples are ready. Returns how many were read, or -1 when the source has ended. */
     fun read(buffer: ShortArray): Int
+
+    /** True while the system has given the microphone to something else, such as a phone call, and only silence arrives here. */
+    val muted: Boolean get() = false
 }
+
+/** Milliseconds for measuring how long something took. Keeps counting while the device sleeps. */
+internal expect fun steadyClockMs(): Long
 
 enum class Signal { Good, Quiet, Silent }
 
@@ -44,6 +50,7 @@ data class LiveRecording(
  * - The microphone and the file have a thread each, so a slow disk never costs any sound.
  * - If the disk is full, audio waits in memory while [freeSpace] makes room.
  * - Every few seconds the file is forced onto the storage, so a dead battery costs seconds and not the lecture.
+ * - An error nobody thought of costs a tenth of a second at most. Only [stop] ends a recording.
  */
 class RecordingEngine(
     id: String,
@@ -64,10 +71,12 @@ class RecordingEngine(
     val state: StateFlow<LiveRecording> = _state.asStateFlow()
 
     /** [lostMs] is how long nothing was heard before this block. */
-    private class Block(val samples: ShortArray, val lostMs: Long)
+    private class Block(val samples: ShortArray, val lostMs: Long, val muted: Boolean)
 
     private val queue = LinkedBlockingQueue<Block>(MAX_QUEUED_BLOCKS)
-    @Volatile private var lastHeard = System.currentTimeMillis() // the wall clock, because others stop while a computer sleeps
+    @Volatile private var lastHeard = steadyClockMs()
+    private var mutedFromMs: Long? = null
+    private var nextCleanup = 0L
     @Volatile private var capture = Capture { source }
     @Volatile private var stopping = false
     @Volatile private var storageFull = false
@@ -119,11 +128,10 @@ class RecordingEngine(
                     }
                     if (count == 0) continue
                     lastAudio = System.nanoTime()
-                    val now = System.currentTimeMillis()
-                    val lost = now - lastHeard
-                    lastHeard = now
+                    val now = steadyClockMs()
                     // Keep draining the source while paused so stale audio is not recorded on resume.
-                    if (!_state.value.paused) queue.offer(Block(buffer.copyOf(count), lost))
+                    val taken = _state.value.paused || queue.offer(Block(buffer.copyOf(count), now - lastHeard, source.muted))
+                    if (taken) lastHeard = now // or else the next block notes what did not fit
                 }
             } catch (_: Throwable) {
                 failed = true
@@ -157,6 +165,7 @@ class RecordingEngine(
                     record(writer)
                 } finally {
                     saving.interrupt()
+                    noteMuted(false, writer.lengthMs)
                 }
             }
         } catch (e: Throwable) {
@@ -168,8 +177,7 @@ class RecordingEngine(
             } catch (e: Throwable) {
                 error = error ?: e
             }
-            val durationMs = writer?.let { it.samplesWritten * 1000 / SAMPLE_RATE } ?: 0
-            onFinished(durationMs, error)
+            onFinished(writer?.lengthMs ?: 0, error)
         }
     }
 
@@ -189,31 +197,13 @@ class RecordingEngine(
     private fun record(writer: OggOpusWriter) {
         val meter = SignalMeter()
         var nextOpen = 0L
-        var nextCleanup = 0L
         var stopBy = Long.MAX_VALUE
-        _state.update { it.copy(elapsedMs = writer.samplesWritten * 1000 / SAMPLE_RATE) }
+        _state.update { it.copy(elapsedMs = writer.lengthMs) }
         while (true) {
             val complete = capture.done // checked first, so that nothing can slip in between this and an empty queue
             val block = queue.poll(100, TimeUnit.MILLISECONDS)
             if (block != null) {
-                if (block.lostMs > GAP_MS) attempt { onGap(writer.samplesWritten * 1000 / SAMPLE_RATE, block.lostMs) }
-                try {
-                    writer.write(block.samples)
-                    if (storageFull) reportStorage(false)
-                } catch (_: Exception) { // the writer keeps the audio and saves it once there is room
-                    reportStorage(true)
-                    if (System.nanoTime() >= nextCleanup) {
-                        nextCleanup = System.nanoTime() + timing.retryMs.milliseconds
-                        attempt(freeSpace)
-                    }
-                }
-                val (level, signal) = runCatching { meter.measure(block.samples, block.samples.size) }.getOrDefault(0f to Signal.Good)
-                _state.update {
-                    it.copy(
-                        elapsedMs = writer.samplesWritten * 1000 / SAMPLE_RATE, level = level, signal = signal,
-                        problem = it.problem.takeIf { p -> p != Problem.Microphone },
-                    )
-                }
+                survive { save(block, writer, meter) }
                 continue
             }
             if (stopping) {
@@ -224,12 +214,52 @@ class RecordingEngine(
             }
             if (capture.ended && complete) return
             if (capture.stalled() && System.nanoTime() >= nextOpen) {
-                _state.update { it.copy(problem = Problem.Microphone, level = 0f) }
                 nextOpen = System.nanoTime() + timing.retryMs.milliseconds
-                capture.retire()
-                capture = Capture(reopen).also { it.start() }
+                survive {
+                    _state.update { it.copy(problem = Problem.Microphone, level = 0f) }
+                    capture.retire()
+                    capture = Capture(reopen).also { it.start() }
+                }
             }
         }
+    }
+
+    private fun save(block: Block, writer: OggOpusWriter, meter: SignalMeter) {
+        val at = writer.lengthMs
+        try {
+            writer.write(block.samples)
+            if (storageFull) reportStorage(false)
+        } catch (_: IOException) { // the writer keeps the audio and saves it once there is room
+            reportStorage(true)
+            if (System.nanoTime() >= nextCleanup) {
+                nextCleanup = System.nanoTime() + timing.retryMs.milliseconds
+                attempt(freeSpace)
+            }
+        }
+        if (block.lostMs > GAP_MS) attempt { onGap(at, block.lostMs) }
+        noteMuted(block.muted, at)
+        val (level, signal) = meter.measure(block.samples, block.samples.size)
+        _state.update {
+            it.copy(
+                elapsedMs = writer.lengthMs, level = level, signal = if (block.muted) Signal.Silent else signal,
+                problem = it.problem.takeIf { p -> p != Problem.Microphone },
+            )
+        }
+    }
+
+    /** Even running out of memory must not end a recording. */
+    private fun survive(block: () -> Unit) {
+        try {
+            block()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** The silence during a phone call is saved like any other sound, so the transcript has to say that something is missing there. */
+    private fun noteMuted(muted: Boolean, atMs: Long) {
+        val from = mutedFromMs ?: atMs
+        mutedFromMs = if (muted) from else null
+        if (!muted && atMs - from > GAP_MS) attempt { onGap(from, atMs - from) }
     }
 
     private fun reportStorage(full: Boolean) {
@@ -270,6 +300,8 @@ class RecordingEngine(
         const val GAP_MS = 3_000
     }
 }
+
+private val OggOpusWriter.lengthMs get() = samplesWritten * 1000 / SAMPLE_RATE
 
 /** In nanoseconds, to compare with [System.nanoTime]. */
 private val Long.milliseconds get() = TimeUnit.MILLISECONDS.toNanos(this)

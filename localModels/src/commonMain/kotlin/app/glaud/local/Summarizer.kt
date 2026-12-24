@@ -14,7 +14,7 @@ class Summarizer(private val model: LanguageModel) {
     private val inputTokens = model.contextTokens - PROMPT_TOKENS - ANSWER_TOKENS
 
     suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit = {}): String {
-        var pieces = split(transcriptLines(transcript, recording.marks, recording.gaps), inputTokens)
+        var pieces = split(transcriptLines(transcript, recording.marks, recording.missing), inputTokens)
         if (pieces.isEmpty()) return ""
         val calls = if (pieces.size == 1) 2 else pieces.size * 2 + 1
         var finished = 0

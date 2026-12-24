@@ -12,10 +12,13 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
 import android.graphics.drawable.Icon
+import android.media.AudioManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import app.glaud.audio.LiveRecording
+import app.glaud.audio.Problem
+import app.glaud.audio.RecordingWatch
 import app.glaud.audio.Signal
 import app.glaud.store.RecordingKind
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -32,23 +36,27 @@ class GlaudService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var wakeLock: PowerManager.WakeLock? = null
     private var shown: Status? = null
+    private var lastStart = 0
 
     /** What the notification depends on. Leaves out the level and exact time, which change ten times a second. */
-    private data class Status(val live: LiveRecording?, val job: Job?)
+    private data class Status(val live: LiveRecording?, val job: Job?, val blocked: Boolean = false)
 
-    /** The one being worked on, or else the next. */
-    private fun current(jobs: List<Job>) = jobs.find { it.progress != null } ?: jobs.firstOrNull()
+    /** True while the phone is set to stop Glaud in the background. Android does not say so, and the microphone goes silent seconds later. */
+    private val blocked = MutableStateFlow(false)
+
+    private fun status(live: LiveRecording? = glaud.recorder.live.value, jobs: List<Job> = glaud.processor.jobs.value) = Status(
+        live?.copy(level = 0f, elapsedMs = if (live.paused) live.elapsedMs else 0),
+        // The one being worked on, or else the next.
+        (jobs.find { it.progress != null } ?: jobs.firstOrNull())?.let { it.copy(progress = it.progress?.let { p -> (p * 20).toInt() / 20f }) },
+        blocked.value,
+    )
 
     override fun onCreate() {
         super.onCreate()
         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "glaud:working").apply { acquire() }
         scope.launch {
-            combine(glaud.recorder.live, glaud.processor.jobs) { live, jobs ->
-                Status(
-                    live?.copy(level = 0f, elapsedMs = if (live.paused) live.elapsedMs else 0),
-                    current(jobs)?.let { it.copy(progress = it.progress?.let { p -> (p * 20).toInt() / 20f }) },
-                )
-            }.distinctUntilChanged().collect { status -> if (shown != null) show(status) }
+            combine(glaud.recorder.live, glaud.processor.jobs, blocked) { live, jobs, _ -> status(live, jobs) }
+                .distinctUntilChanged().collect { status -> if (shown != null) show(status) }
         }
         scope.launch {
             while (true) {
@@ -59,8 +67,9 @@ class GlaudService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
+        val recording = glaud.recorder.isRecording.value
         when (intent?.action) {
-            null -> restarted()
             RECORD -> {
                 val kind = RecordingKind.valueOf(intent.getStringExtra(KIND)!!)
                 if (!record { glaud.recorder.start(kind) { MicrophoneSource(this) } }) Alerts.show(this, "Not recording", startError ?: "Open Glaud and start again.")
@@ -70,14 +79,17 @@ class GlaudService : Service() {
                 if (!record { glaud.recorder.resume(id) { MicrophoneSource(this) } }) RecoveryReceiver.askToContinue(this, id)
             }
             // Asked for from the screen, which lets Android give the microphone back if it had been muted.
-            REFRESH -> glaud.recorder.live.value?.let { show(Status(it.copy(level = 0f), null), starting = true) }
-            STOP -> Thread { glaud.recorder.stop() }.start() // waits for the file to be complete
-            MARK -> glaud.recorder.mark()
-            PAUSE -> glaud.recorder.setPaused(glaud.recorder.live.value?.paused != true)
-            PROCESS -> show(Status(null, current(glaud.processor.jobs.value)), starting = true)
+            REFRESH -> if (recording) show(status(), starting = true)
+            PROCESS -> show(status(live = null), starting = true)
+            STOP -> if (recording) Thread { glaud.recorder.stop() }.start() /* waits for the file to be complete */ else stoppedTooLate()
+            MARK -> if (recording) glaud.recorder.mark() else restarted()
+            PAUSE -> if (recording) glaud.recorder.setPaused(glaud.recorder.live.value?.paused != true) else restarted()
+            else -> restarted()
         }
+        val busy = glaud.recorder.isRecording.value || glaud.processor.jobs.value.isNotEmpty()
+        if (!busy) stopSelf(startId)
         // Sticky: if the app dies while it is recording or transcribing, Android starts this again with a null intent.
-        return if (glaud.recorder.isRecording.value || glaud.processor.jobs.value.isNotEmpty()) START_STICKY else START_NOT_STICKY
+        return if (busy) START_STICKY else START_NOT_STICKY
     }
 
     /** Returns false if nothing is being recorded. [startError] may say why. */
@@ -87,87 +99,62 @@ class GlaudService : Service() {
             start()
         } catch (e: Exception) {
             startError = e.message ?: "The microphone is not available"
-            show(Status(null, current(glaud.processor.jobs.value)))
+            show(status(live = null))
         }
-        if (glaud.recorder.isRecording.value) {
-            Alerts.clear(this)
-            RecoveryReceiver.setAlarm(this)
-        }
+        if (glaud.recorder.isRecording.value) Alerts.clear(this)
         return glaud.recorder.isRecording.value
     }
 
-    /** Android brought the service back after the app died. */
+    /** Someone pressed Stop in the moment after the app died, so the recording must not come back by itself. */
+    private fun stoppedTooLate() {
+        val recording = glaud.endInterrupted() ?: return
+        RecoveryReceiver.cancelAlarm(this)
+        Alerts.clear(this)
+        glaud.onRecorded(recording)
+    }
+
+    /** Android brought the service back after the app died. If someone presses Mark or Pause in that moment, only that arrives. */
     private fun restarted() {
         RecoveryReceiver.recover(this)
         if (glaud.library.interrupted != null || glaud.recorder.isRecording.value) return
         glaud.resumeWork()
-        val job = current(glaud.processor.jobs.value)
-        show(Status(null, job), starting = job != null)
+        val status = status(live = null)
+        show(status, starting = status.job != null)
     }
 
-    private var problemSince = 0L
-    private var pausedSince = 0L
-    private var alerted = false
-    private var checkedAt = 0L
+    private val watch by lazy {
+        RecordingWatch(
+            silenceMs = 7_000, silence = "No sound is coming in. A call, another app or the microphone switch may be blocking it. Tap to fix.",
+            freeBytes = { glaud.library.root.usableSpace }, clear = { Alerts.clear(this) },
+        ) { title, text -> Alerts.show(this, title, text) }
+    }
+    private var alarmAt = 0L
 
-    /** Once a second while recording: tells the user about anything that costs them audio. */
+    /** Once a second. */
     private fun watch() {
         val live = glaud.recorder.live.value
-        if (live == null) {
-            if (checkedAt != 0L) RecoveryReceiver.cancelAlarm(this)
-            problemSince = 0
-            pausedSince = 0
-            checkedAt = 0
-            alerted = false
-            return
-        }
+        blocked.value = live != null && foregroundServiceType == 0
+        watch.check(
+            live,
+            blocked = if (blocked.value) "This phone is set to stop Glaud in the background. Nothing more is recorded once you leave the app. Tap to fix." else null,
+            onCall = live != null && getSystemService(AudioManager::class.java).mode >= AudioManager.MODE_IN_CALL,
+        )
         val now = SystemClock.elapsedRealtime()
-        val problem = when {
-            live.problem != null -> live.problem!!.message
-            live.signal == Signal.Silent && !live.paused -> "No sound is coming in. A call, another app or the microphone switch may be blocking it. Tap to fix."
-            else -> null
-        }
-        if (problem == null) {
-            if (alerted) Alerts.clear(this)
-            problemSince = 0
-            alerted = false
-        } else if (problemSince == 0L) {
-            problemSince = now
-        } else if (!alerted && now - problemSince > PROBLEM_MS) {
-            alerted = true
-            Alerts.show(this, "Check your recording", problem)
-        }
-
-        if (!live.paused) {
-            pausedSince = 0
-        } else if (pausedSince == 0L) {
-            pausedSince = now
-        } else if (now - pausedSince > PAUSED_MS) {
-            pausedSince = now
-            Alerts.show(this, "Recording is still paused", "Nothing is being recorded. Tap Resume in the Glaud notification to go on.")
-        }
-
-        if (checkedAt == 0L || now - checkedAt > 60_000) {
-            val first = checkedAt == 0L
-            checkedAt = now
+        if (live != null && now - alarmAt > 60_000) {
+            alarmAt = now
             RecoveryReceiver.setAlarm(this)
-            val free = glaud.library.root.usableSpace
-            if (free < LOW_SPACE && (first || !lowSpaceShown)) {
-                lowSpaceShown = true
-                val room = if (free < 2 * BYTES_PER_HOUR) "less than two hours" else "about ${free / BYTES_PER_HOUR} hours"
-                Alerts.show(this, "Storage is almost full", "There is room for $room of recording. Free up some space.")
-            }
+        } else if (live == null && alarmAt != 0L) {
+            alarmAt = 0
+            RecoveryReceiver.cancelAlarm(this)
         }
     }
-
-    private var lowSpaceShown = false
 
     /** Updates the notification, or stops the service when there is nothing left to do. */
     private fun show(status: Status, starting: Boolean = false): Boolean {
         val idle = status.live == null && status.job == null
         if (idle && !starting) {
             stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopSelf(lastStart) // unless the next recording is already on its way
             return false
         }
         val type = if (status.live != null) FOREGROUND_SERVICE_TYPE_MICROPHONE else FOREGROUND_SERVICE_TYPE_DATA_SYNC
@@ -201,18 +188,28 @@ class GlaudService : Service() {
         val live = status.live
         if (live != null) {
             val elapsed = glaud.recorder.live.value?.elapsedMs ?: 0
-            builder.setContentTitle(if (live.paused) "Paused at ${formatTimestamp(live.elapsedMs)}" else "Recording")
+            val silent = live.signal == Signal.Silent || live.problem == Problem.Microphone
+            val running = !live.paused && !status.blocked && !silent
+            builder.setContentTitle(
+                when {
+                    live.paused -> "Paused at ${formatTimestamp(live.elapsedMs)}"
+                    status.blocked -> "Recording only while Glaud is open"
+                    silent -> "No sound"
+                    else -> "Recording"
+                },
+            )
                 .setContentText(
                     when {
                         live.paused -> "Nothing is being recorded"
+                        status.blocked -> "Tap to let it run in the background"
                         live.problem != null -> live.problem!!.message
-                        live.signal == Signal.Silent -> "No sound is coming in. A call or another app may be using the microphone."
+                        silent -> "A call or another app may be using the microphone"
                         live.signal == Signal.Quiet -> "The voice is very quiet. Move closer if you can."
                         live.markCount > 0 -> "${live.markCount} marked"
                         else -> "Tap Mark when something matters"
                     },
                 )
-                .setUsesChronometer(!live.paused).setShowWhen(!live.paused).setWhen(System.currentTimeMillis() - elapsed)
+                .setUsesChronometer(running).setShowWhen(running).setWhen(System.currentTimeMillis() - elapsed)
                 .addAction(action("Mark", MARK)).addAction(action(if (live.paused) "Resume" else "Pause", PAUSE)).addAction(action("Stop", STOP))
         } else {
             val title = status.job?.let { glaud.library.get(it.recordingId)?.title }
@@ -252,10 +249,6 @@ class GlaudService : Service() {
         private const val CONTINUE = "continue"
         private const val RECORDING = "recording"
         const val REFRESH = "refresh"
-        private const val PROBLEM_MS = 7_000L // on top of the few seconds it takes to notice
-        private const val PAUSED_MS = 3 * 60_000L
-        private const val LOW_SPACE = 300L shl 20
-        private const val BYTES_PER_HOUR = 15L shl 20
 
         /** Why the last recording could not start, for the app to show once. */
         @Volatile var startError: String? = null

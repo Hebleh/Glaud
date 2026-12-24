@@ -55,7 +55,13 @@ fun outline(kind: RecordingKind) = when (kind) {
     """
 }.trimIndent()
 
-/** Transcript lines, with the moments the user marked flagged by a star. */
+fun missingNote(gap: Gap) = "(${formatTimestamp(gap.lostMs)} not recorded here)"
+
+/** Where a recording has holes, or null if it is complete. */
+fun missingFrom(recording: Recording): String? = recording.missing.ifEmpty { null }
+    ?.joinToString { "${formatTimestamp(it.lostMs)} at ${formatTimestamp(it.atMs)}" }
+
+/** Transcript lines, with the moments the user marked flagged by a star, and a note wherever something is missing. */
 fun transcriptLines(transcript: Transcript, marks: List<Mark>, gaps: List<Gap> = emptyList()): List<String> {
     val notes = HashMap<Int, MutableList<String>>()
     for (mark in marks) {
@@ -69,7 +75,7 @@ fun transcriptLines(transcript: Transcript, marks: List<Mark>, gaps: List<Gap> =
         val written = own.filter { it.isNotBlank() }.joinToString("; ")
         segment.startMs to ("$STAR $line" + if (written.isEmpty()) "" else " (listener's note: $written)")
     }
-    val missing = gaps.map { it.atMs to "[${formatTimestamp(it.atMs)}] (${formatTimestamp(it.lostMs)} not recorded here)" }
+    val missing = gaps.map { it.atMs to "[${formatTimestamp(it.atMs)}] ${missingNote(it)}" }
     return (lines + missing).sortedBy { it.first }.map { it.second }
 }
 
@@ -81,8 +87,9 @@ fun buildSummaryPrompt(recording: Recording, transcript: String): String =
 fun buildAudioPrompt(recording: Recording): String {
     val marks = recording.marks.joinToString { formatTimestamp(it.atMs) }
     val flagged = if (marks.isEmpty()) "" else " I flagged these moments as important, so cover every one of them: $marks."
+    val missing = missingFrom(recording)?.let { " Some of it could not be recorded: $it." }.orEmpty()
     return buildPrompt(
-        recording, "The attached recording is ${sourceOf(recording)}.$flagged", null,
+        recording, "The attached recording is ${sourceOf(recording)}.$flagged$missing", null,
         "Listen to it from start to end. Summarize it $WITH_HEADINGS After the summary, add the heading ## Transcript with " +
             "everything that was said, with a timestamp for each paragraph.",
         outline(recording.kind),

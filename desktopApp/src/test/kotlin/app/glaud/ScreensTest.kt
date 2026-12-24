@@ -4,8 +4,10 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import app.glaud.audio.CaptureHelper
+import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.store.Gap
 import app.glaud.store.Mark
 import app.glaud.store.RecordingKind
 import app.glaud.sync.Pairing
@@ -13,12 +15,19 @@ import app.glaud.ui.App
 import app.glaud.ui.AppModel
 import app.glaud.ui.Platform
 import app.glaud.ui.Tab
+import java.awt.Color
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
+import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.jetbrains.skia.EncodedImageFormat
 
 /** Draws every screen without opening a window and saves them to build/screens for a look. */
@@ -36,7 +45,7 @@ class ScreensTest {
         val library = app.glaud.library
         val id = library.create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z"), "Biology 101: Photosynthesis").id
         OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * 2)) }
-        library.update(id) { it.copy(durationMs = 4_980_000, marks = listOf(Mark(65_000))) }
+        library.update(id) { it.copy(durationMs = 4_980_000, marks = listOf(Mark(65_000)), gaps = listOf(Gap(80_500, 17_000))) }
         library.saveTranscript(
             id,
             Transcript(
@@ -76,6 +85,7 @@ class ScreensTest {
         draw("phone-list", 630, 1290)
         app.model.open(id)
         draw("phone-recording", 630, 1290)
+        File(root, "recordings/$id/summary.md").run { val text = readText(); delete(); draw("phone-transcript", 630, 1290); writeText(text) }
         draw("computer-recording", 1680, 1110)
         app.model.tab = Tab.Ask
         draw("phone-ask", 630, 1290)
@@ -91,6 +101,26 @@ class ScreensTest {
     }
 
     @Test
+    fun onlyFinishedRecordingsCanBeDeleted() {
+        val library = app.glaud.library
+        val id = addLecture()
+        app.model.open(id)
+        app.continueRecording(id)
+        app.model.delete(id)
+        draw("computer-running", 1680, 1110)
+        app.glaud.recorder.stop()
+        assertEquals(id, app.model.openRecording)
+        assertEquals(4_980_000, library.get(id)?.durationMs)
+
+        val playing = OggOpusReader(library.audioFile(id)) // which Windows takes as a reason to refuse
+        app.model.delete(id)
+        Thread.sleep(500)
+        playing.close()
+        runBlocking { withTimeout(5_000) { library.trash.first { it.isNotEmpty() } } }
+        assertNull(library.get(id))
+    }
+
+    @Test
     fun relayScriptIsReadyToPaste() {
         val script = app.relayScript()
         assertTrue(Regex("const SECRET = '[0-9a-f]{64}';").containsMatchIn(script), script.take(600))
@@ -102,6 +132,15 @@ class ScreensTest {
         val rows = app.qrCode("glaud://pair?n=PC&h=192.168.1.5&p=47800&f=${"a".repeat(64)}&t=${"b".repeat(43)}")
         assertTrue(rows.size >= 21 && rows.all { it.size == rows.size })
         assertTrue(rows[0].take(7).all { it }) // finder pattern
+    }
+
+    @Test
+    fun trayIconShowsWhatIsGoingOn() {
+        for (color in listOf(null, Color.RED)) {
+            val icon = iconWithDot(color)
+            ImageIO.write(icon, "png", File("build/screens/tray-${if (color == null) "idle" else "recording"}.png").apply { parentFile.mkdirs() })
+            assertEquals(color != null, icon.getRGB(icon.width * 72 / 100, icon.height * 72 / 100) == Color.RED.rgb)
+        }
     }
 
     @Test

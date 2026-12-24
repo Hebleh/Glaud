@@ -12,10 +12,16 @@ import app.glaud.store.Recording
 import app.glaud.store.RecordingKind
 import app.glaud.sync.Pairing
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String) { Recordings("Recordings"), Ask("Ask"), Settings("Settings") }
+
+/** Something in the phone's settings that could cut a recording short, and a button that leads to it. */
+class Obstacle(val text: String, val button: String, val remove: () -> Unit)
 
 /** What the screens need from the operating system. */
 interface Platform {
@@ -40,8 +46,7 @@ interface Platform {
 
     /** Phone only. */
     fun scanPairingCode() = Unit
-    fun allowBackgroundUse() = Unit
-    val backgroundUseAllowed: Boolean get() = true
+    val obstacles: List<Obstacle> get() = emptyList()
 
     /** Computers only: null while receiving is off. Rows of dark squares, for drawing as a QR code. */
     fun pairing(): Pairing? = null
@@ -90,6 +95,27 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
         tab != Tab.Recordings -> true.also { tab = Tab.Recordings }
         else -> false
     }
+
+    /** Moves a recording to the bin. Windows refuses for a moment if it was just being played. */
+    fun delete(id: String) {
+        if (isRunning(id)) return
+        openRecording = null
+        glaud.player.stop()
+        glaud.processor.cancel(id)
+        glaud.scope.launch(Dispatchers.IO) {
+            for (attempt in 1..10) {
+                try {
+                    return@launch glaud.library.delete(id)
+                } catch (e: IOException) {
+                    if (attempt == 10) message = "Could not delete it: ${e.message}"
+                }
+                delay(300)
+            }
+        }
+    }
+
+    /** True for the recording that is being made right now. */
+    fun isRunning(id: String) = glaud.recorder.live.value?.id == id
 
     fun ask() {
         val text = question.trim()

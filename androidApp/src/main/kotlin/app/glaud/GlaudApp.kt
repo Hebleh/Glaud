@@ -47,10 +47,7 @@ class GlaudApp : Application() {
             listOf(
                 NotificationChannel(CHANNEL_RECORDING, "Recording and processing", NotificationManager.IMPORTANCE_LOW),
                 NotificationChannel(CHANNEL_READY, "Recordings and notes", NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null) },
-                NotificationChannel(CHANNEL_ALERT, "Recording problems", NotificationManager.IMPORTANCE_HIGH).apply {
-                    setSound(null, null) // vibrates instead, because this happens in class
-                    enableVibration(true)
-                },
+                NotificationChannel(CHANNEL_ALERT, "Recording problems", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) },
             ),
         )
         scope.launch(Dispatchers.IO) {

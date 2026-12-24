@@ -32,6 +32,9 @@ class PromptTest {
             listOf("[00:00] Before", "[00:06] (02:00 not recorded here)", "[01:00] After"),
             transcriptLines(transcript, emptyList(), listOf(Gap(6_000, 120_000))),
         )
+        val prompt = buildAudioPrompt(recording.copy(gaps = listOf(Gap(6_000, 120_000), Gap(20_000, 400), Gap(65_000, 7_000))))
+        assertContains(prompt, "Some of it could not be recorded: 02:00 at 00:06, 00:07 at 01:05.")
+        assertFalse("could not be recorded" in buildAudioPrompt(recording))
     }
 
     @Test

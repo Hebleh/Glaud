@@ -20,11 +20,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -76,8 +78,12 @@ fun RecordingsScreen(model: AppModel) {
             if (current == null) StartPanel(model) else LivePanel(model, current)
             Spacer(Modifier.height(12.dp))
         }
+        items(model.platform.obstacles) { HintCard(it.text, it.button, warning = true, it.remove) }
         if (speechModel != ModelState.Ready && settings.computer == null) {
-            item { SetupHint(model) }
+            item {
+                val phone = if (model.platform.isPhone) " or pair a computer" else ""
+                HintCard("You can record now. To get transcripts, download the speech model$phone.", "Open settings") { model.tab = Tab.Settings }
+            }
         }
         val finished = items.filter { it.recording.id != live?.id }
         if (finished.isEmpty()) {
@@ -105,9 +111,19 @@ fun RecordingsScreen(model: AppModel) {
 private fun DeletedRow(recording: Recording, library: Library) = Row(
     Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
+    var asking by remember { mutableStateOf(false) }
     Text(recording.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
     TextButton(onClick = { library.restore(recording.id) }) { Text("Restore") }
-    TextButton(onClick = { library.deleteForever(recording.id) }) { Text("Delete now", color = MaterialTheme.colorScheme.error) }
+    TextButton(onClick = { asking = true }) { Text("Delete now", color = MaterialTheme.colorScheme.error) }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Delete it for good?") },
+        text = { Text("\"${recording.title}\" and its second copy will be gone. This cannot be undone.") },
+        confirmButton = {
+            TextButton(onClick = { asking = false; library.deleteForever(recording.id) }) { Text("Delete for good", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep") } },
+    )
 }
 
 @Composable
@@ -200,16 +216,15 @@ private fun LivePanel(model: AppModel, live: LiveRecording) = Panel {
 }
 
 @Composable
-private fun SetupHint(model: AppModel) = Surface(
-    Modifier.fillMaxWidth().padding(bottom = 12.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer,
+private fun HintCard(text: String, button: String, warning: Boolean = false, onClick: () -> Unit) = Surface(
+    Modifier.fillMaxWidth().padding(bottom = 12.dp), shape = RoundedCornerShape(16.dp),
+    color = if (warning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
 ) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            if (model.platform.isPhone) "You can record now. To get transcripts, download the speech model or pair a computer."
-            else "You can record now. To get transcripts, download the speech model.",
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-        TextButton(onClick = { model.tab = Tab.Settings }) { Text("Open settings") }
+        Text(text)
+        TextButton(onClick, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current), contentPadding = PaddingValues(0.dp)) {
+            Text(button, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 

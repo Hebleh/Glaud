@@ -45,14 +45,14 @@ class Recorder(
         if (_isRecording.value) return
         val before = library.get(id) ?: return
         val source = openSource()
-        begin(source, openSource, append = true) {
+        begin(source, openSource, continuing = before) {
             val stoppedAt = library.audioFile(id).takeIf { it.exists() }?.lastModified() ?: before.createdAtMs
             val lost = (System.currentTimeMillis() - stoppedAt).coerceAtLeast(0)
             before.copy(durationMs = null, error = null, gaps = before.gaps + Gap(before.durationMs ?: 0, lost)).also(library::add)
         }
     }
 
-    private fun begin(source: PcmSource, openSource: () -> PcmSource, append: Boolean = false, prepare: () -> Recording) {
+    private fun begin(source: PcmSource, openSource: () -> PcmSource, continuing: Recording? = null, prepare: () -> Recording) {
         val recording = try {
             try {
                 prepare()
@@ -66,8 +66,8 @@ class Recorder(
         }
         val id = recording.id
         val noteGap = { atMs: Long, lostMs: Long -> library.update(id) { it.copy(gaps = it.gaps + Gap(atMs, lostMs)) } }
-        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, append, onGap = noteGap) { duration, error ->
-            finished(id, duration, error)
+        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, append = continuing != null, onGap = noteGap) { duration, error ->
+            finished(id, duration, continuing, error)
         }
         this.engine = engine
         _live.value = engine.state.value.copy(markCount = recording.marks.size)
@@ -98,19 +98,21 @@ class Recorder(
     }
 
     /** Runs on the recording thread. Whatever fails here, the audio is already saved and the next recording must be able to start. */
-    private fun finished(id: String, durationMs: Long, error: Throwable?) {
+    private fun finished(id: String, durationMs: Long, continuing: Recording?, error: Throwable?) {
         updates?.cancel()
         engine = null
+        attempt { library.setActive(null) } // it was stopped on purpose, so it must not come back whatever happens next
         try {
-            if (durationMs < 1_000) {
+            if (durationMs < 1_000 && continuing == null) {
                 if (error != null) onProblem("Nothing was recorded: ${error.message ?: error}")
                 library.discard(id) // an accidental tap
             } else {
+                // If continuing never got anywhere, what was there before still is.
+                val length = maxOf(durationMs, continuing?.durationMs ?: 0).takeIf { it > 0 }
                 library.update(id) {
-                    it.copy(durationMs = durationMs, error = error?.let { e -> "The last seconds may be missing: ${e.message ?: e}" })
+                    it.copy(durationMs = length, error = error?.let { e -> "The last seconds may be missing: ${e.message ?: e}" })
                 }
             }
-            library.setActive(null)
         } catch (e: Exception) {
             onProblem("The audio is saved, but its details are not: ${e.message ?: e}")
         } finally {

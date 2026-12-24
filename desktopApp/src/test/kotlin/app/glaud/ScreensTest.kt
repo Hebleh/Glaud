@@ -152,5 +152,22 @@ class ScreensTest {
     }
 
     @Test
+    fun neverKeepsRecordingsAmongTheSourceCode() {
+        val home = File(root, "home")
+        val usual = File(home, "Glaud")
+        val other = File(home, "Glaud recordings")
+        assertEquals(usual, dataFolder(home))
+
+        val sourceCode = File(usual, "settings.gradle.kts").apply { parentFile.mkdirs(); createNewFile() }
+        assertEquals(other, dataFolder(home))
+        File(other, "recordings").mkdirs()
+        sourceCode.delete()
+        assertEquals(other, dataFolder(home), "recordings must not seem to be gone once the source code is")
+
+        File(usual, "recordings").mkdirs()
+        assertEquals(usual, dataFolder(home), "whoever already has recordings there keeps seeing them")
+    }
+
+    @Test
     fun helperIsBundled() = assertTrue(CaptureHelper.isAvailable, "Rust is not installed, so calls cannot be recorded")
 }

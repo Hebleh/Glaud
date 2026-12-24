@@ -42,8 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 
 fun main() {
-    // Not in Documents, which Windows and macOS often copy to the cloud.
-    val root = File(System.getProperty("glaud.home") ?: "${System.getProperty("user.home")}/Glaud").apply { mkdirs() }
+    val root = (System.getProperty("glaud.home")?.let(::File) ?: dataFolder(File(System.getProperty("user.home")))).apply { mkdirs() }
 
     // A second launch brings up the first one's window instead of recording over it.
     val showRequest = File(root, ".show")
@@ -62,6 +61,17 @@ fun main() {
     while (!screens.run() && app.glaud.recorder.isRecording.value) Thread.sleep(1_000)
     lock.close()
     System.exit(0) // native audio and model threads would otherwise keep the process alive
+}
+
+/**
+ * Where everything is kept. Not in Documents, which Windows and macOS often copy to the cloud. And not among the source
+ * code, which `git clone` puts in the very same place, and which people later delete or publish.
+ */
+internal fun dataFolder(home: File): File {
+    val usual = File(home, "Glaud")
+    val other = File(home, "Glaud recordings")
+    fun File.isInUse() = File(this, "recordings").exists()
+    return if (!usual.isInUse() && (other.isInUse() || File(usual, "settings.gradle.kts").exists())) other else usual
 }
 
 /** The window and the tray icon. */

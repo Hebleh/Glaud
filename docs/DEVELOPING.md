@@ -82,5 +82,5 @@ For the relay, run `node relay/test/serve.mjs <secret>` with the secret that `Re
 | What chat apps are asked, and finding passages for a question | `shared/.../prompt` |
 | Summaries on the device | [`localModels/`](../localModels/README.md). The app finds it through `LocalModels.kt` |
 | Sending to another device | `shared/.../sync`: `Sender.kt` and `Mailbox.kt` for both, `Receiver.kt` and `SyncServer.kt` on computers. The script is in `relay/`, see [RELAY.md](RELAY.md) |
-| Files on disk, and model downloads | `shared/.../store`. Computers use `~/Glaud`, phones the app's private storage |
+| Files on disk, and model downloads | `shared/.../store`. Computers use `~/Glaud`, or `~/Glaud recordings` if the source code is in that place. Phones use the app's private storage |
 | Screens | `shared/.../ui` |

@@ -83,6 +83,9 @@ compose.desktop {
                 iconFile = file("icons/icon.icns")
                 bundleID = "app.glaud"
                 minimumSystemVersion = "14.6" // first version that lets an app record system audio this way
+                // Without the entry for the microphone in there, macOS gives the app silence and asks nobody.
+                entitlementsFile.set(project.file("mac.entitlements"))
+                runtimeEntitlementsFile.set(project.file("mac.entitlements"))
                 infoPlist {
                     // Without these keys macOS kills the app, or hands it silence, the first time it records.
                     extraKeysRawXml = """

@@ -44,7 +44,7 @@ Recording laws and school rules vary, so ask before you record.
 
 | Way | What you need |
 |---|---|
-| **Summarize in Gemini, ChatGPT or Claude** copies the instructions and the transcript, then opens the app for you to paste. **Share as one file** (**Copy as one file** on a computer) does the same with a file. | Nothing. Gives the best results |
+| **Summarize in Gemini, ChatGPT or Claude** copies the instructions and the transcript, then opens the app for you to paste. **Share as one file** (**Copy as one file** on a computer) does the same with a file. | Nothing. This is the recommended way |
 | **Send audio** hands over the recording itself, for when there is no transcript. | A chat app that takes long audio |
 | **Summarize on this device**, without the internet. | A 4.2 GB download on the phone, 7.7 GB on a computer |
 | **Your own models** on a computer, through LM Studio, Ollama or any server with an OpenAI-compatible API. | A running server. Choose it in the computer's settings |

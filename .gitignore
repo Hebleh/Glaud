@@ -1,0 +1,25 @@
+# Build
+.gradle/
+.kotlin/
+build/
+local.properties
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+
+# Signing and secrets
+*.jks
+*.keystore
+.env
+
+# Models and recordings: large or private, never commit
+/models/
+*.litertlm
+*.onnx
+/recordings/
+*.wav
+*.m4a
+
+.claude/settings.local.json

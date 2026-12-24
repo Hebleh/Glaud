@@ -6,9 +6,8 @@ import app.glaud.ai.ModelStore
 import app.glaud.ai.Processor
 import app.glaud.ai.Stage
 import app.glaud.ai.Step
-import app.glaud.ai.Workload
 import app.glaud.ai.buildSummaryPrompt
-import app.glaud.ai.readyLanguageModel
+import app.glaud.ai.local.Device
 import app.glaud.ai.transcriptLines
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.PcmSink
@@ -16,26 +15,30 @@ import app.glaud.audio.Player
 import app.glaud.audio.Recorder
 import app.glaud.store.Library
 import app.glaud.store.Recording
+import app.glaud.sync.Pairing
+import app.glaud.sync.Sender
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
 
 /** The whole app minus its screens and platform glue. One instance per process. */
-class Glaud(root: File, workload: Workload, val scope: CoroutineScope, openSpeaker: () -> PcmSink) {
+class Glaud(root: File, val device: Device, val scope: CoroutineScope, openSpeaker: () -> PcmSink) {
     val library = Library(root)
-    val models = ModelStore(File(root, "models"))
+    val models = ModelStore(File(root, "models"), listOf(ModelCatalog.speech, device.localModel.files))
     val recorder = Recorder(library, scope) {
         onRecorded(it)
         processNew(it)
     }
-    val processor = Processor(library, LocalEngines(library, models, workload), workload.contextTokens, recorder.isRecording, scope)
+    val processor = Processor(library, LocalEngines(library, models, device), recorder.isRecording, scope)
     val player = Player(openSpeaker)
 
     /** Called when a recording has just been saved, before anything is done with it. */
     var onRecorded: (Recording) -> Unit = {}
 
-    /** Called whenever a recording should go to the paired computer. Set by the phone app. */
+    /** Called whenever a recording should go to the paired computer. Set by the app. */
     var onSendToComputer: () -> Unit = {}
 
     /** Starts whatever should happen by itself after a recording is saved or imported. */
@@ -81,8 +84,12 @@ class Glaud(root: File, workload: Workload, val scope: CoroutineScope, openSpeak
         library.get(recording.id)?.let(::processNew)
     }
 
-    /** Emits each recording whose transcript or summary has just been finished on this device. */
-    val finished: Flow<Recording> = flow {
+    private val fromComputer = MutableSharedFlow<Recording>(extraBufferCapacity = 64)
+
+    /** Emits each recording whose notes have just been finished, here or on the paired computer. */
+    val finished: Flow<Recording> get() = merge(finishedHere, fromComputer)
+
+    private val finishedHere: Flow<Recording> = flow {
         var before = emptySet<String>()
         processor.jobs.collect { jobs ->
             val now = jobs.map { it.recordingId }.toSet()
@@ -98,6 +105,16 @@ class Glaud(root: File, workload: Workload, val scope: CoroutineScope, openSpeak
         onSendToComputer()
     }
 
+    /**
+     * Exchanges recordings and notes with the paired computer, and writes the transcript here if that takes too long or
+     * fails. Returns false if something is still waiting, so call it again later.
+     */
+    suspend fun sync(findOnNetwork: suspend (Pairing) -> String?): Boolean {
+        val done = Sender(library, findOnNetwork, onNotes = fromComputer::tryEmit, onRefused = { if (models.isReady(ModelCatalog.speech.id)) processHere(it.id) }).run()
+        if (!done) resumeWork()
+        return done
+    }
+
     /** Transcribes on this device, and summarizes too if that is switched on and possible. */
     fun processHere(id: String) {
         library.update(id) { it.copy(sendToComputer = false, attempts = if (it.attempts >= Processor.MAX_ATTEMPTS) 0 else it.attempts) }
@@ -108,7 +125,7 @@ class Glaud(root: File, workload: Workload, val scope: CoroutineScope, openSpeak
     /** What to ask a chat app that gets the audio itself, for when there is no transcript. */
     fun audioPrompt(id: String): String? = library.get(id)?.let { buildSummaryPrompt(it, "", Stage.Audio) }
 
-    fun canSummarize() = readyLanguageModel(library, models) != null
+    fun canSummarize() = library.settings.value.ownServer != null || models.isReady(device.localModel.files.id)
 
     /** The full prompt and transcript, ready to paste into any chat app. */
     fun exportPrompt(id: String): String? {
@@ -118,7 +135,7 @@ class Glaud(root: File, workload: Workload, val scope: CoroutineScope, openSpeak
     }
 
     companion object {
-        /** After this long without the computer, the phone writes the transcript itself. */
+        /** After this long without the computer, this device writes the transcript itself. */
         const val WAIT_FOR_COMPUTER_MS = 30 * 60_000L
     }
 }

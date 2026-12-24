@@ -6,14 +6,18 @@ import androidx.compose.runtime.setValue
 import app.glaud.Glaud
 import app.glaud.ai.Answer
 import app.glaud.ai.ModelPackage
+import app.glaud.ai.OwnServers
 import app.glaud.ai.PassageSearch
 import app.glaud.ai.buildQuestionPrompt
 import app.glaud.store.ChatApp
+import app.glaud.store.OwnServer
 import app.glaud.store.Recording
 import app.glaud.store.RecordingKind
 import app.glaud.sync.Pairing
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -49,6 +53,17 @@ interface Platform {
     fun pairing(): Pairing? = null
     fun qrCode(text: String): List<BooleanArray> = emptyList()
     val canRecordComputerAudio: Boolean get() = false
+
+    /** Computers only: copies the relay script and opens the page to paste it into. */
+    fun copyRelayScript() = Unit
+
+    /** Computers only: uses the relay at the [address] Google gave it, if that works. */
+    fun useRelay(address: String) = Unit
+
+    /** Why the relay does not work at the moment, or null if it does or is off. */
+    val relayProblem: String? get() = null
+
+    fun copy(text: String)
 }
 
 /** Screen state. Everything that must survive a restart lives in the library instead. */
@@ -62,6 +77,12 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
         private set
     var partialAnswer by mutableStateOf<String?>(null)
         private set
+
+    /** How far converting audio for a chat app is. Null while there is nothing to convert. */
+    var preparing by mutableStateOf<Float?>(null)
+
+    /** Models on the user's own servers to choose from. Null while not choosing. */
+    var serverModels by mutableStateOf<List<OwnServer>?>(null)
 
     private val downloads = HashMap<String, Job>()
 
@@ -87,6 +108,24 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
 
     fun stopDownload(model: ModelPackage) {
         downloads.remove(model.id)?.cancel()
+    }
+
+    /** Looks on this computer, or at [address] if there is one. */
+    fun findServerModels(address: String? = null, key: String = "") {
+        glaud.scope.launch(Dispatchers.IO) {
+            try {
+                val found = if (address == null) OwnServers.onThisComputer() else OwnServers.modelsAt(address, key.trim())
+                serverModels = found.ifEmpty { null }
+                if (found.isEmpty()) message = "No model server is running there. In LM Studio, start the server on the Developer page."
+            } catch (e: IOException) {
+                message = e.message
+            }
+        }
+    }
+
+    fun useServerModel(server: OwnServer?) {
+        glaud.library.updateSettings { it.copy(ownServer = server) }
+        serverModels = null
     }
 
     fun ask() {
@@ -117,6 +156,7 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
     }
 
     fun sendAudioToChat(id: String) {
+        if (preparing != null) return
         val recording = glaud.library.get(id) ?: return
         platform.openChatWithAudio(recording.title, glaud.library.audioFile(id), glaud.audioPrompt(id) ?: return, glaud.library.settings.value.chatApp)
     }

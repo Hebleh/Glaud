@@ -12,8 +12,11 @@ val jdk = libs.versions.jdk.get().toInt()
 
 kotlin { jvmToolchain(jdk) }
 
+val llama = configurations.create("llama") { isCanBeConsumed = false }
+
 dependencies {
     implementation(project(":shared"))
+    llama(project(":llama", if (os.isMacOsX) "macos" else "windows"))
     implementation(libs.compose.ui)
     implementation(libs.coroutines.swing)
     implementation(libs.zxing.core)
@@ -39,9 +42,12 @@ if (cargo == null) logger.warn("Rust is not installed, so Glaud will not be able
 
 val appResources = tasks.register<Sync>("appResources") {
     from(buildCaptureHelper)
+    from(llama) { into("llama") }
     into(layout.buildDirectory.dir("appResources/${if (os.isMacOsX) "macos" else "windows"}"))
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(appResources) }
+
+tasks.processResources { from(rootProject.file("relay/Code.gs")) }
 
 tasks.test {
     dependsOn("prepareAppResources")
@@ -60,7 +66,7 @@ compose.desktop {
             packageName = "Glaud"
             packageVersion = "1.0.0" // macOS rejects a major version of 0
             // Not includeAllModules: that asks for jdk.jlink, which Temurin 25 cannot repackage.
-            modules("java.se", "jdk.accessibility", "jdk.charsets", "jdk.httpserver", "jdk.unsupported", "jdk.zipfs")
+            modules("java.se", "jdk.accessibility", "jdk.charsets", "jdk.httpserver", "jdk.management", "jdk.unsupported", "jdk.zipfs")
             appResourcesRootDir = layout.buildDirectory.dir("appResources")
             windows {
                 iconFile = file("icons/icon.ico")

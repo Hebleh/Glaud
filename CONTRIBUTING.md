@@ -1,0 +1,52 @@
+# Contributing
+
+Welcome! This gets you from nothing to a first change.
+
+## Get it running
+
+1. Install [Android Studio](https://developer.android.com/studio), which brings the Android SDK, and [Rust](https://rustup.rs). On a Mac, also run `xcode-select --install`.
+2. Set `JAVA_HOME` to a JDK from 17 up. The one inside Android Studio works.
+3. Clone the repository and switch to the branch we work on:
+
+   ```
+   git clone https://github.com/Hebleh/Glaud.git
+   cd Glaud
+   git switch pre-release
+   ```
+
+4. Run the tests. The first time takes a while, because Gradle downloads everything it needs.
+
+   ```
+   .\gradlew.bat :shared:jvmTest :desktopApp:test
+   ```
+
+5. Start the desktop app with `.\gradlew.bat :desktopApp:run`. On a Mac, write `./gradlew` instead of `.\gradlew.bat`.
+
+You need no accounts, keys or models for this. The speech model downloads from the app's settings.
+
+## Two things that delete recordings
+
+- **Do not run `connectedDebugAndroidTest` on a phone with real recordings.** It uninstalls the app when it is done. Use an emulator.
+- **Every computer signs the phone app with its own key.** If Android refuses to install your build over somebody else's, do not uninstall Glaud to get around it. Install from the computer that installed it first.
+
+## How we work
+
+- `pre-release` is the branch we work towards. `main` only gets what has been tried on real devices.
+- Make a branch for each change and open a pull request against `pre-release`. GitHub runs the tests on Windows and Mac, and builds the Mac and Android apps.
+- Write a test for a bug before fixing it, if you can.
+- When a decision or the status changes, update [docs/PLAN.md](docs/PLAN.md) in the same pull request.
+- [AGENTS.md](AGENTS.md) has the rules of the project. They are written for coding agents such as Antigravity and Claude Code, and hold for people too. The most important one: recording comes first.
+
+## Never commit
+
+- Recordings or transcripts of real people, including your own classes
+- Model files
+- Keys, pairing codes or the address of your relay
+
+## Good places to start
+
+- **Try it on real devices.** Record a whole class on a phone, or a call on a Mac, and write down what goes wrong. This helps more than any code.
+- **Next** in [docs/PLAN.md](docs/PLAN.md) lists what is missing.
+- [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md) has its own list for the summary models.
+
+[docs/DEVELOPING.md](docs/DEVELOPING.md) explains how the parts fit together and all the ways to test them.

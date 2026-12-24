@@ -1,0 +1,22 @@
+# MIT 14.01 (Fall 2018), lecture 11: https://ocw.mit.edu/courses/14-01-principles-of-microeconomics-fall-2018/
+midterm tomorrow night: midterm.{0,200}tomorrow|tomorrow.{0,100}midterm
+today is not on the midterm: midterm.{0,300}(not|n't|exclud|last week|previous)|(not|n't|exclud).{0,120}midterm
+today is on the final: \bfinal\b
+price maker: price[- ]maker
+marginal revenue equals marginal cost: (MR|marginal revenue).{0,40}(=|equal).{0,40}(MC|marginal cost)
+poisoning effect: poisoning
+elasticity formula: 1 ?/ ?\(?(ε|η|e\b|elastic)|1 over|one over
+example gives 6 units at 18: (\b6\b|six).{0,300}\$?18|18.{0,200}\b6\b
+price comes from the demand curve: demand curve
+shutdown rule: shut-?\s?down
+markup: mark-?up
+Gatsby and Huck Finn: Gatsby
+deadweight loss: dead-?\s?weight
+market failure: market failure
+perfect price discrimination: perfect(ly)?.{0,20}price discriminat|first[- ]degree
+airline tickets: airline|first[- ]class|business class|flight
+Disney: Disney
+Tesla: Tesla
+more on monopoly on Wednesday: Wednesday
+!says nothing was assigned: no (assignments|exams|deadlines|homework|due dates|specific)[^.\n]{0,60}(mentioned|stated|given|announced|discussed)
+!wrong price: (P\*?|price)\s*(=|is|of)\s*\$?12\b(?![^.\n]{0,80}(wrong|mistake|incorrect|not|intersect))

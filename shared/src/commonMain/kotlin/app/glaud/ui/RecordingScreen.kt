@@ -147,7 +147,7 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
             if (!hasTranscript) {
                 if (busy) return@FlowRow
                 if (item.recording.sendToComputer) {
-                    OutlinedButton(onClick = { model.glaud.processHere(id) }) { Text("Transcribe on this phone instead") }
+                    OutlinedButton(onClick = { model.glaud.processHere(id) }) { Text(if (model.platform.isPhone) "Transcribe on this phone instead" else "Transcribe on this computer instead") }
                 } else {
                     Button(onClick = { model.glaud.processHere(id) }) { Text("Transcribe") }
                     settings.computer?.let { OutlinedButton(onClick = { model.glaud.sendToComputer(id) }) { Text("Send to ${it.name}") } }
@@ -167,7 +167,10 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
             }
         }
         if (item.recording.durationMs != null) {
-            OutlinedButton(onClick = { model.sendAudioToChat(id) }) { Text("Send audio to ${settings.chatApp.label}") }
+            val preparing = model.preparing
+            OutlinedButton(onClick = { model.sendAudioToChat(id) }, enabled = preparing == null) {
+                Text(if (preparing == null) "Send audio to ${settings.chatApp.label}" else "Preparing the audio, ${(preparing * 100).toInt()}%")
+            }
             if (model.canContinue(item.recording)) OutlinedButton(onClick = { model.platform.continueRecording(id) }) { Text("Continue recording") }
         }
         TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }

@@ -55,6 +55,14 @@ class ModelStoreTest {
     }
 
     @Test
+    fun removesSummaryModelsThatWereReplaced() {
+        val current = ModelPackage("s", "Summary", "", listOf(ModelFile("summary/new.gguf", "", 9, "")))
+        for (name in listOf("gemma/old.litertlm", "summary/old.gguf", "summary/new.gguf.part", "a/m.bin")) File(dir, name).apply { parentFile.mkdirs() }.writeText("x")
+        ModelStore(dir, listOf(model(), current))
+        assertEquals(setOf("new.gguf.part", "m.bin"), dir.walk().filter { it.isFile }.map { it.name }.toSet())
+    }
+
+    @Test
     fun rejectsADamagedDownload() = runBlocking {
         val model = model(sha256 = "0".repeat(64))
         val store = ModelStore(dir, listOf(model))

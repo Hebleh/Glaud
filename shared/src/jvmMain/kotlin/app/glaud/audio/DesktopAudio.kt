@@ -87,9 +87,12 @@ object CaptureHelper {
     val isWindows = System.getProperty("os.name").startsWith("Windows")
     val isMac = System.getProperty("os.name").startsWith("Mac")
 
-    private val file: File? = System.getProperty("compose.application.resources.dir")
-        ?.let { File(it, if (isWindows) "glaud-capture.exe" else "glaud-capture") }
+    /** A program packaged with the app. */
+    fun packaged(name: String): File? = System.getProperty("compose.application.resources.dir")
+        ?.let { File(it, if (isWindows) "$name.exe" else name) }
         ?.takeIf { it.exists() }
+
+    private val file: File? = packaged("glaud-capture")
 
     val isAvailable: Boolean get() = file != null
 
@@ -288,9 +291,11 @@ private fun writePcm(input: InputStream, rate: Int, channels: Int, target: File)
  * Converts a recording to WAV files in [folder], which every chat app can open. Chat apps take files of up to 100 MB,
  * so long recordings become several.
  */
-fun exportWav(source: File, folder: File, name: String): List<File> {
+fun exportWav(source: File, folder: File, name: String, onProgress: (Float) -> Unit = {}): List<File> {
     val parts = ArrayList<File>()
-    val total = (OggOpusReader.durationMs(source) + WAV_PART_MS - 1) / WAV_PART_MS
+    val length = OggOpusReader.durationMs(source).coerceAtLeast(1)
+    val total = (length + WAV_PART_MS - 1) / WAV_PART_MS
+    var written = 0L
     OggOpusReader(source).use { reader ->
         var part: WavFile? = null
         try {
@@ -299,6 +304,8 @@ fun exportWav(source: File, folder: File, name: String): List<File> {
                 val current = part ?: File(folder, if (total > 1) "$name, part ${parts.size + 1} of $total.wav" else "$name.wav")
                     .also(parts::add).let(::WavFile).also { part = it }
                 current.write(block)
+                written += block.size
+                onProgress((written * 1000f / SAMPLE_RATE / length).coerceAtMost(1f))
                 if (current.samples >= WAV_PART_MS / 1000 * SAMPLE_RATE) {
                     current.close()
                     part = null

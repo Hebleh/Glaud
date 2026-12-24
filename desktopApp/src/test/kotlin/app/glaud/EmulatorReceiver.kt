@@ -1,7 +1,10 @@
 package app.glaud
 
-import app.glaud.ai.Workload
+import app.glaud.ai.local.Device
+import app.glaud.ai.local.LocalModel
+import app.glaud.audio.CaptureHelper
 import app.glaud.audio.SpeakerSink
+import app.glaud.sync.Receiver
 import app.glaud.sync.ReceiverIdentity
 import app.glaud.sync.SyncServer
 import java.io.File
@@ -15,8 +18,9 @@ import kotlinx.coroutines.Dispatchers
  */
 fun main(args: Array<String>) {
     val root = File(args[0]).apply { mkdirs() }
-    val glaud = Glaud(root, Workload(threads = 4, contextTokens = 8_192, allowGpu = false), CoroutineScope(Dispatchers.Default), ::SpeakerSink)
-    SyncServer(glaud.library, glaud.processor, ReceiverIdentity(root), InetAddress.getLoopbackAddress(), announce = false, canSummarize = glaud::canSummarize).use { server ->
+    val glaud = Glaud(root, Device(threads = 4, CaptureHelper.packaged("llama/llama-server")!!, LocalModel.phone), CoroutineScope(Dispatchers.Default), ::SpeakerSink)
+    val receiver = Receiver(glaud.library, glaud.processor, glaud::canSummarize)
+    SyncServer(receiver, ReceiverIdentity(root), bind = InetAddress.getLoopbackAddress(), announce = false).use { server ->
         println(server.pairing().copy(hosts = listOf("10.0.2.2")).toLink())
         while (System.`in`.read() >= 0) { // wait
         }

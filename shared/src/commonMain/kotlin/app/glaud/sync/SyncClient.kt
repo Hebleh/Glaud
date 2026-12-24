@@ -17,7 +17,7 @@ import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 
-/** The phone's side of the link to a computer. */
+/** The sender's side of a direct link to a computer. */
 class SyncClient(private val pairing: Pairing) {
     private val socketFactory = SSLContext.getInstance("TLS").apply {
         init(null, arrayOf(PinnedTrust(pairing.fingerprint)), SecureRandom())
@@ -36,6 +36,8 @@ class SyncClient(private val pairing: Pairing) {
             pool.shutdownNow()
         }
     }
+
+    fun hello(host: String): Hello = Library.JSON.decodeFromString(Hello.serializer(), request(host, "GET", "/v1/hello"))
 
     /** Uploads a recording, continuing a partial upload if there is one. */
     fun send(host: String, recording: Recording, audio: File, voices: List<KnownVoice>, onProgress: (Float) -> Unit = {}) {

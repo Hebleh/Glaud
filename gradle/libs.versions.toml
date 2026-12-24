@@ -8,8 +8,9 @@ activity = "1.13.1"
 coroutines = "1.11.0"
 serialization = "1.13.0"
 sherpa = "2.0.4"
-litertlm = "0.21.0"
-jdk = "25" # LiteRT-LM's desktop build needs Java 25
+llama = "b13368" # the hashes are in native/llama/build.gradle.kts
+toyModel = "499bc8821c6b12b4e53c5bffcb21ec206f212d81"
+jdk = "25"
 compileSdk = "37"
 compileSdkMinor = "2"
 targetSdk = "36"
@@ -27,8 +28,6 @@ coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", 
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 concentus = { module = "io.github.jaredmdobson:concentus", version = "1.0.2" }
-litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
-litertlm-jvm = { module = "com.google.ai.edge.litertlm:litertlm-jvm", version.ref = "litertlm" }
 # sherpa-onnx is not on Maven Central. settings.gradle.kts maps this group to its GitHub releases.
 sherpa-android = { module = "k2-fsa.sherpa-onnx:sherpa-onnx", version.ref = "sherpa" }
 sherpa-jvm = { module = "k2-fsa.sherpa-onnx:sherpa-onnx-jvm", version.ref = "sherpa" }

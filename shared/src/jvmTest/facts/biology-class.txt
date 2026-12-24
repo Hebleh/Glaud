@@ -1,0 +1,23 @@
+# MIT 7.016 (Fall 2018), lecture 5: https://ocw.mit.edu/courses/7-016-introductory-biology-fall-2018/
+problem set due at three: (p[- ]?set|problem set|assignment).{0,120}(three|3)|(three|3).{0,80}(p[- ]?set|problem set)
+DNA reading for Monday: (read|preview|review).{0,160}(DNA|nucleic)|(DNA|nucleic).{0,120}(read|preview)
+enzymes lower the activation energy: activation|transition state
+enzymes speed reactions up a million times or more: 10⁶|10\^6|million
+exergonic and endergonic: exergonic.*endergonic|endergonic.*exergonic
+the whole enzyme matters, not only the active site: (entire|whole|large|big|far|distan|away).{0,200}(cataly|activity|protein|structure|active site)
+phenylketonuria: PKU|phenyl ?ketonuria
+aspartame: aspartame|nutrasweet|sweetener
+coupled reactions: coupl
+toxic intermediates: toxic
+negative feedback: feedback
+isoleucine: isoleucine
+hexoses and pentoses: hexose.*pentose|pentose.*hexose
+deoxyribose in DNA: deoxyribose
+sugar polymers branch: branch
+lactose intolerance: lactase
+glycogen and cellulose: glycogen.*cellulose|cellulose.*glycogen
+glycans: glycan
+blood groups: blood (group|type)
+enzymes turn A and B blood into O: (enzyme|gut|bacteri|Withers).{0,300}(type O|O blood|O[- ]type|universal|blood type)
+!says nothing was assigned: no (assignments|exams|deadlines|homework|due dates|specific)[^.\n]{0,60}(mentioned|stated|given|announced|discussed)
+!calls lactase the sugar: lactase[^.\n]{0,30}(milk sugar|sugar in milk)

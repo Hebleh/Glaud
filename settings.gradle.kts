@@ -22,7 +22,18 @@ dependencyResolutionManagement {
             metadataSources { artifact() }
             content { includeGroup("k2-fsa.sherpa-onnx") }
         }
+        ivy("https://github.com/ggml-org/llama.cpp/releases/download") {
+            patternLayout { artifact("[revision]/llama-[revision]-bin-[artifact].[ext]") }
+            metadataSources { artifact() }
+            content { includeGroup("ggml-org.llama.cpp") }
+        }
+        ivy("https://huggingface.co/ggml-org/models-moved/resolve") { // a 1 MB model, to test that the packaged llama.cpp runs
+            patternLayout { artifact("[revision]/tinyllamas/[artifact].[ext]") }
+            metadataSources { artifact() }
+            content { includeGroup("ggml-org.models") }
+        }
     }
 }
 
-include(":shared", ":androidApp", ":desktopApp")
+include(":shared", ":androidApp", ":desktopApp", ":llama")
+project(":llama").projectDir = file("native/llama")

@@ -2,7 +2,6 @@ package app.glaud
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -24,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -77,8 +77,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        state.phone.activity = WeakReference(this)
-        state.phone.refresh()
+        state.phone.onScreen(this)
         val waiting = glaud.library.items.value.any { it.recording.sendToComputer }
         if (waiting) SyncWorker.start(this) // no need to wait for the next automatic attempt
     }
@@ -131,15 +130,20 @@ class MainActivity : ComponentActivity() {
 /** What the shared screens can ask the phone to do. */
 class Phone(private val context: Context) : Platform {
     lateinit var model: AppModel
-    var activity = WeakReference<MainActivity>(null)
+    private var activity = WeakReference<MainActivity>(null)
+
+    /** Something to open that became ready while the app was not on screen, when Android would have ignored it. */
+    private var waiting: Intent? = null
     private val power = context.getSystemService(PowerManager::class.java)
 
     override val isPhone = true
     override var backgroundUseAllowed by mutableStateOf(true)
         private set
 
-    fun refresh() {
+    fun onScreen(activity: MainActivity) {
+        this.activity = WeakReference(activity)
         backgroundUseAllowed = power.isIgnoringBatteryOptimizations(context.packageName)
+        waiting?.let(::start)
     }
 
     override fun startRecording(kind: RecordingKind) {
@@ -178,10 +182,10 @@ class Phone(private val context: Context) : Platform {
         share(newFile(name, ".txt").apply { writeText(text) }, "text/plain", "Share with a chat app", "Follow the instructions at the top of the attached file.")
 
     override fun openChatWithAudio(name: String, audio: File, prompt: String, app: ChatApp) {
-        model.message = "Preparing the audio…"
+        model.preparing = 0f
         model.glaud.scope.launch(Dispatchers.IO) {
             try {
-                val file = newFile(name, ".m4a").also { exportM4a(audio, it) }
+                val file = newFile(name, ".m4a").also { exportM4a(audio, it) { done -> model.preparing = done } }
                 withContext(Dispatchers.Main) {
                     copy(prompt) // not every app takes text along with a file
                     model.message = "The instructions are copied too, in case you need to paste them."
@@ -189,6 +193,8 @@ class Phone(private val context: Context) : Platform {
                 }
             } catch (e: Exception) {
                 model.message = "Could not prepare the audio: ${e.message}"
+            } finally {
+                model.preparing = null
             }
         }
     }
@@ -206,10 +212,12 @@ class Phone(private val context: Context) : Platform {
         start(Intent.createChooser(send, title))
     }
 
-    private fun copy(text: String) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Glaud", text))
+    override fun copy(text: String) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Glaud", text))
 
     private fun start(intent: Intent) {
-        val activity: Activity = activity.get() ?: return
+        val activity = activity.get()?.takeIf { it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+        waiting = if (activity == null) intent else null
+        if (activity == null) return
         try {
             activity.startActivity(intent)
         } catch (_: android.content.ActivityNotFoundException) {

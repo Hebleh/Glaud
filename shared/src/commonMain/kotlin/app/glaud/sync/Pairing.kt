@@ -8,14 +8,22 @@ import java.net.URLEncoder
 import kotlinx.serialization.Serializable
 
 /**
- * What the phone needs to reach a computer. [fingerprint] pins the computer's certificate, so the connection is
- * private even on public Wi-Fi, and nobody else on the network can pose as the computer. [token] proves the
- * phone was paired.
+ * What a phone or another computer needs to reach this one. [fingerprint] pins the computer's certificate, so the
+ * connection is private even on public Wi-Fi, and nobody else on the network can pose as the computer. [token] proves
+ * the sender was paired.
  */
 @Serializable
-data class Pairing(val name: String, val hosts: List<String>, val port: Int, val fingerprint: String, val token: String) {
-    fun toLink(): String = "glaud://pair?" + listOf(
-        "n" to name, "h" to hosts.joinToString(","), "p" to port.toString(), "f" to fingerprint, "t" to token,
+data class Pairing(
+    val name: String,
+    val hosts: List<String>,
+    val port: Int,
+    val fingerprint: String,
+    val token: String,
+    /** Id of the user's own relay script, for when no network connects the two. */
+    val relay: String? = null,
+) {
+    fun toLink(): String = "glaud://pair?" + listOfNotNull(
+        "n" to name, "h" to hosts.joinToString(","), "p" to port.toString(), "f" to fingerprint, "t" to token, relay?.let { "r" to it },
     ).joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, "UTF-8")}" }
 
     companion object {
@@ -31,6 +39,7 @@ data class Pairing(val name: String, val hosts: List<String>, val port: Int, val
                 port = values["p"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null,
                 fingerprint = values["f"]?.takeIf { Regex("[0-9a-f]{64}").matches(it) } ?: return null,
                 token = values["t"]?.takeIf { it.length >= 32 } ?: return null,
+                relay = values["r"]?.takeIf { Regex("[A-Za-z0-9_-]{20,200}").matches(it) },
             )
         }
 
@@ -43,7 +52,11 @@ data class Pairing(val name: String, val hosts: List<String>, val port: Int, val
     }
 }
 
-/** Sent ahead of the audio. */
+/** Where else the computer can be reached at the moment. */
+@Serializable
+class Hello(val hosts: List<String> = emptyList(), val relay: String? = null)
+
+/** Sent along with the audio. */
 @Serializable
 class Upload(val recording: Recording, val audioBytes: Long, val voices: List<KnownVoice>)
 

@@ -7,7 +7,9 @@ import android.app.NotificationManager
 import android.os.Looper
 import android.util.Log
 import app.glaud.ai.ModelCatalog
-import app.glaud.ai.Workload
+import app.glaud.ai.local.Device
+import app.glaud.ai.local.LocalModel
+import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +29,7 @@ class GlaudApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        glaud = Glaud(filesDir, Workload(threads = 4, contextTokens = 4_096), scope, ::SpeakerSink)
+        glaud = Glaud(filesDir, Device(threads = 4, File(applicationInfo.nativeLibraryDir, "libllama-server.so"), LocalModel.phone), scope, ::SpeakerSink)
         secondCopy = SecondCopy(this, glaud.library)
         glaud.onSendToComputer = { SyncWorker.start(this) }
         glaud.onRecorded = { recording ->

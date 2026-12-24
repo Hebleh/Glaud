@@ -170,6 +170,7 @@ class Library(val root: File) {
         val recording = get(id) ?: return
         write(metaFile(id), Recording.serializer(), recording.copy(deletedAtMs = System.currentTimeMillis(), sendToComputer = false))
         trashDir.mkdirs()
+        File(trashDir, id).deleteRecursively() // an earlier version, if it was sent here again after being deleted
         Files.move(dir(id).toPath(), File(trashDir, id).toPath())
         refresh()
     }

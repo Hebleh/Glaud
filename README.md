@@ -1,38 +1,75 @@
 # Glaud
 
-A Plaud-style recorder that uses hardware you already own. Record a class or meeting on an Android phone, a Mac or a Windows PC. Glaud transcribes it on your own devices, then summarizes it with a local model or hands it to Gemini, ChatGPT or Claude.
+A Plaud-style recorder for hardware you already own. Record a class or meeting on an Android phone, a Mac or a Windows PC. Glaud transcribes it on your own device, then summarizes it with a local model or hands it to Gemini, ChatGPT or Claude.
+
+> **This is a pre-release.** Recording has been tested hard on Windows and on an emulated phone, but not yet on a real phone or a Mac. Until you have tried it on your own devices, do not rely on it as your only recorder.
 
 ## What it does
 
 - **Records in the background**, with the phone locked or the computer's window closed.
+- **Is built not to lose a recording.** It survives crashes, a full storage and restarts, and the phone keeps a second copy.
 - **Boosts quiet voices**, such as a professor at the far end of the room, and warns you when the sound is too weak.
 - **Records both sides of a call** on a Mac or PC, with no bot in the meeting.
 - **Transcribes offline** and labels who is speaking. Name a voice once and Glaud recognizes it from then on.
 - **Lets you mark a moment** while recording. Marked parts are always covered in the summary.
 - **Answers questions** across all your recordings, with links to the moment each answer came from.
-- **Uses your computer for the heavy work.** The phone can send recordings to a paired Mac or PC over any network that connects the two, and gets the notes back.
+- **Lets a stronger computer do the work.** Your phone or laptop sends the recording and gets the notes back, from any network.
 - **Imports audio files**, including those from your phone's own call recorder.
-
-Audio stays on your devices unless you export it. The status of each part is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Install
 
-You need the Android SDK (installing Android Studio is the easiest way), and [Rust](https://rustup.rs) if you want to record calls. Gradle downloads the rest.
+There are no downloads yet, so you build it yourself. You need the Android SDK (installing Android Studio is the easiest way), and [Rust](https://rustup.rs) if you want to record calls. Gradle downloads the rest.
 
 | Device | Command | Result |
 |---|---|---|
-| Phone | `.\gradlew.bat :androidApp:installDebug` | Installs on a phone connected with USB debugging on |
+| Phone | `.\gradlew.bat :androidApp:installDebug` | Installs on a phone connected with USB debugging on. Needs Android 14 |
 | Windows | `.\gradlew.bat :desktopApp:packageMsi` | Installer in `desktopApp/build/compose/binaries` |
-| Mac | `./gradlew :desktopApp:packageDmg` | Disk image in the same folder. Has to be run on a Mac |
+| Mac | `./gradlew :desktopApp:packageDmg` | Disk image in the same folder. Has to be run on a Mac with an Apple chip and macOS 14.6 |
 
 ## First steps
 
-1. Open **Settings** and download the speech model (704 MB). For offline summaries, add a Gemma model (2.5 or 3.5 GB).
+1. Open **Settings** and download the speech model (704 MB). You can record without it, and transcribe later.
 2. On the phone, tap **Let Glaud run in the background**. Then add the **Record** tile to Quick Settings.
-3. To let a computer do the processing, turn on **Receive recordings from my phone** there and scan its code from the phone's settings.
-
-School and other public Wi-Fi often stops devices from reaching each other. Recordings then wait on the phone until the computer is reachable. To connect from anywhere, install [Tailscale](https://tailscale.com) on both devices before pairing.
+3. Make a short test recording with the screen off, and play it back.
 
 Recording laws and school rules vary, so ask before you record.
 
-To work on the code, see [docs/DEVELOPING.md](docs/DEVELOPING.md).
+## Ways to get a summary
+
+| Way | What you need |
+|---|---|
+| **Summarize in Gemini, ChatGPT or Claude** copies the instructions and the transcript, then opens the app for you to paste. **Share as one file** (**Copy as one file** on a computer) does the same with a file. | Nothing. Gives the best results |
+| **Send audio** hands over the recording itself, for when there is no transcript. | A chat app that takes long audio |
+| **Summarize on this device**, without the internet. | A 4.2 GB download on the phone, 7.7 GB on a computer |
+| **Your own models** on a computer, through LM Studio, Ollama or any server with an OpenAI-compatible API. | A running server. Choose it in the computer's settings |
+| **Another computer does the work.** Turn on **Transcribe and summarize recordings from my other devices** there, then scan or paste its pairing code. | Both devices on one network, [Tailscale](https://tailscale.com), or a [relay in your own Google account](docs/RELAY.md) |
+
+## Good to know
+
+- **After a phone restarts**, Android needs one tap on Glaud's notification before it can use the microphone again.
+- **After a force stop**, Glaud can do nothing until you open it.
+- **During a phone call**, Android silences the microphone for other apps. Glaud warns you, and recording continues afterwards.
+- **Closing a laptop's lid** leaves a gap, which is noted in the transcript.
+- **Deleted recordings** stay under **Recently deleted** for 30 days.
+- **The second copy** on the phone is in `Recordings/Glaud`. It survives uninstalling Glaud, and other apps that may read audio can see it. You can turn it off in the settings.
+
+## Privacy
+
+Audio and text stay on your devices unless you send them somewhere. There are no accounts and no analytics. Devices talk to each other over an encrypted connection that only accepts paired devices. The relay only ever sees encrypted files.
+
+## Take part
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to get started and how we work
+- [docs/PLAN.md](docs/PLAN.md): decisions, status and what comes next
+- [docs/DEVELOPING.md](docs/DEVELOPING.md): setup, tests and how the parts fit
+- [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md): which models were tested, and how they did
+
+## Built on
+
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [llama.cpp](https://github.com/ggml-org/llama.cpp) run the models. Glaud downloads these when you ask for them:
+
+- Speech: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC BY 4.0), and [Silero VAD](https://github.com/snakers4/silero-vad) (MIT)
+- Speakers: [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT), and [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) (CC BY 4.0)
+- Summaries: [Gemma 4](https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF) by Google and [Ternary Bonsai 27B](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF) by PrismML (both Apache 2.0)
+
+Glaud is not connected to Plaud or to any of the companies named here.

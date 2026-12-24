@@ -1,15 +1,12 @@
 package app.glaud.sync
 
-import app.glaud.ai.Processor
-import app.glaud.ai.Step
-import app.glaud.audio.OggOpusReader
 import app.glaud.store.Library
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
 import java.io.Closeable
 import java.io.File
-import java.io.RandomAccessFile
+import java.io.IOException
 import java.math.BigInteger
 import java.net.BindException
 import java.net.Inet4Address
@@ -35,7 +32,7 @@ import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 
-/** This computer's long-lived identity. Deleting the two files unpairs every phone. */
+/** This computer's long-lived identity. Deleting the two files unpairs every device. */
 class ReceiverIdentity(root: File) {
     private val keyFile = File(root, "receiver.p12")
     private val tokenFile = File(root, "receiver-token.txt")
@@ -83,15 +80,18 @@ class ReceiverIdentity(root: File) {
     }
 }
 
-/** Lets the paired phone hand over recordings and collect the results. */
+/**
+ * Lets paired devices hand over recordings and collect the results.
+ *
+ * @param relay the relay's id, if there is one, so that they learn about it
+ */
 class SyncServer(
-    private val library: Library,
-    private val processor: Processor,
+    private val receiver: Receiver,
     private val identity: ReceiverIdentity,
+    private val relay: () -> String? = { null },
     bind: InetAddress? = null, // all networks, unless a test narrows it
     port: Int = Pairing.DEFAULT_PORT,
     announce: Boolean = true,
-    private val canSummarize: () -> Boolean = { true },
 ) : Closeable {
     private val server = try {
         HttpsServer.create(InetSocketAddress(bind, port), 0)
@@ -128,6 +128,7 @@ class SyncServer(
         port = port,
         fingerprint = identity.fingerprint,
         token = identity.token,
+        relay = relay(),
     )
 
     private fun handle(exchange: HttpExchange) {
@@ -138,7 +139,7 @@ class SyncServer(
             val match = Regex("/v1/recordings/([0-9a-z-]+)(/audio|/result)?").matchEntire(path)
             val id = match?.groupValues?.get(1)
             when (exchange.requestMethod to match?.groupValues?.get(2)) {
-                "GET" to null -> if (path == "/v1/hello") exchange.reply(200, "{}") else exchange.reply(404)
+                "GET" to null -> if (path == "/v1/hello") exchange.reply(200, pairing().let { Hello(it.hosts, it.relay) }) else exchange.reply(404)
                 "PUT" to "" -> begin(exchange, id!!)
                 "POST" to "/audio" -> receive(exchange, id!!)
                 "GET" to "/result" -> result(exchange, id!!)
@@ -149,70 +150,33 @@ class SyncServer(
         }
     }
 
-    private fun partFile(id: String) = File(library.audioFile(id).parentFile, "audio.part")
-    private fun sizeFile(id: String) = File(library.audioFile(id).parentFile, "audio.size")
-
     private fun begin(exchange: HttpExchange, id: String) {
         val json = exchange.requestBody.readNBytes(MAX_JSON).decodeToString()
         val upload = Library.JSON.decodeFromString(Upload.serializer(), json)
-        require(upload.recording.id == id && upload.audioBytes in 1..MAX_AUDIO)
-        val audio = library.audioFile(id)
-        if (audio.length() == upload.audioBytes) {
-            // Already here, for example when the phone missed the last reply. Make sure it gets processed.
-            val item = library.items.value.find { it.recording.id == id }
-            if (item != null && !item.hasTranscript) processor.enqueue(id, *steps())
-            return exchange.reply(200, UploadStatus(upload.audioBytes))
+        require(upload.recording.id == id)
+        val received = try {
+            receiver.begin(upload)
+        } catch (_: IOException) {
+            return exchange.reply(507)
         }
-        if (library.root.usableSpace < upload.audioBytes * 2) return exchange.reply(507)
-        library.add(upload.recording.copy(durationMs = null, sendToComputer = false, error = null))
-        library.addVoices(upload.voices)
-        sizeFile(id).writeText(upload.audioBytes.toString())
-        if (partFile(id).length() > upload.audioBytes) partFile(id).delete()
-        exchange.reply(200, UploadStatus(partFile(id).length()))
+        exchange.reply(200, UploadStatus(received))
     }
 
     private fun receive(exchange: HttpExchange, id: String) {
-        val expected = sizeFile(id).takeIf { it.exists() }?.readText()?.toLongOrNull() ?: return exchange.reply(404)
-        val offset = exchange.requestURI.query?.removePrefix("offset=")?.toLongOrNull()
+        val offset = exchange.requestURI.query?.removePrefix("offset=")?.toLongOrNull() ?: return exchange.reply(409)
         val bytes = exchange.requestBody.readNBytes(MAX_CHUNK + 1)
-        val part = partFile(id)
-        val code = synchronized(this) {
-            when {
-                offset != part.length() -> 409
-                bytes.size > MAX_CHUNK || offset + bytes.size > expected -> 413
-                else -> {
-                    RandomAccessFile(part, "rw").use { it.seek(offset); it.write(bytes) }
-                    if (part.length() == expected) finish(id, part)
-                    200
-                }
-            }
+        if (bytes.size > MAX_CHUNK) return exchange.reply(413)
+        when (receiver.append(id, offset, bytes)) {
+            Receiver.Reply.Accepted -> exchange.reply(200, "{}")
+            Receiver.Reply.Unknown -> exchange.reply(404)
+            Receiver.Reply.WrongPlace -> exchange.reply(409)
+            Receiver.Reply.TooMuch -> exchange.reply(413)
         }
-        exchange.reply(code, if (code == 200) "{}" else "")
     }
 
-    private fun finish(id: String, part: File) {
-        val duration = runCatching { OggOpusReader(part).close(); OggOpusReader.durationMs(part) }.getOrNull()
-        if (duration == null) {
-            part.delete()
-            throw IllegalArgumentException("Not a recording")
-        }
-        val audio = library.audioFile(id)
-        audio.delete()
-        check(part.renameTo(audio)) { "Could not save the recording" }
-        sizeFile(id).delete()
-        library.update(id) { it.copy(durationMs = duration) }
-        processor.enqueue(id, *steps())
-    }
-
-    private fun steps() =
-        if (library.settings.value.summarizeAutomatically && canSummarize()) arrayOf(Step.Transcribe, Step.Summarize) else arrayOf(Step.Transcribe)
-
-    private fun result(exchange: HttpExchange, id: String) {
-        val recording = library.get(id) ?: return exchange.reply(404)
-        val working = processor.jobs.value.any { it.recordingId == id }
-        val transcript = if (working) null else library.transcript(id)
-        val done = !working && (transcript != null || recording.error != null)
-        exchange.reply(200, RemoteResult(done, transcript, if (done) library.summary(id) else null, recording.error))
+    private fun result(exchange: HttpExchange, id: String) = when (val result = receiver.result(id)) {
+        null -> exchange.reply(404)
+        else -> exchange.reply(200, result)
     }
 
     override fun close() {
@@ -233,7 +197,6 @@ class SyncServer(
     companion object {
         private const val MAX_JSON = 4 shl 20
         private const val MAX_CHUNK = 1 shl 20
-        private const val MAX_AUDIO = 1L shl 30 // about 70 hours
 
         /** Includes VPN addresses such as Tailscale's, which is what makes the link work between different networks. */
         fun localAddresses(): List<InetAddress> = NetworkInterface.getNetworkInterfaces().toList()
@@ -241,4 +204,11 @@ class SyncServer(
             .flatMap { it.inetAddresses.toList() }
             .filter { it is Inet4Address && !it.isLinkLocalAddress }
     }
+}
+
+/** Asks the local network where the paired computer is now. */
+fun findOnNetwork(pairing: Pairing): String? = SyncServer.localAddresses().firstNotNullOfOrNull { address ->
+    runCatching {
+        JmDNS.create(address).use { it.getServiceInfo("${Pairing.SERVICE_TYPE}.local.", Pairing.serviceName(pairing.fingerprint), 3_000) }
+    }.getOrNull()?.inet4Addresses?.firstOrNull()?.hostAddress
 }

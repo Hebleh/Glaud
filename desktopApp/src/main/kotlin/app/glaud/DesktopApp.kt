@@ -4,7 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.glaud.ai.ModelCatalog
-import app.glaud.ai.Workload
+import app.glaud.ai.local.Device
+import app.glaud.ai.local.LocalModel
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.SpeakerSink
 import app.glaud.audio.exportWav
@@ -15,8 +16,13 @@ import app.glaud.audio.openDesktopSource
 import app.glaud.store.ChatApp
 import app.glaud.store.RecordingKind
 import app.glaud.sync.Pairing
+import app.glaud.sync.Receiver
 import app.glaud.sync.ReceiverIdentity
+import app.glaud.sync.Relay
+import app.glaud.sync.RelayReceiver
+import app.glaud.sync.ScriptMailbox
 import app.glaud.sync.SyncServer
+import app.glaud.sync.findOnNetwork
 import app.glaud.ui.AppModel
 import app.glaud.ui.Platform
 import com.google.zxing.BarcodeFormat
@@ -32,29 +38,45 @@ import java.awt.datatransfer.Transferable
 import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
 import java.io.IOException
+import java.lang.management.ManagementFactory
 import java.net.URI
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Everything Glaud does on a Mac or PC, apart from drawing its window. */
 class DesktopApp(root: File) : Platform, AutoCloseable {
     // A failure in one job must not take down the app, which may be recording.
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> model.message = e.message ?: "$e" })
     private val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
-    val glaud: Glaud = Glaud(root, Workload(threads, contextTokens = 8_192), scope, ::SpeakerSink)
+    private val llama = CaptureHelper.packaged("llama/llama-server") ?: File("llama-server")
+    val glaud: Glaud = Glaud(root, Device(threads, llama, LocalModel.forComputer(memoryBytes())), scope, ::SpeakerSink)
     val model: AppModel = AppModel(glaud, this)
+    private val identity by lazy { ReceiverIdentity(root) }
+    private val receiver = Receiver(glaud.library, glaud.processor, glaud::canSummarize)
     private var server by mutableStateOf<SyncServer?>(null)
+    override var relayProblem: String? by mutableStateOf(null)
+        private set
+    private val sendNow = Channel<Unit>(Channel.CONFLATED)
     private val exports = File(root, "exports")
 
     init {
         glaud.recorder.onProblem = { model.message = it }
+        glaud.onSendToComputer = { sendNow.trySend(Unit) }
         glaud.onRecorded = { scope.launch(Dispatchers.IO) { glaud.library.reserveSpace() } }
         scope.launch(Dispatchers.IO) {
             exports.deleteRecursively()
@@ -64,6 +86,19 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         scope.launch { glaud.models.states.map { it[ModelCatalog.speech.id] }.distinctUntilChanged().collect { glaud.resumeWork() } }
         scope.launch {
             glaud.library.settings.map { it.receiveFromPhone }.distinctUntilChanged().collect { on -> receiveFromPhone(on) }
+        }
+        scope.launch {
+            glaud.library.settings.map { if (it.receiveFromPhone) it.relay else null }.distinctUntilChanged().collectLatest { relay ->
+                relayProblem = null
+                if (relay != null) watchRelay(RelayReceiver(Relay.open(relay, identity.token), receiver))
+            }
+        }
+        scope.launch {
+            while (true) {
+                glaud.recorder.isRecording.first { !it }
+                glaud.sync { runInterruptible(Dispatchers.IO) { findOnNetwork(it) } }
+                withTimeoutOrNull(15.minutes) { sendNow.receive() }
+            }
         }
         scope.launch {
             var guard: AutoCloseable? = null
@@ -98,10 +133,52 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         server = null
         if (!on) return
         try {
-            server = SyncServer(glaud.library, glaud.processor, ReceiverIdentity(glaud.library.root), canSummarize = glaud::canSummarize)
+            server = SyncServer(receiver, identity, relay = { glaud.library.settings.value.relay })
         } catch (e: IOException) {
             glaud.library.updateSettings { it.copy(receiveFromPhone = false) }
             model.message = "Could not start receiving: ${e.message}"
+        }
+    }
+
+    private suspend fun watchRelay(relay: RelayReceiver) {
+        while (true) {
+            glaud.recorder.isRecording.first { !it }
+            relayProblem = try {
+                runInterruptible(Dispatchers.IO, relay::poll)
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "The relay does not work right now: ${e.message}"
+            }
+            delay(2.minutes)
+        }
+    }
+
+    override fun copyRelayScript() {
+        copy(relayScript())
+        Desktop.getDesktop().browse(URI("https://script.google.com/create"))
+        model.message = "Copied. Replace everything on the page that opens with it."
+    }
+
+    /** `relay/Code.gs`, ready to use with this computer. */
+    internal fun relayScript(): String = DesktopApp::class.java.getResource("/Code.gs")!!.readText().replace("filled in by Glaud", Relay.secretFor(identity.token))
+
+    override fun useRelay(address: String) {
+        val relay = ScriptMailbox.deploymentIn(address)
+        if (relay == null) {
+            model.message = "That is not the address of a web app. It starts with https://script.google.com and ends in /exec."
+            return
+        }
+        model.message = "Checking the relay…"
+        scope.launch(Dispatchers.IO) {
+            try {
+                Relay.open(relay, identity.token).list()
+                glaud.library.updateSettings { it.copy(relay = relay) }
+                model.message = "The relay works. Paired devices use it after they next reach this computer directly, or scan its code again."
+            } catch (e: IOException) {
+                model.message = e.message
+            }
         }
     }
 
@@ -141,8 +218,10 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         }
     }
 
+    override fun copy(text: String) = Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+
     override fun openChat(text: String, app: ChatApp) {
-        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+        copy(text)
         Desktop.getDesktop().browse(URI(app.url))
     }
 
@@ -151,8 +230,12 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     }
 
     override fun openChatWithAudio(name: String, audio: File, prompt: String, app: ChatApp) = copyFiles(app) { folder ->
-        model.message = "Preparing the audio…"
-        listOf(File(folder, "Instructions.txt").apply { writeText(prompt) }) + exportWav(audio, folder, fileName(name))
+        model.preparing = 0f
+        try {
+            listOf(File(folder, "Instructions.txt").apply { writeText(prompt) }) + exportWav(audio, folder, fileName(name)) { model.preparing = it }
+        } finally {
+            model.preparing = null
+        }
     }
 
     /** Puts files on the clipboard, because a web page cannot be handed a file directly. */
@@ -210,3 +293,5 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         scope.cancel()
     }
 }
+
+private fun memoryBytes(): Long = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize

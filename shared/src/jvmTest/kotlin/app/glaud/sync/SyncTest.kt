@@ -42,15 +42,16 @@ class SyncTest {
 
     private val engines = object : Engines {
         override fun transcribe(audio: File, labelSpeakers: Boolean, checkpoint: Checkpoint, onText: (Transcript) -> Unit, onProgress: (Float) -> Unit) = Transcript(listOf(Segment(0, 1_000, "Hello from the computer")))
-        override fun openLanguageModel() = object : LanguageModel {
-            override suspend fun generate(prompt: String, maxTokens: Int, onText: (String) -> Unit) = "A summary"
+        override suspend fun openLanguageModel(textTokens: Int) = object : LanguageModel {
+            override val contextTokens = 16_384
+            override suspend fun generate(prompt: String, maxTokens: Int, onReading: (Float) -> Unit, onText: (String) -> Unit) = "A summary"
             override fun close() = Unit
         }
     }
-    private val processor = Processor(computer, engines, 8_192, MutableStateFlow(false), scope)
+    private val processor = Processor(computer, engines, MutableStateFlow(false), scope)
     private val identity = ReceiverIdentity(computer.root)
     private var hasLanguageModel = true
-    private val server = SyncServer(computer, processor, identity, loopback, port = 0, announce = false) { hasLanguageModel }
+    private val server = SyncServer(Receiver(computer, processor) { hasLanguageModel }, identity, bind = loopback, port = 0, announce = false)
     private val pairing = server.pairing().copy(hosts = listOf("127.0.0.1"))
 
     @AfterTest

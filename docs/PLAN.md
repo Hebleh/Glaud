@@ -2,40 +2,58 @@
 
 ## How it works
 
-Record → transcribe on-device → label speakers → summarize, either:
+Record → transcribe on the device → label speakers → summarize, in one of these ways:
 
-- **Locally**, with Gemma 4 on the phone, Mac or PC, or
-- **By export**, copying the prompt and transcript and opening Gemini, ChatGPT or Claude.
+- **By export:** hand the instructions and the transcript, or the recording itself, to Gemini, ChatGPT or Claude. This is expected to be the usual way.
+- **Locally**, with one model chosen for each kind of device.
+- **With your own bigger model**, on a server such as LM Studio.
+- **On another computer**, which gets the recording directly or through a relay.
 
 Classes come first and meetings second. That means quiet, distant voices, long recordings, and devices that are busy with other things.
+
+**The baseline is the recording and its transcript.** Losing a recording is not acceptable, neither during a class nor afterwards. Everything else may fail without touching them.
 
 ## Decisions
 
 | Area | Choice | Why |
 |---|---|---|
-| App | Kotlin + Compose Multiplatform | One codebase for phone, Mac and Windows. Both AI libraries publish builds for all three. |
-| Recording format | 16 kHz mono Ogg Opus, written one page per second | About 15 MB an hour. If the app dies, only the last second is lost. |
+| App | Kotlin + Compose Multiplatform | One codebase for phone, Mac and Windows. |
+| Recording format | 16 kHz mono Ogg Opus, written one page per second and forced to the disk every 5 seconds | About 14 MB an hour. If the app dies, only the last second is lost, and a damaged file still plays. |
+| Recording and writing | Two threads with room for 10 minutes of sound between them. The microphone is opened again if it fails | A slow or stuck disk cannot cost any sound. |
+| A full disk | A reserve file is given up, so the recording can continue and close properly | Phones fill up during a class without anyone noticing. |
+| When the app dies | It starts again and continues the same recording. On computers a small helper watches over it | A crash costs about 2 seconds instead of the rest of the class. |
+| Second copy | The phone also keeps every recording in `Recordings/Glaud`, on by default | Survives uninstalling the app. |
+| Deleting | Goes to a bin for 30 days | Mistakes happen in a hurry. |
 | Quiet voices | Up to 36 dB of boost before transcription. The saved audio is left as recorded | The original can always be processed again. |
-| Speech to text | Parakeet TDT 0.6B v3 int8 through sherpa-onnx, in chunks of 24 s at most | On longer chunks the model dropped the opening words. |
-| Speakers | pyannote segmentation and wespeaker voiceprints. Voices heard for under 20 s join the closest main speaker unless clearly different | Runs in the same library, and voiceprints let Glaud recognize people later. Without the 20 s rule, one real meeting came out with 16 speakers instead of 4. |
-| Local summaries | Gemma 4 through LiteRT-LM, E4B by default and E2B as the light option | Apache-2.0, with an official Kotlin API. Needs Java 25 on computers. |
-| Export | Copy the text, then open the chosen chat app | Share menus can cut off long text. Needs no API keys. |
+| Speech to text | Parakeet TDT 0.6B v3 int8 through sherpa-onnx, in chunks of 24 s at most, saved as it goes | On longer chunks the model dropped the opening words. After an interruption it carries on where it was. |
+| Speakers | pyannote segmentation and WeSpeaker voiceprints. Voices heard for under 20 s join the closest main speaker unless clearly different | Runs in the same library, and voiceprints let Glaud recognize people later. Without the 20 s rule, one real meeting came out with 16 speakers instead of 4. |
+| Export | Copy the text and open the chat app, share one file, or convert and share the audio | Share menus can cut off long text. The audio still works when transcription does not. Needs no API keys. |
+| Local summaries | One model per device: Gemma 4 E4B on the phone, Ternary Bonsai 27B on computers | Tested against ten others, see [LOCAL_MODELS.md](LOCAL_MODELS.md). |
+| Engine | The official llama.cpp server, packaged and pinned, run as a separate program | Works out of the box on all three, and a crash cannot reach the recording. |
+| Tasks and deadlines | Asked for separately from the summary | Models overlooked a deadline that was mentioned in passing. |
+| Own models | Any server with an OpenAI-compatible API. With LM Studio, Glaud also loads the model with enough context and unloads it afterwards | A PC with a big graphics card gives far better summaries. |
 | Model delivery | Download on first use, checked against a pinned hash | Too large to ship inside the app. |
 | Computer sound | Small Rust helper using cpal: WASAPI loopback on Windows, Core Audio tap on macOS 14.6+ | Java cannot reach either API. One program covers both. |
 | When to record it | On for meetings, off for classes, switchable per recording type | Otherwise a video or game running during a lecture would end up in it. |
-| Phone link | HTTPS with a pinned certificate and a token, both carried by the pairing code | Safe on networks nobody controls, such as school Wi-Fi. No account or server. |
-| Finding the computer | Every address known at pairing, then local discovery | Works on any network, and with Tailscale from anywhere. |
+| Between devices | HTTPS with a pinned certificate and a token, both carried by the pairing code | Safe on networks nobody controls, such as school Wi-Fi. No account or server. |
+| Finding the computer | Every address known at pairing, then local discovery, then the relay | Works on any network. |
+| Relay | A script in the user's own Google account, with files encrypted on the device | Free, no server to run, and school Wi-Fi does not block Google. See [RELAY.md](RELAY.md). |
+| If the computer stays away | The phone makes its own transcript after a while. The computer still gets its turn | There is always a transcript to work with. |
 | Processing | Pauses while recording | Recording always gets the device's full attention. |
 
 ## Status
 
 | Part | State |
 |---|---|
-| Phone recorder | Works on an emulator with the screen off. **Not yet run on the OnePlus 15** |
-| Transcripts, speakers, summaries, questions | Work on Windows. Transcription and Gemma also ran on the emulator |
-| Windows app | Packaged app starts and stays in the tray. Computer sound was captured for 3 seconds. **No full call recorded yet** |
-| Mac app | The helper passes a type check. **Nothing has been run on a Mac** |
+| Phone recorder | On an emulator: 65 minutes with the screen off and no second missing. Survives being killed, crashing, a full storage, a call and uninstalling. **Not yet run on a real phone** |
+| Windows app | Continues within 2 seconds when killed while recording. **No live microphone or full call recorded yet** |
+| Mac app | **Nobody has run it yet** |
+| Transcripts and speakers | Work on Windows and on the emulator |
+| Export to chat apps | Text, file and audio are handed over correctly on the emulator. **Not tried with the real chat apps** |
+| Local summaries | Work on Windows. On the emulator the engine ran with a tiny model. **Not tried on a phone or a Mac** |
+| Own models | Works with LM Studio on the PC, including loading and unloading |
 | Phone to computer | Works between the emulator and the PC. **Not tried on real Wi-Fi or Tailscale** |
+| Relay | Works against a stand-in for Google, from the PC and the emulator, also when the connection keeps failing. **Not tried on Google itself** |
 
 ### Measurements
 
@@ -48,27 +66,28 @@ Taken on the Windows PC at the lowest priority, with other work running, so an i
 | The same 8 minutes as if from the back of the room: 34 dB quieter, with echo and noise | 8.0% | 1, correct |
 | Three real meetings of 14 to 25 minutes, one microphone on the table | 23 to 27% | 5 found each time, 4 present. 81 to 88% of words credited correctly |
 
-About half of the lecture "errors" are repeats and false starts that the captions leave out. The rest are mostly rare technical words, such as "exergonic" heard as "hexagonic". Summaries usually correct these, and search looks for similar spellings. Misheard names are not corrected: "Cima" became "SEMA" in a summary. In meetings, most errors are words lost when people talk over each other.
+About half of the lecture "errors" are repeats and false starts that the captions leave out. The rest are mostly rare technical words, such as "exergonic" heard as "hexagonic". Summaries often correct these, and search looks for similar spellings. Misheard names are not corrected: "Cima" became "SEMA" in a summary. In meetings, most errors are words lost when people talk over each other.
 
-| Step | Time for the 49-minute lecture |
-|---|---|
-| Transcribing with speaker labels | 16 min |
-| Summary, Gemma E2B on the CPU | 6 min |
+Transcribing the lecture with speaker labels took 16 minutes on the processor. Summaries are covered in [LOCAL_MODELS.md](LOCAL_MODELS.md).
 
-E4B takes about twice as long as E2B. Both summaries covered the lecture's main points, and both models said so when the lecture did not contain an answer. Of four questions, E2B garbled one and E4B got all of them right. Once search matched similar spellings, E2B got that one right too. This is one lecture and one meeting, checked by reading, so treat it as a first impression.
+An earlier version of this page said that the first summaries covered the lecture's main points. They had missed the homework: both said that no assignments were mentioned, although the professor had set two. That is why tasks are now asked for separately.
 
 ## Next
 
-1. A 2-hour recording on the OnePlus 15 while using other apps. Done when it has no gaps.
-2. Build and run on the Mac, including a call.
-3. Time E2B and E4B on the phone and the Mac.
-4. Get the graphics card working for summaries on Windows. LiteRT-LM looks for `dxcompiler.dll`, which is not bundled, so Windows uses the CPU for now.
+1. Record a whole class on the OnePlus 15 while using other apps. Done when it has no gaps.
+2. Run the Mac app, including a call.
+3. Set up the relay with a real Google account, and send a recording from school Wi-Fi.
+4. Measure the summary models on the phone, then follow the list in [LOCAL_MODELS.md](LOCAL_MODELS.md).
 5. Per-course word lists, so technical terms are recognized as they are spoken.
+6. Sign the phone app with one shared key, so that builds from different computers can replace each other.
 
-## Known risks
+## Known limits
 
 - **Background recording.** OxygenOS may stop apps even when they follow Android's rules. The app asks for a battery exemption, but only a long test on the phone will tell.
+- **Restarts.** After a phone restarts, Android requires a tap before the microphone can be used. After a force stop, the app has to be opened.
 - **Phone calls.** Android does not let apps record call audio, and silences the microphone during calls. Glaud warns when that happens. Import files from the phone's own call recorder instead.
+- **Laptop lid.** Closing it stops the sound. The gap is noted in the transcript.
 - **Calls through loudspeakers.** The microphone hears the other side as well, slightly late. Headphones avoid this.
 - **Six-hour limit.** Android allows background processing for six hours a day. Unfinished work continues when the app is opened.
+- **A PC without a graphics card** gets the same 27B model as other computers, which is slow there.
 - **Consent.** Recording laws and school rules vary, and some places need everyone's agreement.

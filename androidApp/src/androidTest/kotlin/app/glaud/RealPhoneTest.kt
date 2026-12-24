@@ -5,16 +5,26 @@ import android.net.Uri
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.glaud.ai.LiteRtModel
 import app.glaud.ai.ModelCatalog
 import app.glaud.ai.Step
+import app.glaud.ai.local.LlamaServer
+import app.glaud.store.Library
 import app.glaud.store.RecordingKind
 import app.glaud.sync.Pairing
+import app.glaud.sync.Relay
+import app.glaud.sync.RelayFiles
+import app.glaud.sync.RemoteResult
+import app.glaud.sync.ScriptMailbox
+import app.glaud.sync.SealedMailbox
+import app.glaud.sync.Sender
 import java.io.File
+import kotlin.random.Random
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -51,15 +61,45 @@ class RealPhoneTest {
         assertTrue(text, text.contains("Calvin cycle", ignoreCase = true))
     }
 
+    /** With `-e model /data/local/tmp/some.gguf` it tries that one instead of the model for phones. */
     @Test
     fun runsTheLanguageModel() = runBlocking {
-        val model = ModelCatalog.languageModels.firstOrNull { glaud.models.isReady(it.id) }
-        assumeTrue("no language model", model != null)
+        val given = InstrumentationRegistry.getArguments().getString("model")?.let(::File)
+        val model = glaud.device.localModel
+        assumeTrue("no language model", given != null || glaud.models.isReady(model.files.id))
         val started = System.nanoTime()
-        LiteRtModel.open(glaud.models.file(model!!), contextTokens = 1_024, cpuThreads = 4).use {
+        LlamaServer(glaud.device.llama, glaud.device.threads).open(given ?: glaud.models.file(model.files), model, contextTokens = 1_024).use {
             val answer = it.generate("What is the capital of France? Answer with one word.", 16)
             report("answered in ${(System.nanoTime() - started) / 1_000_000} ms: $answer")
-            assertTrue(answer, "Paris" in answer)
+            assertTrue(answer, answer.isNotBlank() && (given != null || "Paris" in answer))
+        }
+    }
+
+    /** The phone's half of the relay, with this test playing the computer. */
+    @Test
+    fun usesTheRelay() = runBlocking {
+        val address = InstrumentationRegistry.getArguments().getString("relay")
+        assumeTrue("no relay given", address != null)
+        val token = "test".repeat(10)
+        val relay = SealedMailbox(ScriptMailbox(address!!, Relay.secretFor(token)), Relay.keyFor(token))
+        val root = File(context.cacheDir, "relay-test").apply { deleteRecursively(); mkdirs() }
+        try {
+            val library = Library(root)
+            val id = library.create(RecordingKind.Class).id
+            val audio = Random.nextBytes(3_000_000)
+            library.audioFile(id).writeBytes(audio)
+            library.update(id) { it.copy(durationMs = 1_000, sendToComputer = true) }
+            library.updateSettings { it.copy(computer = Pairing("PC", listOf("127.0.0.1"), port = 9, "a".repeat(64), token)) } // nobody answers there
+            val sender = Sender(library, openRelay = { relay })
+            assertFalse(sender.run())
+            val names = RelayFiles(id, audio.size.toLong())
+            assertArrayEquals(audio, relay.get(names.part(0))!! + relay.get(names.part(1))!!)
+            val result = RemoteResult(done = true, Transcript(listOf(Segment(0, 1_000, "Hello"))), "A summary")
+            relay.put(names.result, Library.JSON.encodeToString(RemoteResult.serializer(), result).encodeToByteArray())
+            assertTrue(sender.run())
+            assertEquals("A summary", library.summary(id))
+        } finally {
+            root.deleteRecursively()
         }
     }
 

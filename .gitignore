@@ -16,11 +16,12 @@ local.properties
 
 # Models and recordings: large or private, never commit
 /models/
-*.litertlm
+*.gguf
 *.onnx
 /recordings/
 *.wav
 *.m4a
+*.opus
 
 .claude/settings.local.json
 

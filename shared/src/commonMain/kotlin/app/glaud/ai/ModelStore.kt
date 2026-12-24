@@ -14,13 +14,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
+/** Pinned to one exact version, and checked after download. */
 class ModelFile(val path: String, val url: String, val bytes: Long, val sha256: String)
 
 class ModelPackage(val id: String, val name: String, val description: String, val files: List<ModelFile>) {
     val bytes: Long get() = files.sumOf { it.bytes }
 }
 
-/** Every model is pinned to one exact version and checked after download. */
+/** The language models are in [app.glaud.ai.local.LocalModel]. */
 object ModelCatalog {
     private const val HF = "https://huggingface.co"
     private const val PARAKEET = "$HF/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0"
@@ -37,23 +38,6 @@ object ModelCatalog {
             ModelFile("speaker/embedding.onnx", "$HF/csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/wespeaker_en_voxceleb_resnet34_LM.onnx", 26530589, "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"),
         ),
     )
-
-    val gemmaE4b = ModelPackage(
-        "gemma-e4b", "Gemma 4 E4B", "Better summaries and answers.",
-        listOf(
-            ModelFile("gemma/gemma-4-E4B-it.litertlm", "$HF/litert-community/gemma-4-E4B-it-litert-lm/resolve/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/gemma-4-E4B-it.litertlm", 3486040064, "5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d"),
-        ),
-    )
-
-    val gemmaE2b = ModelPackage(
-        "gemma-e2b", "Gemma 4 E2B", "Smaller and about twice as fast, with simpler summaries.",
-        listOf(
-            ModelFile("gemma/gemma-4-E2B-it.litertlm", "$HF/litert-community/gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm", 2481831936, "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415"),
-        ),
-    )
-
-    val languageModels = listOf(gemmaE4b, gemmaE2b)
-    val all = listOf(speech) + languageModels
 }
 
 sealed interface ModelState {
@@ -63,7 +47,11 @@ sealed interface ModelState {
     data object Ready : ModelState
 }
 
-class ModelStore(val dir: File, private val catalog: List<ModelPackage> = ModelCatalog.all) {
+class ModelStore(val dir: File, private val catalog: List<ModelPackage>) {
+    init {
+        deleteReplaced()
+    }
+
     private val _states = MutableStateFlow(catalog.associate { it.id to if (isComplete(it)) ModelState.Ready else ModelState.Missing })
     val states: StateFlow<Map<String, ModelState>> = _states.asStateFlow()
 
@@ -72,6 +60,12 @@ class ModelStore(val dir: File, private val catalog: List<ModelPackage> = ModelC
     fun file(model: ModelPackage) = File(dir, model.files.first().path)
 
     private fun isComplete(model: ModelPackage) = model.files.all { File(dir, it.path).length() == it.bytes }
+
+    /** Summary models that an earlier version of Glaud used. They are large, and nothing else would ever remove them. */
+    private fun deleteReplaced() {
+        val wanted = catalog.flatMap { it.files }.flatMap { listOf(File(dir, it.path), File(dir, "${it.path}.part")) }.toSet()
+        for (folder in listOf("gemma", "summary")) File(dir, folder).listFiles()?.filter { it !in wanted }?.forEach { it.delete() }
+    }
 
     /** Picks up where an earlier attempt stopped. Cancelling the coroutine pauses the download. */
     suspend fun download(model: ModelPackage) = withContext(Dispatchers.IO) {

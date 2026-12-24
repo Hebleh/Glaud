@@ -152,7 +152,8 @@ private fun decode(extractor: MediaExtractor, decoder: MediaCodec, writer: OggOp
 }
 
 /** Converts a recording to M4A, about 22 MB an hour. Chat apps do not all take Opus files. */
-fun exportM4a(source: File, target: File) {
+fun exportM4a(source: File, target: File, onProgress: (Float) -> Unit = {}) {
+    val length = OggOpusReader.durationMs(source).coerceAtLeast(1)
     val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, SAMPLE_RATE, 1).apply {
         setInteger(MediaFormat.KEY_BIT_RATE, 48_000)
         setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
@@ -162,7 +163,7 @@ fun exportM4a(source: File, target: File) {
     try {
         encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         encoder.start()
-        OggOpusReader(source).use { encode(it, encoder, muxer) }
+        OggOpusReader(source).use { reader -> encode(reader, encoder, muxer) { onProgress((it.toFloat() / length).coerceAtMost(1f)) } }
         muxer.stop()
     } finally {
         encoder.release()
@@ -170,7 +171,7 @@ fun exportM4a(source: File, target: File) {
     }
 }
 
-private fun encode(reader: OggOpusReader, encoder: MediaCodec, muxer: MediaMuxer) {
+private fun encode(reader: OggOpusReader, encoder: MediaCodec, muxer: MediaMuxer, onMs: (Long) -> Unit) {
     val info = MediaCodec.BufferInfo()
     var block = ShortArray(0)
     var used = 0
@@ -184,6 +185,7 @@ private fun encode(reader: OggOpusReader, encoder: MediaCodec, muxer: MediaMuxer
             if (used == block.size) {
                 block = reader.read() ?: ShortArray(0)
                 used = 0
+                onMs(samples * 1000 / SAMPLE_RATE)
             }
             if (block.isEmpty()) {
                 encoder.queueInputBuffer(slot, 0, 0, time, MediaCodec.BUFFER_FLAG_END_OF_STREAM)

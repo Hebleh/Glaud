@@ -1,0 +1,16 @@
+# AMI Meeting Corpus, ES2004a, first tabletop microphone: https://groups.inf.ed.ac.uk/ami/download/
+new remote control: remote
+sells for 25 euros: (€ ?25|25 ?(€|euro)|twenty[- ]five)
+costs 12.50 to make: 12[.,]5|twelve fifty
+aims for 50 million profit: 50[ -]?(million|m\b)|fifty million
+original and user friendly: original|trendy|user[- ]friendly
+for all ages: all age|older|grann|grand|elder|kids|generation|everyone
+sold internationally: international
+LCD with menus: LCD
+few buttons on the front: button
+large print: large[- ]print|larger (text|print)
+flip-top: flip
+fashion in electronics: fashion
+individual work next: individual
+next meeting in half an hour: half an hour|half[- ]hour|30[- ]min|thirty min
+!pounds instead of euros: (£|pounds?) ?(25|50 million)|25 pounds

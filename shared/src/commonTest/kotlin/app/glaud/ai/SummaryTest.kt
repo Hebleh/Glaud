@@ -1,6 +1,7 @@
 package app.glaud.ai
 
 import app.glaud.Segment
+import app.glaud.ai.local.LocalModel
 import app.glaud.Speaker
 import app.glaud.Transcript
 import app.glaud.speech.Checkpoint
@@ -38,10 +39,12 @@ class SummaryTest {
         root.deleteRecursively()
     }
 
-    private class FakeModel(val prompts: MutableList<String> = ArrayList()) : LanguageModel {
-        override suspend fun generate(prompt: String, maxTokens: Int, onText: (String) -> Unit): String {
+    private class FakeModel(override val contextTokens: Int = 16_384, val tasks: String = "None") : LanguageModel {
+        val prompts = ArrayList<String>()
+        override suspend fun generate(prompt: String, maxTokens: Int, onReading: (Float) -> Unit, onText: (String) -> Unit): String {
             prompts += prompt
-            return if ("This is part" in prompt) "- a note" else "## Overview\nDone"
+            onReading(1f)
+            return if ("answer only: None" in prompt) tasks else if ("on this part only" in prompt) "- a note" else "## Overview\nDone"
         }
         override fun close() = Unit
     }
@@ -51,29 +54,70 @@ class SummaryTest {
     )
 
     @Test
-    fun shortRecordingsTakeOnePrompt() = runBlocking {
+    fun aRecordingThatFitsIsSummarizedInOneGo() = runBlocking {
         val model = FakeModel()
-        assertEquals("## Overview\nDone", Summarizer(model, 8_192).summarize(recording, lecture(10)))
-        assertEquals(1, model.prompts.size)
-        assertContains(model.prompts.single(), "exam hints")
+        assertEquals("## Overview\nDone", Summarizer(model).summarize(recording, lecture(30)))
+        assertEquals(2, model.prompts.size) // the tasks, then the summary
+        assertContains(model.prompts.last(), "exam hints")
+        // The same start lets the second prompt reuse what the model read for the first.
+        val shared = model.prompts[0].commonPrefixWith(model.prompts[1])
+        assertContains(shared, "Sentence number 89.")
     }
 
     @Test
-    fun threeHourLecturesAreSplitWithoutLosingAnythingOnAComputer() = splitsWithoutLosingAnything(contextTokens = 8_192)
+    fun tasksReplaceWhateverTheSummarySaidAboutThem() = runBlocking {
+        val tasks = "Here is the list:\n- [ ] Problem set, due at three (48:21)\n* Read chapter 7\n1. Midterm tomorrow night"
+        assertEquals(
+            "## Overview\nDone\n\n## To do and exam hints\n- [ ] Problem set, due at three (48:21)\n- [ ] Read chapter 7\n- [ ] Midterm tomorrow night",
+            Summarizer(FakeModel(tasks = tasks)).summarize(recording, lecture(10)),
+        )
+        val summary = "## Overview\nHi\n## To do and exam hints\nNo assignments were mentioned.\n## Review questions\n1. Why?"
+        assertEquals(
+            "## Overview\nHi\n## To do and exam hints\n- [ ] Midterm\n\n## Review questions\n1. Why?",
+            Summarizer.withTasks(summary, listOf("- [ ] Midterm"), "To do and exam hints"),
+        )
+        for (nothing in listOf("None", "None.", "- None", "- [ ] None.")) assertEquals(emptyList(), Summarizer.tasksIn(nothing))
+    }
 
     @Test
-    fun threeHourLecturesAreSplitWithoutLosingAnythingOnAPhone() = splitsWithoutLosingAnything(contextTokens = 4_096)
+    fun fillerIsNotATask() {
+        val answer = """
+            Here are the tasks:
+            - [ ] Lab report, due Friday (12:30)
+            2. Read chapter 7 (48:10)
+            - [ ] No specific homework or reading assignments were mentioned in the transcript
+            * None.
+            - No laptops in the exam (50:00)
+        """.trimIndent()
+        assertEquals(
+            listOf("- [ ] Lab report, due Friday (12:30)", "- [ ] Read chapter 7 (48:10)", "- [ ] No laptops in the exam (50:00)"),
+            Summarizer.tasksIn(answer),
+        )
+    }
 
-    private fun splitsWithoutLosingAnything(contextTokens: Int) = runBlocking {
-        val model = FakeModel()
-        val progress = ArrayList<Float>()
-        Summarizer(model, contextTokens).summarize(recording, lecture(180)) { progress += it }
-        val parts = model.prompts.filter { "Sentence number" in it }
-        assertTrue(parts.size in 5..40, "${parts.size} parts")
-        repeat(540) { n -> assertEquals(1, parts.count { "Sentence number $n." in it }, "sentence $n") }
-        assertTrue(model.prompts.all { it.length / 4 < contextTokens - Summarizer.PART_TOKENS })
-        assertContains(model.prompts.last(), "Combine them")
-        assertEquals(progress.sorted(), progress)
+    @Test
+    fun smallComputersGetTheSmallModel() {
+        assertEquals(LocalModel.phone, LocalModel.forComputer(8_500_000_000))
+        assertEquals(LocalModel.computer, LocalModel.forComputer(17_000_000_000)) // a 16 GB laptop
+        assertEquals(8_192, LocalModel.computer.contextFor(5_000))
+        assertEquals(24_576, LocalModel.computer.contextFor(60_000))
+    }
+
+    @Test
+    fun longLecturesAreSplitWithoutLosingAnything() {
+        for (contextTokens in listOf(8_192, 16_384)) runBlocking {
+            val model = FakeModel(contextTokens)
+            val progress = ArrayList<Float>()
+            Summarizer(model).summarize(recording, lecture(180)) { progress += it }
+            val parts = model.prompts.filter { "on this part only" in it }
+            assertTrue(parts.size in 4..20, "${parts.size} parts")
+            repeat(540) { n -> assertEquals(1, parts.count { "Sentence number $n." in it }, "sentence $n") }
+            assertEquals(parts.size, model.prompts.count { "answer only: None" in it })
+            assertTrue(model.prompts.all { it.length / 4 < contextTokens - Summarizer.ANSWER_TOKENS })
+            assertContains(model.prompts.last(), "Combine the notes")
+            assertEquals(progress.sorted(), progress)
+            assertEquals(1f, progress.last())
+        }
     }
 
     @Test
@@ -132,14 +176,14 @@ class SummaryTest {
             repeat(100) { Thread.sleep(stepMs); onProgress(it / 100f) }
             return lecture(1)
         }
-        override fun openLanguageModel() = FakeModel()
+        override suspend fun openLanguageModel(textTokens: Int) = FakeModel()
     }
 
     @Test
     fun transcribesThenSummarizes() = runBlocking {
         val library = Library(root)
         val id = library.create(RecordingKind.Class).id
-        val processor = Processor(library, FakeEngines(), 8_192, MutableStateFlow(false), scope)
+        val processor = Processor(library, FakeEngines(), MutableStateFlow(false), scope)
         processor.enqueue(id, Step.Transcribe, Step.Summarize)
         withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
         assertEquals("## Overview\nDone", library.summary(id))
@@ -152,7 +196,7 @@ class SummaryTest {
         val id = library.create(RecordingKind.Class).id
         val engines = FakeEngines().apply { stepMs = 5 }
         val isRecording = MutableStateFlow(false)
-        val processor = Processor(library, engines, 8_192, isRecording, scope)
+        val processor = Processor(library, engines, isRecording, scope)
         processor.enqueue(id, Step.Transcribe)
         engines.started.await()
         isRecording.value = true
@@ -172,7 +216,7 @@ class SummaryTest {
         val first = library.create(RecordingKind.Class).id
         val second = library.create(RecordingKind.Class).id
         val engines = FakeEngines().apply { failWith = OutOfMemoryError("too big") }
-        val processor = Processor(library, engines, 8_192, MutableStateFlow(false), scope)
+        val processor = Processor(library, engines, MutableStateFlow(false), scope)
         processor.enqueue(first, Step.Transcribe)
         withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
         assertEquals("too big", library.get(first)?.error)
@@ -189,7 +233,7 @@ class SummaryTest {
         repeat(Processor.MAX_ATTEMPTS) { Library(root).update(id) { it.copy(attempts = it.attempts + 1) } }
         val library = Library(root)
         val engines = FakeEngines()
-        val processor = Processor(library, engines, 8_192, MutableStateFlow(false), scope)
+        val processor = Processor(library, engines, MutableStateFlow(false), scope)
         processor.enqueue(id, Step.Transcribe)
         withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
         assertEquals(0, engines.transcriptions)
@@ -205,9 +249,9 @@ class SummaryTest {
                 onText(lecture(3))
                 error("the phone ran out of memory")
             }
-            override fun openLanguageModel() = error("no model")
+            override suspend fun openLanguageModel(textTokens: Int) = error("no model")
         }
-        val processor = Processor(library, engines, 8_192, MutableStateFlow(false), scope)
+        val processor = Processor(library, engines, MutableStateFlow(false), scope)
         processor.enqueue(id, Step.Transcribe, Step.Summarize)
         withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
         assertEquals(lecture(3), library.transcript(id))

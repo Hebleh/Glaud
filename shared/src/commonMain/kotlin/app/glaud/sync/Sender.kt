@@ -1,0 +1,117 @@
+package app.glaud.sync
+
+import app.glaud.speech.withNamesFrom
+import app.glaud.store.Library
+import app.glaud.store.Recording
+import java.io.IOException
+import java.io.RandomAccessFile
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+
+/**
+ * Hands waiting recordings to the paired computer and collects the notes: directly over any network that connects the
+ * two, or else through the relay. The recordings themselves always stay here as well.
+ *
+ * @param findOnNetwork asks the local network where the computer is now, in case its address changed since pairing
+ * @param onNotes called when notes have arrived
+ * @param onRefused called when the computer has given up on a recording without writing a transcript
+ */
+class Sender(
+    private val library: Library,
+    private val findOnNetwork: suspend (Pairing) -> String? = { null },
+    private val openRelay: (Pairing) -> Mailbox? = { pairing -> pairing.relay?.let { Relay.open(it, pairing.token) } },
+    private val onNotes: (Recording) -> Unit = {},
+    private val onRefused: (Recording) -> Unit = {},
+) {
+    private fun waiting(): List<Recording> = library.items.value.map { it.recording }.filter { it.sendToComputer && it.durationMs != null }
+
+    /** Does what it can within [limit]. Returns false if something is still waiting, so try again later. */
+    suspend fun run(limit: Duration = 8.minutes): Boolean = withContext(Dispatchers.IO) {
+        val pairing = library.settings.value.computer ?: return@withContext true
+        if (waiting().isEmpty()) return@withContext true
+        try {
+            val client = SyncClient(pairing)
+            val host = runInterruptible { client.findHost() }
+                ?: findOnNetwork(pairing)?.let { found -> runInterruptible { client.findHost(listOf(found)) } }
+            if (host != null) {
+                refresh(pairing, host, runInterruptible { client.hello(host) })
+                sendDirectly(client, host, limit)
+            } else {
+                openRelay(pairing)?.let { sendThroughRelay(it) }
+            }
+        } catch (_: IOException) {
+            return@withContext false
+        }
+        waiting().isEmpty()
+    }
+
+    /** Learns where else the computer can be reached, such as through a relay that was set up after pairing. */
+    private fun refresh(pairing: Pairing, host: String, hello: Hello) {
+        val current = pairing.copy(hosts = (listOf(host) + hello.hosts.ifEmpty { pairing.hosts }).distinct(), relay = hello.relay)
+        if (current != pairing) library.updateSettings { if (it.computer == pairing) it.copy(computer = current) else it }
+    }
+
+    private suspend fun sendDirectly(client: SyncClient, host: String, limit: Duration) {
+        val sent = HashSet<String>()
+        val started = TimeSource.Monotonic.markNow()
+        while (waiting().isNotEmpty() && started.elapsedNow() < limit) {
+            for (recording in waiting()) {
+                runInterruptible {
+                    if (sent.add(recording.id)) client.send(host, recording, library.audioFile(recording.id), library.voices.value) { stopIfAsked() }
+                    save(recording, client.result(host, recording.id))
+                }
+            }
+            if (waiting().isNotEmpty()) delay(10.seconds)
+        }
+    }
+
+    private suspend fun sendThroughRelay(relay: Mailbox) {
+        val files = runInterruptible { relay.list() }
+        for (recording in waiting()) runInterruptible {
+            val names = RelayFiles(recording.id, library.audioFile(recording.id).length())
+            if (names.result in files) {
+                val result = try { relay.get(names.result) } catch (_: DamagedFile) { null }
+                if (result != null) save(recording, Library.JSON.decodeFromString(RemoteResult.serializer(), result.decodeToString()))
+                relay.delete(listOf(names.result))
+            } else if (names.job !in files && names.taken !in files) {
+                put(recording, names, relay, files)
+            }
+        }
+    }
+
+    /** Leaves out the parts that arrived in an earlier attempt. */
+    private fun put(recording: Recording, names: RelayFiles, relay: Mailbox, files: Set<String>) {
+        RandomAccessFile(library.audioFile(recording.id), "r").use { audio ->
+            for (offset in 0 until names.audioBytes step RelayFiles.PART_BYTES) {
+                stopIfAsked()
+                val name = names.part(offset / RelayFiles.PART_BYTES)
+                if (name in files) continue
+                val part = ByteArray(minOf(RelayFiles.PART_BYTES, names.audioBytes - offset).toInt())
+                audio.seek(offset)
+                audio.readFully(part)
+                relay.put(name, part)
+            }
+        }
+        val upload = Upload(recording, names.audioBytes, library.voices.value)
+        relay.put(names.job, Library.JSON.encodeToString(Upload.serializer(), upload).encodeToByteArray())
+    }
+
+    private fun save(recording: Recording, result: RemoteResult) {
+        if (!result.done) return
+        result.transcript?.let { library.saveTranscript(recording.id, it.withNamesFrom(library.transcript(recording.id))) }
+        result.summary?.let { library.saveSummary(recording.id, it) }
+        val computer = library.settings.value.computer?.name ?: "Your computer"
+        library.update(recording.id) { it.copy(sendToComputer = false, error = result.error?.let { error -> "$computer: $error" }) }
+        if (result.transcript != null) onNotes(recording) else onRefused(recording)
+    }
+
+    private fun stopIfAsked() {
+        if (Thread.interrupted()) throw InterruptedException()
+    }
+}

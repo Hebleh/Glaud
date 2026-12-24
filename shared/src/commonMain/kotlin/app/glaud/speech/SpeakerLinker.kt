@@ -1,6 +1,7 @@
 package app.glaud.speech
 
 import app.glaud.Speaker
+import app.glaud.Transcript
 import kotlin.math.sqrt
 import kotlinx.serialization.Serializable
 
@@ -98,4 +99,15 @@ internal class SpeakerLinker(private val knownVoices: List<KnownVoice>) {
             return if (length == 0f) v else FloatArray(v.size) { v[it] / length }
         }
     }
+}
+
+/** Keeps the names the user gave the speakers in an [earlier] transcript of the same recording. */
+fun Transcript.withNamesFrom(earlier: Transcript?): Transcript {
+    val named = earlier?.speakers.orEmpty().filter { it.name != null && it.voiceprint.isNotEmpty() }
+    if (named.isEmpty()) return this
+    return copy(speakers = speakers.map { speaker ->
+        val alike = named.associateWith { SpeakerLinker.cosine(it.voiceprint.toFloatArray(), speaker.voiceprint.toFloatArray()) }
+        val same = alike.maxBy { it.value }.takeIf { it.value >= SpeakerLinker.SAME_VOICE }
+        if (same == null) speaker else speaker.copy(name = same.key.name)
+    })
 }

@@ -23,7 +23,7 @@ None of this proves that it works on a Mac.
 | [8](#8-check-the-warnings) | Check the warnings | You |
 | [9](#9-record-calls) | Record calls | You |
 | [10](#10-transcripts-and-chat-apps) | Transcripts and chat apps | You |
-| [11](#11-summaries-on-the-mac) | Summaries on the Mac | Both |
+| [11](#11-summaries-on-the-mac) | Summaries on the Mac | You or an AI assistant |
 | [12](#12-phone-pc-and-other-networks) | Phone, PC and other networks | You |
 | [13](#13-record-a-real-class) | Record a real class | You |
 | [14](#14-close-the-known-gaps) | Close the known gaps | You or an AI assistant |
@@ -69,7 +69,7 @@ You need a Mac with an Apple chip and macOS 14.6 or later. The models alone take
   git config user.email "the address from that page"
   ```
 
-- [ ] To push your changes later, sign in with `gh auth login` ([GitHub CLI](https://cli.github.com)) or GitHub Desktop.
+- [ ] The first build downloads everything it needs, so it takes a while. To push your changes later, sign in with `gh auth login` ([GitHub CLI](https://cli.github.com)) or GitHub Desktop.
 
 ## 2. Let Glaud use the microphone
 
@@ -202,6 +202,7 @@ After each of these, everything up to that moment must be there. If a stretch is
 - [ ] **Restart the Mac** while it records. macOS says that Glaud interrupted the restart. After you press Stop, the restart works.
 - [ ] **Lose power**, by holding down the power button. When you open Glaud within 15 minutes, it goes on by itself. Later, it says that a recording was cut short and lets you continue it.
 - [ ] **Close the lid** for a minute. The recording goes on by itself afterwards, with sound, and notes the gap. Nothing can be recorded while the lid is closed.
+- [ ] **Close the lid with an external screen and power connected.** The Mac stays awake, but [Apple turns off a MacBook's own microphone](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web). Glaud has to warn that no sound is coming in.
 - [ ] **Put AirPods away.** Start while they are connected, then put them in their case. Glaud goes on with the Mac's own microphone within a few seconds.
 - [ ] **Connect AirPods later.** Start without them, then connect them. Glaud should stay with the Mac's own microphone. Listen to make sure.
 - [ ] **Unplug a USB microphone or headset** while it records, if you have one.
@@ -289,7 +290,7 @@ The code is in `native/capture`, and in `ComputerAudio` and `MixedSource` in `De
 
 ## 11. Summaries on the Mac
 
-This is a convenience. The chat apps write better summaries, so do not spend long here.
+This is a convenience, because the chat apps can summarize too. Do not spend long here.
 
 - [ ] **Download the model** in the settings (7.7 GB) and summarize a class. Write down the time. Nothing has been measured on a Mac, and five minutes for a 50-minute class is only an estimate.
 - [ ] **Memory.** The model takes 9.7 GB, which is a lot for a Mac with 16. Summarize with your usual apps open, and watch **Memory Pressure** in Activity Monitor. If it turns red or the Mac gets slow, switch Macs like this to the smaller Ternary Bonsai 9B, which takes 3.7 GB. The choice is made by `forComputer` in `LocalModel.kt`, and [localModels](../localModels/README.md) has the results of both.
@@ -326,6 +327,7 @@ If the model does not start, run the engine by hand to see why:
 
 ## 13. Record a real class
 
+- [ ] Let it record for a whole night first. In the morning the length matches the clock, and the memory that Glaud uses in Activity Monitor has not kept growing.
 - [ ] Record a whole class on battery, with the Mac in front of you and used as always. Let the phone record too, as a safety net. This step is done when nothing is missing on the Mac, and the transcript is good enough to study from.
 
 Ask before you record. Laws and school rules vary.
@@ -345,14 +347,19 @@ These are known without testing. The most useful come first.
 - [ ] **Do not jump to the front after a crash.** If Glaud does that in step 7, start it with `open -n -g` in `guardAgainstCrashes`.
 - [ ] **Usual Mac shortcuts.** Cmd+W should close the window, and Cmd+comma should open the settings.
 - [ ] **Go back to a released cpal.** This branch builds the call recorder with a development version of that library, pinned to one commit, because the released one has the USB headset bug. After the next release, use it for both systems and delete `native/capture/macos`.
-- [ ] **Test on GitHub's Macs.** A workflow that tests every change and builds the Mac app is ready, but not on GitHub yet. The owner of the repository has to push it from the PC.
+- [ ] **Test on GitHub's Macs.** A workflow that tests every change and builds the Mac app is ready, but not on GitHub yet. The owner of the repository has to push it from the PC. After that, let it run `scripts/check-mac.sh` too.
 
 ## 15. Finish up
 
 - [ ] Fill in the [results](#results), including what failed.
 - [ ] Update the status and the known limits in [PLAN.md](PLAN.md), the note about the pre-release in the [README](../README.md), and the speeds in [localModels](../localModels/README.md).
 - [ ] Take out of this page what is done. Delete it when nothing is left.
-- [ ] Run `./gradlew jvmTest :desktopApp:test` and `scripts/check-mac.sh` once more.
+- [ ] Bring in what changed on `pre-release` in the meantime, then run `scripts/check-mac.sh` once more. It includes all the tests:
+
+  ```bash
+  git fetch origin && git merge origin/pre-release
+  ```
+
 - [ ] Push, and open a pull request into `pre-release`:
 
   ```bash
@@ -376,8 +383,10 @@ All of this compiles or passes its tests on Windows. None of it has run on a Mac
 | What | Where |
 |---|---|
 | Everything Glaud saves | `~/Glaud`, or `~/Glaud recordings` if the source code is in `~/Glaud` |
+| Whether it is recording right now | `audio.opus` in the newest folder of `recordings` there grows every second |
 | Length and gaps of a recording | `durationMs` and `gaps` in `recordings/<name>/recording.json` there |
 | Errors of the window | `errors.txt` there |
+| Why it does not even start | Run `/Applications/Glaud.app/Contents/MacOS/Glaud` in a terminal and read what it prints |
 | Crashes | The Console app, **Crash Reports** |
 | Why macOS refuses something | `log stream --predicate 'process == "tccd"' \| grep -i glaud`, then try again in Glaud |
 | Glaud and its helpers | `pgrep -fl -i glaud` |

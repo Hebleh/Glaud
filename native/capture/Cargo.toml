@@ -1,0 +1,11 @@
+[package]
+name = "glaud-capture"
+version = "0.1.0"
+edition = "2021"
+description = "Captures what the computer is playing, for Glaud"
+
+[dependencies]
+cpal = "0.18.2"
+
+[profile.release]
+panic = "abort"

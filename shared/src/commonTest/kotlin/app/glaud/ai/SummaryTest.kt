@@ -1,0 +1,183 @@
+package app.glaud.ai
+
+import app.glaud.Segment
+import app.glaud.Speaker
+import app.glaud.Transcript
+import app.glaud.store.Library
+import app.glaud.store.Mark
+import app.glaud.store.Recording
+import app.glaud.store.RecordingKind
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+class SummaryTest {
+    private val root = Files.createTempDirectory("glaud").toFile()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val recording = Recording("20260901-090000-abcd", "Biology 101", RecordingKind.Class, 1_756_700_000_000)
+
+    @AfterTest
+    fun cleanUp() {
+        scope.cancel()
+        root.deleteRecursively()
+    }
+
+    private class FakeModel(val prompts: MutableList<String> = ArrayList()) : LanguageModel {
+        override suspend fun generate(prompt: String, maxTokens: Int, onText: (String) -> Unit): String {
+            prompts += prompt
+            return if ("This is part" in prompt) "- a note" else "## Overview\nDone"
+        }
+        override fun close() = Unit
+    }
+
+    private fun lecture(minutes: Int) = Transcript(
+        List(minutes * 3) { Segment(it * 20_000L, it * 20_000L + 19_000, "Sentence number $it. " + "The cell makes energy in this way. ".repeat(6)) },
+    )
+
+    @Test
+    fun shortRecordingsTakeOnePrompt() = runBlocking {
+        val model = FakeModel()
+        assertEquals("## Overview\nDone", Summarizer(model, 8_192).summarize(recording, lecture(10)))
+        assertEquals(1, model.prompts.size)
+        assertContains(model.prompts.single(), "exam hints")
+    }
+
+    @Test
+    fun threeHourLecturesAreSplitWithoutLosingAnythingOnAComputer() = splitsWithoutLosingAnything(contextTokens = 8_192)
+
+    @Test
+    fun threeHourLecturesAreSplitWithoutLosingAnythingOnAPhone() = splitsWithoutLosingAnything(contextTokens = 4_096)
+
+    private fun splitsWithoutLosingAnything(contextTokens: Int) = runBlocking {
+        val model = FakeModel()
+        val progress = ArrayList<Float>()
+        Summarizer(model, contextTokens).summarize(recording, lecture(180)) { progress += it }
+        val parts = model.prompts.filter { "Sentence number" in it }
+        assertTrue(parts.size in 5..40, "${parts.size} parts")
+        repeat(540) { n -> assertEquals(1, parts.count { "Sentence number $n." in it }, "sentence $n") }
+        assertTrue(model.prompts.all { it.length / 4 < contextTokens - Summarizer.PART_TOKENS })
+        assertContains(model.prompts.last(), "Combine them")
+        assertEquals(progress.sorted(), progress)
+    }
+
+    @Test
+    fun markedMomentsAreStarred() {
+        val transcript = Transcript(listOf(Segment(0, 4_000, "Intro.", 0), Segment(5_000, 9_000, "Know this.", 0)), listOf(Speaker(0, "Dr. Lee")))
+        val lines = transcriptLines(transcript, listOf(Mark(6_000, "on the exam")))
+        assertEquals(listOf("[00:00] Dr. Lee: Intro.", "★ [00:05] Dr. Lee: Know this. (listener's note: on the exam)"), lines)
+        assertContains(buildSummaryPrompt(recording, lines.joinToString("\n")), "Cover every one of them")
+        assertFalse("★" in buildSummaryPrompt(recording, "nothing marked"))
+    }
+
+    @Test
+    fun findsTheRightPassage() {
+        val other = recording.copy(id = "20260902-090000-abcd", title = "Economics")
+        val passages = PassageSearch.passagesOf(recording, Transcript(listOf(Segment(0, 1, "The deadline for the lab report is Friday."), Segment(2, 3, "Mitochondria produce energy.")))) +
+            PassageSearch.passagesOf(other, Transcript(listOf(Segment(0, 1, "Inflation is a rise in prices."))))
+        val search = PassageSearch(passages)
+        assertEquals("Biology 101", search.find("When are the deadlines for reports?").first().recording.title)
+        assertEquals("Economics", search.find("what is inflation").single().recording.title)
+        assertTrue(search.find("what is the").isEmpty())
+        assertTrue(PassageSearch(emptyList()).find("anything").isEmpty())
+        assertContains(buildQuestionPrompt("Why?", passages), "[2] Economics")
+    }
+
+    @Test
+    fun findsMisheardTechnicalWords() {
+        // What a real lecture transcript contained where the professor said "exergonic" and "endergonic".
+        val lecture = listOf("An exagonic reaction has a negative delta G.", "Cellulose is a polymer in plants.", "Blood type O is the universal donor.")
+        val search = PassageSearch(lecture.flatMap { PassageSearch.passagesOf(recording, Transcript(listOf(Segment(0, 1, it)))) })
+        assertContains(search.find("What does exergonic mean?").first().text, "exagonic")
+        assertEquals(1, search.find("What is cellulose?").size)
+        assertEquals(2, PassageSearch.editDistance("exergonic", "exagonic", limit = 2))
+        assertEquals(3, PassageSearch.editDistance("exergonic", "polymer", limit = 2))
+    }
+
+    @Test
+    fun formulasBecomePlainText() {
+        // All taken from summaries of a real lecture, except the prices.
+        assertEquals("**ΔG** (ΔG < 0)", plainFormulas("**$\\Delta G$** ($\\Delta G < 0$)"))
+        assertEquals("Glucose (C₆H₁₂O₆)", plainFormulas("Glucose ($\\text{C}_6\\text{H}_{12}\\text{O}_6$)"))
+        assertEquals("by 10⁶ to 10¹⁰ fold", plainFormulas("by $10^6$ to $10^{10}$ fold"))
+        assertEquals("A → B → C", plainFormulas("A $\\rightarrow$ B $\\rightarrow$ C"))
+        assertEquals("x = (-b ± √(b² - 4ac))/2a", plainFormulas("\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$"))
+        assertEquals("costs $5, or $10 with lab_kit", plainFormulas("costs $5, or $10 with lab_kit"))
+    }
+
+    private inner class FakeEngines : Engines {
+        var transcriptions = 0
+        val started = CompletableDeferred<Unit>()
+        var failWith: Throwable? = null
+        var stepMs = 0L
+        override fun transcribe(audio: File, onProgress: (Float) -> Unit): Transcript {
+            transcriptions++
+            started.complete(Unit)
+            failWith?.let { throw it }
+            repeat(100) { Thread.sleep(stepMs); onProgress(it / 100f) }
+            return lecture(1)
+        }
+        override fun openLanguageModel() = FakeModel()
+    }
+
+    @Test
+    fun transcribesThenSummarizes() = runBlocking {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        val processor = Processor(library, FakeEngines(), 8_192, MutableStateFlow(false), scope)
+        processor.enqueue(id, Step.Transcribe, Step.Summarize)
+        withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
+        assertEquals("## Overview\nDone", library.summary(id))
+        assertEquals("Done", processor.answer("which sentence number").text.lines().last())
+    }
+
+    @Test
+    fun recordingInterruptsProcessingWhichStartsOverAfterwards() = runBlocking {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        val engines = FakeEngines().apply { stepMs = 5 }
+        val isRecording = MutableStateFlow(false)
+        val processor = Processor(library, engines, 8_192, isRecording, scope)
+        processor.enqueue(id, Step.Transcribe)
+        engines.started.await()
+        isRecording.value = true
+        withTimeout(5_000) { processor.jobs.first { jobs -> jobs.single().progress == null } }
+        delay(100)
+        assertEquals(1, engines.transcriptions)
+        assertFalse(library.items.value.single().hasTranscript)
+        isRecording.value = false
+        withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
+        assertEquals(2, engines.transcriptions)
+        assertTrue(library.items.value.single().hasTranscript)
+    }
+
+    @Test
+    fun aFailureIsReportedAndTheQueueMovesOn() = runBlocking {
+        val library = Library(root)
+        val first = library.create(RecordingKind.Class).id
+        val second = library.create(RecordingKind.Class).id
+        val engines = FakeEngines().apply { failWith = OutOfMemoryError("too big") }
+        val processor = Processor(library, engines, 8_192, MutableStateFlow(false), scope)
+        processor.enqueue(first, Step.Transcribe)
+        withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
+        assertEquals("too big", library.get(first)?.error)
+        engines.failWith = null
+        processor.enqueue(second, Step.Transcribe)
+        withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
+        assertTrue(library.items.value.first { it.recording.id == second }.hasTranscript)
+    }
+}

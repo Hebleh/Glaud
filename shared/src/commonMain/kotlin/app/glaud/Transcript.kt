@@ -1,12 +1,26 @@
 package app.glaud
 
-data class Segment(val startMs: Long, val text: String, val speaker: String? = null)
+import kotlinx.serialization.Serializable
 
-data class Transcript(val title: String, val segments: List<Segment>) {
+@Serializable
+data class Segment(val startMs: Long, val endMs: Long, val text: String, val speaker: Int? = null)
+
+/** A voice heard in one recording. [voiceprint] lets it be recognized again in later recordings. */
+@Serializable
+data class Speaker(val id: Int, val name: String? = null, val voiceprint: List<Float> = emptyList()) {
+    val label: String get() = name ?: "Speaker ${id + 1}"
+}
+
+@Serializable
+data class Transcript(val segments: List<Segment>, val speakers: List<Speaker> = emptyList()) {
+    fun speakerLabel(segment: Segment): String? = speakers.find { it.id == segment.speaker }?.label
+
     /** One line per segment, e.g. `[01:05] Speaker 1: Hello`. */
-    fun toText(): String = segments.joinToString("\n") { segment ->
-        val speaker = segment.speaker?.let { "$it: " }.orEmpty()
-        "[${formatTimestamp(segment.startMs)}] $speaker${segment.text}"
+    fun toText(): String = segments.joinToString("\n", transform = ::lineOf)
+
+    fun lineOf(segment: Segment): String {
+        val speaker = speakerLabel(segment)?.let { "$it: " }.orEmpty()
+        return "[${formatTimestamp(segment.startMs)}] $speaker${segment.text}"
     }
 }
 

@@ -1,0 +1,254 @@
+package app.glaud.audio
+
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.TimeUnit
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioInputStream
+import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.LineUnavailableException
+import javax.sound.sampled.TargetDataLine
+
+private val PCM_16K = AudioFormat(SAMPLE_RATE.toFloat(), 16, 1, true, false)
+
+private fun ByteArray.toShorts(count: Int, out: ShortArray) {
+    ByteBuffer.wrap(this, 0, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(out, 0, count)
+}
+
+/** The default microphone. If it is unplugged, switches to whichever one the system picks next. */
+class MicrophoneSource : PcmSource {
+    private var line = open()
+    private val bytes = ByteArray(SAMPLE_RATE / 5)
+    private var lastAudio = System.nanoTime()
+    @Volatile private var closed = false
+
+    private fun open(): TargetDataLine = AudioSystem.getTargetDataLine(PCM_16K).apply {
+        open(PCM_16K, SAMPLE_RATE * 2) // one second of slack for when the computer is busy
+        start()
+    }
+
+    override fun read(buffer: ShortArray): Int {
+        if (closed) return -1
+        val read = line.read(bytes, 0, minOf(bytes.size, buffer.size * 2))
+        if (read > 0) {
+            lastAudio = System.nanoTime()
+            bytes.toShorts(read / 2, buffer)
+            return read / 2
+        }
+        Thread.sleep(100)
+        if (System.nanoTime() - lastAudio > TimeUnit.SECONDS.toNanos(2)) {
+            line.close()
+            try {
+                line = open()
+            } catch (_: LineUnavailableException) {
+                // Nothing plugged in yet. Try again on a later read.
+            } catch (_: IllegalArgumentException) {
+            }
+            lastAudio = System.nanoTime()
+        }
+        return 0
+    }
+
+    override fun close() {
+        closed = true
+        line.close()
+    }
+}
+
+/** Keeps time when there is no microphone, so the computer's own sound can still be recorded. */
+class SilentSource : PcmSource {
+    private val started = System.nanoTime()
+    private var served = 0L
+
+    override fun read(buffer: ShortArray): Int {
+        served += buffer.size
+        val due = started + served * 1_000_000_000 / SAMPLE_RATE
+        TimeUnit.NANOSECONDS.sleep(maxOf(0, due - System.nanoTime()))
+        buffer.fill(0)
+        return buffer.size
+    }
+
+    override fun close() = Unit
+}
+
+/** Finds the capture helper built from `native/capture`, both in development and in the installed app. */
+object CaptureHelper {
+    val isWindows = System.getProperty("os.name").startsWith("Windows")
+    val isMac = System.getProperty("os.name").startsWith("Mac")
+
+    private val file: File? = System.getProperty("compose.application.resources.dir")
+        ?.let { File(it, if (isWindows) "glaud-capture.exe" else "glaud-capture") }
+        ?.takeIf { it.exists() }
+
+    val isAvailable: Boolean get() = file != null
+
+    fun start(mode: String): Process? = file?.let {
+        it.setExecutable(true)
+        ProcessBuilder(it.path, mode).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+    }
+}
+
+/** What the computer is playing. Runs the helper and restarts it when the output device changes. */
+class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.start("system") }) : AutoCloseable {
+    private val queue = FloatArray(SAMPLE_RATE * 2)
+    private var head = 0
+    private var size = 0
+    @Volatile private var closed = false
+    @Volatile private var process: Process? = null
+
+    init {
+        Thread(::run, "glaud-computer-audio").apply { isDaemon = true }.start()
+    }
+
+    private fun run() {
+        while (!closed) {
+            val current = runCatching { startHelper() }.getOrNull() ?: return
+            process = current
+            if (closed) current.destroy()
+            try {
+                BufferedInputStream(current.inputStream, 1 shl 16).use(::receive)
+            } catch (_: IOException) {
+                // The helper stopped mid-read. Its exit code says why.
+            }
+            // Exit code 3 means the output device changed. Anything else will not fix itself by trying again.
+            if (closed || current.waitFor() != DEVICE_CHANGED) return
+            Thread.sleep(300)
+        }
+    }
+
+    private fun receive(input: InputStream) {
+        val header = generateSequence { input.read().takeIf { it >= 0 && it != '\n'.code } }.joinToString("") { it.toChar().toString() }
+        val (_, rate, channels) = header.trim().split(" ").takeIf { it.size == 3 } ?: return
+        val resampler = Resampler(rate.toInt(), channels.toInt())
+        val frame = channels.toInt() * 4
+        val bytes = ByteArray(frame * rate.toInt() / 50)
+        while (true) {
+            val n = input.readNBytes(bytes, 0, bytes.size)
+            if (n < frame) return
+            val floats = FloatArray(n / frame * channels.toInt())
+            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(floats)
+            add(resampler.process(floats))
+        }
+    }
+
+    @Synchronized
+    private fun add(samples: FloatArray) {
+        for (sample in samples) {
+            queue[(head + size) % queue.size] = sample
+            if (size < queue.size) size++ else head = (head + 1) % queue.size
+        }
+    }
+
+    /** Adds up to [count] samples onto [target]. The computer sends nothing while it is silent, so there may be fewer. */
+    @Synchronized
+    fun mixInto(target: ShortArray, count: Int) {
+        // The two devices run on slightly different clocks. Skip ahead if this one has built up a delay.
+        if (size > SAMPLE_RATE) drop(size - SAMPLE_RATE / 5)
+        val n = minOf(count, size)
+        for (i in 0 until n) {
+            val mixed = target[i] + queue[(head + i) % queue.size] * 32767f
+            target[i] = mixed.toInt().coerceIn(-32768, 32767).toShort()
+        }
+        drop(n)
+    }
+
+    private fun drop(count: Int) {
+        head = (head + count) % queue.size
+        size -= count
+    }
+
+    override fun close() {
+        closed = true
+        process?.destroy()
+    }
+
+    private companion object {
+        const val DEVICE_CHANGED = 3
+    }
+}
+
+/** The microphone and the computer's own sound together, which is both sides of a call. */
+class MixedSource(private val microphone: PcmSource, private val computer: ComputerAudio) : PcmSource {
+    override fun read(buffer: ShortArray): Int {
+        val count = microphone.read(buffer)
+        if (count > 0) computer.mixInto(buffer, count)
+        return count
+    }
+
+    override fun close() {
+        microphone.close()
+        computer.close()
+    }
+}
+
+fun openDesktopSource(withComputerAudio: Boolean): PcmSource {
+    val computerAudio = withComputerAudio && CaptureHelper.isAvailable
+    val microphone = try {
+        MicrophoneSource()
+    } catch (e: Exception) { // LineUnavailableException, or IllegalArgumentException when there is no microphone at all
+        if (!computerAudio) throw IllegalStateException("No microphone found", e)
+        SilentSource()
+    }
+    return if (computerAudio) MixedSource(microphone, ComputerAudio()) else microphone
+}
+
+/** Stops the computer from falling asleep until closed. */
+fun keepAwake(): AutoCloseable {
+    val process = runCatching {
+        if (CaptureHelper.isMac) ProcessBuilder("caffeinate", "-i", "-w", ProcessHandle.current().pid().toString()).start()
+        else CaptureHelper.start("awake")
+    }.getOrNull()
+    return AutoCloseable { process?.destroy() }
+}
+
+class SpeakerSink : PcmSink {
+    private val line = AudioSystem.getSourceDataLine(PCM_16K).apply {
+        open(PCM_16K, SAMPLE_RATE / 2)
+        start()
+    }
+
+    override fun write(samples: ShortArray) {
+        val bytes = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN).apply { asShortBuffer().put(samples) }.array()
+        line.write(bytes, 0, bytes.size)
+    }
+
+    override fun close() = line.close()
+}
+
+/** Converts an existing audio file into [target]. WAV and AIFF work out of the box, everything else needs ffmpeg. */
+fun importAudioFile(source: File, target: File) {
+    val direct = runCatching { AudioSystem.getAudioInputStream(source) }.getOrNull()
+    if (direct != null) {
+        direct.use { stream ->
+            // Java's own converter only handles bit depth here. Resampler does the rate and channels.
+            val format = AudioFormat(stream.format.sampleRate, 16, stream.format.channels, true, false)
+            AudioSystem.getAudioInputStream(format, stream).use { writePcm(it, format.sampleRate.toInt(), format.channels, target) }
+        }
+        return
+    }
+    val process = try {
+        ProcessBuilder("ffmpeg", "-v", "error", "-nostdin", "-i", source.path, "-f", "s16le", "-ac", "1", "-ar", "$SAMPLE_RATE", "-")
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+    } catch (e: IOException) {
+        throw IllegalStateException("Install ffmpeg to import .${source.extension} files, or convert the file to WAV first", e)
+    }
+    process.inputStream.use { writePcm(it, SAMPLE_RATE, 1, target) }
+    check(process.waitFor() == 0) { "${source.name} is not an audio file" }
+}
+
+private fun writePcm(input: InputStream, rate: Int, channels: Int, target: File) {
+    val resampler = Resampler(rate, channels)
+    val bytes = ByteArray(rate / 5 * channels * 2)
+    OggOpusWriter(target).use { writer ->
+        while (true) {
+            val n = input.readNBytes(bytes, 0, bytes.size)
+            if (n <= 0) break
+            val samples = ShortArray(n / 2).also { bytes.toShorts(n / 2, it) }
+            writer.write(resampler.process(samples.toFloats()).toShorts())
+        }
+    }
+}

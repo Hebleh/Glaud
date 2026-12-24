@@ -23,3 +23,6 @@ local.properties
 *.m4a
 
 .claude/settings.local.json
+
+# Rust
+/native/capture/target/

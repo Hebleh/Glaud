@@ -2,17 +2,8 @@ package app.glaud
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class TranscriptTest {
-    private val transcript = Transcript(
-        title = "Standup",
-        segments = listOf(
-            Segment(0, "Morning everyone.", speaker = "Speaker 1"),
-            Segment(65_000, "The | build is green."),
-        ),
-    )
-
     @Test
     fun formatsTimestamps() {
         assertEquals("00:00", formatTimestamp(0))
@@ -21,19 +12,15 @@ class TranscriptTest {
     }
 
     @Test
-    fun rendersSegmentsWithAndWithoutSpeaker() {
-        assertEquals(
-            "[00:00] Speaker 1: Morning everyone.\n[01:05] The | build is green.",
-            transcript.toText(),
+    fun rendersNamedUnnamedAndUnknownSpeakers() {
+        val transcript = Transcript(
+            segments = listOf(
+                Segment(0, 2_000, "Morning everyone.", speaker = 0),
+                Segment(65_000, 66_000, "Hi.", speaker = 1),
+                Segment(70_000, 71_000, "Door slams."),
+            ),
+            speakers = listOf(Speaker(0, "Dr. Lee"), Speaker(1)),
         )
-    }
-
-    @Test
-    fun everyTemplateKeepsTheWholeTranscript() {
-        SummaryTemplate.entries.forEach { template ->
-            val prompt = buildSummaryPrompt(transcript, template)
-            assertTrue(template.instructions in prompt)
-            assertTrue(prompt.endsWith("<transcript>\n${transcript.toText()}\n</transcript>"))
-        }
+        assertEquals("[00:00] Dr. Lee: Morning everyone.\n[01:05] Speaker 2: Hi.\n[01:10] Door slams.", transcript.toText())
     }
 }

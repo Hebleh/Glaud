@@ -17,10 +17,23 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += "arm64-v8a" }
+    }
+
+    buildTypes {
+        debug {
+            ndk { abiFilters += "x86_64" } // for the emulator
+        }
     }
 }
 
 dependencies {
     implementation(project(":shared"))
     implementation(libs.activity.compose)
+    implementation(libs.coroutines.android)
+    implementation(libs.work.runtime)
+    implementation(libs.zxing.scanner)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.junit)
 }

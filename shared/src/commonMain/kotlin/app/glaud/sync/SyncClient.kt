@@ -1,0 +1,104 @@
+package app.glaud.sync
+
+import app.glaud.speech.KnownVoice
+import app.glaud.store.Library
+import app.glaud.store.Recording
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.net.URI
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
+
+/** The phone's side of the link to a computer. */
+class SyncClient(private val pairing: Pairing) {
+    private val socketFactory = SSLContext.getInstance("TLS").apply {
+        init(null, arrayOf(PinnedTrust(pairing.fingerprint)), SecureRandom())
+    }.socketFactory
+
+    /** Tries every known address at once and returns the first that answers as the paired computer. */
+    fun findHost(extraHosts: List<String> = emptyList()): String? {
+        val hosts = (extraHosts + pairing.hosts).distinct()
+        val pool = Executors.newFixedThreadPool(hosts.size.coerceIn(1, 16)) { Thread(it, "glaud-find").apply { isDaemon = true } }
+        try {
+            val attempts = ExecutorCompletionService<String?>(pool)
+            for (host in hosts) attempts.submit { host.takeIf { runCatching { request(host, "GET", "/v1/hello") }.isSuccess } }
+            repeat(hosts.size) { attempts.take().get()?.let { return it } }
+            return null
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    /** Uploads a recording, continuing a partial upload if there is one. */
+    fun send(host: String, recording: Recording, audio: File, voices: List<KnownVoice>, onProgress: (Float) -> Unit = {}) {
+        val path = "/v1/recordings/${recording.id}"
+        val size = audio.length()
+        val status = request(host, "PUT", path, Library.JSON.encodeToString(Upload.serializer(), Upload(recording, size, voices)))
+        var sent = Library.JSON.decodeFromString(UploadStatus.serializer(), status).receivedBytes
+        RandomAccessFile(audio, "r").use { file ->
+            val buffer = ByteArray(CHUNK)
+            while (sent < size) {
+                file.seek(sent)
+                val n = file.read(buffer, 0, minOf(CHUNK.toLong(), size - sent).toInt())
+                if (n <= 0) throw IOException("The recording changed during upload")
+                request(host, "POST", "$path/audio?offset=$sent", buffer, n)
+                sent += n
+                onProgress(sent.toFloat() / size)
+            }
+        }
+    }
+
+    fun result(host: String, recordingId: String): RemoteResult =
+        Library.JSON.decodeFromString(RemoteResult.serializer(), request(host, "GET", "/v1/recordings/$recordingId/result"))
+
+    private fun request(host: String, method: String, path: String, json: String): String {
+        val bytes = json.encodeToByteArray()
+        return request(host, method, path, bytes, bytes.size)
+    }
+
+    private fun request(host: String, method: String, path: String, body: ByteArray? = null, length: Int = 0): String {
+        val connection = URI("https://$host:${pairing.port}$path").toURL().openConnection() as HttpsURLConnection
+        connection.sslSocketFactory = socketFactory
+        connection.setHostnameVerifier { _, _ -> true } // the pinned certificate identifies the computer, not its address
+        connection.connectTimeout = 4_000
+        connection.readTimeout = 60_000
+        connection.requestMethod = method
+        connection.setRequestProperty("Authorization", "Bearer ${pairing.token}")
+        try {
+            if (body != null) {
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(length)
+                connection.outputStream.use { it.write(body, 0, length) }
+            }
+            if (connection.responseCode != 200) throw IOException("${pairing.name} answered ${connection.responseCode}")
+            return connection.inputStream.use { it.readBytes().decodeToString() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private companion object {
+        const val CHUNK = 1 shl 20
+    }
+}
+
+/** Accepts exactly one certificate: the paired computer's. */
+private class PinnedTrust(private val fingerprint: String) : X509TrustManager {
+    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+        if (fingerprintOf(chain[0]) != fingerprint) throw CertificateException("This is not the paired computer")
+    }
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = throw CertificateException()
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+}
+
+fun fingerprintOf(certificate: X509Certificate): String =
+    MessageDigest.getInstance("SHA-256").digest(certificate.encoded).joinToString("") { "%02x".format(it) }

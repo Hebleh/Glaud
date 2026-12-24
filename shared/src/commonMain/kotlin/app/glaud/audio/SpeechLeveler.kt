@@ -1,0 +1,72 @@
+package app.glaud.audio
+
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sqrt
+import kotlin.math.tanh
+
+private const val BLOCK = SAMPLE_RATE / 10 // 100 ms
+private const val TARGET = 0.1f // about -20 dBFS, a normal close-up speaking level
+private const val MAX_GAIN = 63f // +36 dB
+private const val SILENCE = 1e-5f
+
+/**
+ * Brings a far-away speaker up to a normal level, for transcription and playback. The stored recording is
+ * never altered. The gain follows speech only, so room noise is not pumped up during pauses.
+ */
+class SpeechLeveler {
+    private var noise = 0f
+    private var speech = 0f
+    private var gain = 1f
+
+    /** Estimated level of the person talking, in dBFS, or null until speech has been heard. */
+    val speechLevelDb: Float? get() = if (speech > 0f) toDb(speech) else null
+
+    /** Updates the level estimate without changing the audio. */
+    fun observe(samples: FloatArray, from: Int = 0, to: Int = samples.size) {
+        if (to <= from) return
+        var sum = 0f
+        for (i in from until to) sum += samples[i] * samples[i]
+        val rms = sqrt(sum / (to - from))
+        if (rms < SILENCE) return
+        // The noise floor drops at once and climbs slowly, so it settles on the quiet gaps between words.
+        noise = if (noise == 0f) rms else min(rms, noise * 1.02f)
+        if (rms > noise * 2f) {
+            val rate = if (rms > speech) 0.3f else 0.03f
+            speech = if (speech == 0f) rms else speech + (rms - speech) * rate
+        }
+    }
+
+    /** Levels [samples] in place. */
+    fun process(samples: FloatArray): FloatArray {
+        var from = 0
+        while (from < samples.size) {
+            val to = min(from + BLOCK, samples.size)
+            observe(samples, from, to)
+            val wanted = if (speech > 0f) (TARGET / speech).coerceIn(1f, MAX_GAIN) else gain
+            val step = (wanted - gain) * 0.5f / (to - from)
+            for (i in from until to) {
+                gain += step
+                samples[i] = limit(samples[i] * gain)
+            }
+            from = to
+        }
+        return samples
+    }
+
+    /** Leaves normal levels untouched and bends peaks over 0.7 smoothly towards 1. */
+    private fun limit(x: Float): Float {
+        val size = abs(x)
+        if (size <= 0.7f) return x
+        val limited = 0.7f + 0.3f * tanh((size - 0.7f) / 0.3f)
+        return if (x < 0) -limited else limited
+    }
+}
+
+fun toDb(amplitude: Float): Float = 20f * log10(maxOf(amplitude, 1e-6f))
+fun fromDb(db: Float): Float = 10f.pow(db / 20f)
+
+fun ShortArray.toFloats(count: Int = size) = FloatArray(count) { this[it] / 32768f }
+fun FloatArray.toShorts() = ShortArray(size) { (this[it] * 32767f).toInt().coerceIn(-32768, 32767).toShort() }

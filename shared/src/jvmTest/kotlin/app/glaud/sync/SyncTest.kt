@@ -1,0 +1,133 @@
+package app.glaud.sync
+
+import app.glaud.Segment
+import app.glaud.Transcript
+import app.glaud.ai.Engines
+import app.glaud.ai.LanguageModel
+import app.glaud.ai.Processor
+import app.glaud.audio.OggOpusWriter
+import app.glaud.audio.SAMPLE_RATE
+import app.glaud.speech.KnownVoice
+import app.glaud.store.Library
+import app.glaud.store.RecordingKind
+import java.io.File
+import java.net.InetAddress
+import java.nio.file.Files
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+/** A real HTTPS round trip, on the loopback address only. */
+class SyncTest {
+    private val root = Files.createTempDirectory("glaud").toFile()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val phone = Library(File(root, "phone").apply { mkdirs() })
+    private val computer = Library(File(root, "computer").apply { mkdirs() })
+    private val loopback = InetAddress.getLoopbackAddress()
+
+    private val engines = object : Engines {
+        override fun transcribe(audio: File, onProgress: (Float) -> Unit) = Transcript(listOf(Segment(0, 1_000, "Hello from the computer")))
+        override fun openLanguageModel() = object : LanguageModel {
+            override suspend fun generate(prompt: String, maxTokens: Int, onText: (String) -> Unit) = "A summary"
+            override fun close() = Unit
+        }
+    }
+    private val processor = Processor(computer, engines, 8_192, MutableStateFlow(false), scope)
+    private val identity = ReceiverIdentity(computer.root)
+    private var hasLanguageModel = true
+    private val server = SyncServer(computer, processor, identity, loopback, port = 0, announce = false) { hasLanguageModel }
+    private val pairing = server.pairing().copy(hosts = listOf("127.0.0.1"))
+
+    @AfterTest
+    fun cleanUp() {
+        server.close()
+        scope.cancel()
+        root.deleteRecursively()
+    }
+
+    private fun recordOnPhone(seconds: Int): String {
+        val id = phone.create(RecordingKind.Class).id
+        val random = Random(1)
+        OggOpusWriter(phone.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * seconds) { random.nextInt(-9_000, 9_000).toShort() }) }
+        phone.update(id) { it.copy(title = "Biology 101", durationMs = seconds * 1_000L) }
+        return id
+    }
+
+    @Test
+    fun pairingLinkRoundTripsAndRejectsJunk() {
+        val original = pairing.copy(name = "Ana's PC & more", hosts = listOf("192.168.1.5", "100.101.1.2", "my-mac.tail1234.ts.net"))
+        assertEquals(original, Pairing.parse(original.toLink()))
+        assertNull(Pairing.parse("https://example.com"))
+        assertNull(Pairing.parse("glaud://pair?n=x&h=evil/path&p=1&f=00&t=short"))
+    }
+
+    @Test
+    fun sendsARecordingAndGetsTheResultBack() = runBlocking {
+        val id = recordOnPhone(600) // more than one chunk
+        val client = SyncClient(pairing)
+        val host = assertNotNull(client.findHost(listOf("127.0.0.9")))
+        client.send(host, phone.get(id)!!, phone.audioFile(id), listOf(KnownVoice("Dr. Lee", listOf(1f))))
+        withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
+        val result = client.result(host, id)
+        assertTrue(result.done)
+        assertEquals("Hello from the computer", result.transcript?.segments?.single()?.text)
+        assertEquals("A summary", result.summary)
+        assertContentEquals(phone.audioFile(id).readBytes(), computer.audioFile(id).readBytes())
+        assertEquals("Biology 101", computer.get(id)?.title)
+        assertEquals("Dr. Lee", computer.voices.value.single().name)
+        client.send(host, phone.get(id)!!, phone.audioFile(id), emptyList()) // sending twice is harmless
+    }
+
+    @Test
+    fun aComputerWithoutASummaryModelStillReturnsTheTranscript() = runBlocking {
+        hasLanguageModel = false
+        val id = recordOnPhone(2)
+        val client = SyncClient(pairing)
+        client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
+        withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
+        val result = client.result("127.0.0.1", id)
+        assertTrue(result.done && result.transcript != null)
+        assertNull(result.summary)
+        assertNull(result.error)
+    }
+
+    @Test
+    fun continuesAnInterruptedUpload() {
+        val id = recordOnPhone(600)
+        val client = SyncClient(pairing)
+        class Dropped : Exception()
+        assertFailsWith<Dropped> { client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList()) { throw Dropped() } }
+        assertNull(computer.get(id)?.durationMs)
+        val progress = ArrayList<Float>()
+        client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList()) { progress += it }
+        assertTrue(progress.first() > 0.4f, "should not start from zero: $progress")
+        assertContentEquals(phone.audioFile(id).readBytes(), computer.audioFile(id).readBytes())
+    }
+
+    @Test
+    fun refusesStrangersAndImpostors() {
+        assertNull(SyncClient(pairing.copy(token = "x".repeat(43))).findHost(), "wrong token")
+        assertNull(SyncClient(pairing.copy(fingerprint = "0".repeat(64))).findHost(), "certificate of another computer")
+    }
+
+    @Test
+    fun identitySurvivesARestart() {
+        val again = ReceiverIdentity(computer.root)
+        assertEquals(identity.fingerprint, again.fingerprint)
+        assertEquals(identity.token, again.token)
+    }
+}

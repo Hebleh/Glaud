@@ -1,0 +1,245 @@
+package app.glaud.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.glaud.Segment
+import app.glaud.Speaker
+import app.glaud.Transcript
+import app.glaud.ai.Step
+import app.glaud.formatTimestamp
+import app.glaud.store.LibraryItem
+
+private sealed interface Dialog {
+    data object Rename : Dialog
+    data object Delete : Dialog
+    data class NameSpeaker(val speaker: Speaker) : Dialog
+}
+
+@Composable
+fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
+    val items by model.glaud.library.items.collectAsState()
+    val item = items.find { it.recording.id == id } ?: return EmptyHint("This recording was deleted.")
+    val jobs by model.glaud.processor.jobs.collectAsState()
+    val job = jobs.find { it.recordingId == id }
+    var changes by remember(id) { mutableStateOf(0) } // re-reads the transcript after a speaker is named
+    val transcript = remember(id, item, changes) { model.glaud.library.transcript(id) }
+    val summary = remember(id, item) { model.glaud.library.summary(id) }
+    val playback by model.glaud.player.state.collectAsState()
+    var showTranscript by remember(id) { mutableStateOf(false) }
+    var dialog by remember(id) { mutableStateOf<Dialog?>(null) }
+    val position = playback?.takeIf { it.recordingId == id }?.positionMs
+
+    fun play(fromMs: Long) = model.glaud.player.play(id, model.glaud.library.audioFile(id), fromMs)
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) IconButton(onBack) { Icon(Icons.Back, "Back") }
+                Column(Modifier.weight(1f)) {
+                    Text(item.recording.title, Modifier.clickable { dialog = Dialog.Rename }, style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        listOfNotNull(dateOf(item.recording.createdAtMs), item.recording.durationMs?.let(::formatTimestamp), statusOf(item, job)).joinToString("  ·  "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (item.recording.durationMs != null) {
+                    OutlinedButton(onClick = { if (position != null) model.glaud.player.stop() else play(0) }) {
+                        Icon(if (position != null) Icons.Stop else Icons.Play, contentDescription = null, Modifier.size(18.dp))
+                        Text(position?.let { " ${formatTimestamp(it)}" } ?: " Play")
+                    }
+                }
+            }
+        }
+        job?.let { item { JobProgress(it.progress) { model.glaud.processor.cancel(id) } } }
+        item.recording.error?.takeIf { job == null }?.let { error -> item { ErrorCard(error) } }
+        item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
+
+        if (summary != null && transcript != null) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!showTranscript, onClick = { showTranscript = false }, label = { Text("Summary") })
+                    FilterChip(showTranscript, onClick = { showTranscript = true }, label = { Text("Transcript") })
+                }
+            }
+        }
+        if (summary != null && !showTranscript) {
+            item { Markdown(summary) }
+        } else if (transcript != null) {
+            transcriptItems(transcript, item, position, onPlay = ::play, onSpeaker = { dialog = Dialog.NameSpeaker(it) })
+        }
+    }
+
+    when (val open = dialog) {
+        null -> Unit
+        Dialog.Rename -> TextDialog("Rename recording", item.recording.title, "Title", onDismiss = { dialog = null }) { title ->
+            if (title.isNotBlank()) model.glaud.library.update(id) { it.copy(title = title.trim()) }
+        }
+        is Dialog.NameSpeaker -> TextDialog(
+            "Who is ${open.speaker.label}?", open.speaker.name.orEmpty(), "Name", onDismiss = { dialog = null },
+            note = "Glaud will recognize this voice in later recordings.",
+        ) {
+            model.glaud.library.nameSpeaker(id, open.speaker.id, it)
+            changes++
+        }
+        Dialog.Delete -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("Delete this recording?") },
+            text = { Text("The audio, transcript and summary are removed from this device. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    model.glaud.player.stop()
+                    model.glaud.processor.cancel(id)
+                    model.openRecording = null
+                    model.glaud.library.delete(id)
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Keep") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, busy: Boolean, onDelete: () -> Unit) {
+    val id = item.recording.id
+    val settings by model.glaud.library.settings.collectAsState()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!busy && item.recording.durationMs != null) {
+            if (!hasTranscript) {
+                if (item.recording.sendToComputer) {
+                    OutlinedButton(onClick = { model.glaud.processHere(id) }) { Text("Transcribe on this phone instead") }
+                } else {
+                    Button(onClick = { model.glaud.processHere(id) }) { Text("Transcribe") }
+                    settings.computer?.let { OutlinedButton(onClick = { model.glaud.sendToComputer(id) }) { Text("Send to ${it.name}") } }
+                }
+            } else {
+                Button(onClick = { model.sendToChat(id) }) { Text("Summarize in ${settings.chatApp.label}") }
+                OutlinedButton(onClick = { model.glaud.processor.enqueue(id, Step.Summarize) }) {
+                    Text(if (item.hasSummary) "Summarize again" else "Summarize on this device")
+                }
+                OutlinedButton(onClick = {
+                    model.glaud.library.transcript(id)?.let { transcript ->
+                        val summary = model.glaud.library.summary(id)?.let { "$it\n\n---\n\n" }.orEmpty()
+                        model.platform.saveOrShareFile(item.recording.title, "# ${item.recording.title}\n\n$summary## Transcript\n\n${transcript.toText().replace("\n", "\n\n")}\n")
+                    }
+                }) { Text("Export notes") }
+            }
+        }
+        TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+@Composable
+private fun JobProgress(progress: Float?, onCancel: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    if (progress == null) {
+        Text("Waiting. Work pauses while you are recording.", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        LinearProgressIndicator({ progress }, Modifier.weight(1f))
+    }
+    TextButton(onCancel) { Text("Cancel") }
+}
+
+@Composable
+private fun ErrorCard(text: String) = Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.errorContainer) {
+    Text(text, Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.transcriptItems(
+    transcript: Transcript, item: LibraryItem, position: Long?, onPlay: (Long) -> Unit, onSpeaker: (Speaker) -> Unit,
+) {
+    if (transcript.segments.isEmpty()) {
+        item { Text("No speech was found in this recording.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    itemsIndexed(transcript.segments) { index, segment ->
+        val end = transcript.segments.getOrNull(index + 1)?.startMs ?: Long.MAX_VALUE
+        val from = if (index == 0) 0 else segment.startMs
+        val speaker = transcript.speakers.find { it.id == segment.speaker }
+        SegmentRow(
+            segment,
+            speaker?.takeIf { transcript.speakers.size > 1 || it.name != null },
+            showSpeaker = index == 0 || transcript.segments[index - 1].speaker != segment.speaker,
+            marked = item.recording.marks.any { it.atMs in from until end },
+            playing = position != null && position in from until end,
+            onPlay = { onPlay(segment.startMs) },
+            onSpeaker = onSpeaker,
+        )
+    }
+}
+
+@Composable
+private fun SegmentRow(
+    segment: Segment, speaker: Speaker?, showSpeaker: Boolean, marked: Boolean, playing: Boolean, onPlay: () -> Unit, onSpeaker: (Speaker) -> Unit,
+) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Play from here", onClick = onPlay).padding(vertical = 4.dp),
+) {
+    Column(Modifier.width(64.dp)) {
+        Text(formatTimestamp(segment.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (marked) Icon(Icons.Star, "Marked as important", Modifier.size(18.dp), tint = MarkAmber)
+    }
+    Column(Modifier.weight(1f)) {
+        if (speaker != null && showSpeaker) {
+            Text(
+                speaker.label, Modifier.clickable(onClickLabel = "Name this speaker") { onSpeaker(speaker) }.padding(bottom = 2.dp),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(
+            segment.text, style = MaterialTheme.typography.bodyLarge, fontWeight = if (playing) FontWeight.Medium else FontWeight.Normal,
+            color = if (playing) MaterialTheme.colorScheme.primary else Color.Unspecified,
+        )
+    }
+}
+
+@Composable
+internal fun TextDialog(title: String, initial: String, label: String, onDismiss: () -> Unit, note: String? = null, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = true)
+                note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text); onDismiss() }) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}

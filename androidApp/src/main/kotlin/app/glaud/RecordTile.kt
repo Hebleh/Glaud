@@ -1,0 +1,62 @@
+package app.glaud
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.service.quicksettings.Tile
+import android.service.quicksettings.TileService
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Starts and stops a recording from Quick Settings, without unlocking or opening the app. */
+class RecordTile : TileService() {
+    override fun onStartListening() {
+        val recording = glaud.recorder.isRecording.value
+        qsTile?.apply {
+            state = if (recording) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            subtitle = if (recording) "Tap to stop" else glaud.library.settings.value.defaultKind.label
+            updateTile()
+        }
+    }
+
+    override fun onClick() {
+        if (glaud.recorder.isRecording.value) {
+            GlaudService.send(this, GlaudService.STOP)
+        } else {
+            startActivityAndCollapse(PendingIntent.getActivity(this, 0, Intent(this, StartRecordingActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+        }
+    }
+
+    companion object {
+        fun refresh(context: Context) = requestListeningState(context, ComponentName(context, RecordTile::class.java))
+    }
+}
+
+/** See the manifest for why this exists. */
+class StartRecordingActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setShowWhenLocked(true)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (isFinishing) return
+        GlaudService.startRecording(this, glaud.library.settings.value.defaultKind)
+        lifecycleScope.launch {
+            withTimeoutOrNull(3_000) { glaud.recorder.isRecording.first { it } }
+            finish()
+        }
+    }
+}

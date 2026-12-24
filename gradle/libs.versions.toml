@@ -5,6 +5,11 @@ kotlin = "2.5.0"
 agp = "9.4.1"
 compose = "1.13.0"
 activity = "1.13.1"
+coroutines = "1.11.0"
+serialization = "1.13.0"
+sherpa = "2.0.4"
+litertlm = "0.21.0"
+jdk = "25" # LiteRT-LM's desktop build needs Java 25
 compileSdk = "37"
 compileSdkMinor = "2"
 targetSdk = "36"
@@ -16,11 +21,32 @@ compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+concentus = { module = "io.github.jaredmdobson:concentus", version = "1.0.2" }
+litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
+litertlm-jvm = { module = "com.google.ai.edge.litertlm:litertlm-jvm", version.ref = "litertlm" }
+# sherpa-onnx is not on Maven Central. settings.gradle.kts maps this group to its GitHub releases.
+sherpa-android = { module = "k2-fsa.sherpa-onnx:sherpa-onnx", version.ref = "sherpa" }
+sherpa-jvm = { module = "k2-fsa.sherpa-onnx:sherpa-onnx-jvm", version.ref = "sherpa" }
+sherpa-native-windows = { module = "k2-fsa.sherpa-onnx:sherpa-onnx-native-lib-win-x64", version.ref = "sherpa" }
+sherpa-native-mac = { module = "k2-fsa.sherpa-onnx:sherpa-onnx-native-lib-osx-aarch64", version.ref = "sherpa" }
+bouncycastle = { module = "org.bouncycastle:bcpkix-jdk18on", version = "1.87" }
+jmdns = { module = "org.jmdns:jmdns", version = "3.6.5" }
+zxing-core = { module = "com.google.zxing:core", version = "3.6.0" }
+zxing-scanner = { module = "com.journeyapps:zxing-android-embedded", version = "4.3.0" }
+work-runtime = { module = "androidx.work:work-runtime", version = "2.12.0" }
+test-runner = { module = "androidx.test:runner", version = "1.7.0" }
+test-junit = { module = "androidx.test.ext:junit", version = "1.3.0" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose = { id = "org.jetbrains.compose", version.ref = "compose" }
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -1,0 +1,9 @@
+<resources>
+    <color name="background">#F5F7F6</color>
+    <color name="brand">#2C5F50</color>
+    <style name="Theme.Glaud" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>

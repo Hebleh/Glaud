@@ -1,5 +1,6 @@
 package app.glaud.store
 
+import app.glaud.attempt
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -14,11 +15,12 @@ class StoredValue<T>(private val file: File, private val serializer: KSerializer
     private val _value = MutableStateFlow(file.readJson(serializer) ?: default)
     val value: StateFlow<T> = _value.asStateFlow()
 
+    /** On a full storage the change still counts, but only until the app is closed. */
     @Synchronized
     fun update(change: (T) -> T) {
         val changed = change(_value.value)
-        file.writeJson(serializer, changed)
         _value.value = changed
+        attempt { file.writeJson(serializer, changed) }
     }
 }
 

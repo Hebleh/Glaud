@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 
 /**
  * Hands waiting recordings to the paired computer and collects the notes: directly over any network that connects the
@@ -49,6 +50,8 @@ class Sender(
             }
         } catch (_: IOException) {
             return@withContext false
+        } catch (_: SerializationException) { // such as an answer from a much newer version
+            return@withContext false
         }
         waiting().isEmpty()
     }
@@ -61,15 +64,22 @@ class Sender(
 
     private suspend fun sendDirectly(client: SyncClient, host: String, limit: Duration) {
         val sent = HashSet<String>()
+        val refused = HashSet<String>() // they get another chance next time, and must not hold up the others
+        fun left() = waiting().filter { it.id !in refused }
         val started = TimeSource.Monotonic.markNow()
-        while (waiting().isNotEmpty() && started.elapsedNow() < limit) {
-            for (recording in waiting()) {
-                runInterruptible {
-                    if (sent.add(recording.id)) client.send(host, recording, library.audioFile(recording.id), library.voices.value) { stopIfAsked() }
-                    save(recording, client.result(host, recording.id))
+        while (left().isNotEmpty() && started.elapsedNow() < limit) {
+            for (recording in left()) {
+                try {
+                    runInterruptible {
+                        if (sent.add(recording.id)) client.send(host, recording, library.audioFile(recording.id), library.voices.value) { stopIfAsked() }
+                        save(recording, client.result(host, recording.id))
+                    }
+                } catch (e: Refused) {
+                    // That answer is final. Others, such as for a full disk over there, are not.
+                    if (e.code == 400) save(recording, RemoteResult(done = true, error = "The recording could not be read there")) else refused += recording.id
                 }
             }
-            if (waiting().isNotEmpty()) delay(10.seconds)
+            if (left().isNotEmpty()) delay(10.seconds)
         }
     }
 

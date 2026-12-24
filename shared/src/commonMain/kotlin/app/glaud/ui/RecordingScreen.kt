@@ -120,13 +120,13 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
     when (val open = dialog) {
         null -> Unit
         Dialog.Rename -> TextDialog("Rename recording", item.recording.title, "Title", onDismiss = { dialog = null }) { title ->
-            if (title.isNotBlank()) model.glaud.library.update(id) { it.copy(title = title.trim()) }
+            if (title.isNotBlank()) model.change { model.glaud.library.update(id) { it.copy(title = title.trim()) } }
         }
         is Dialog.NameSpeaker -> TextDialog(
             "Who is ${open.speaker.label}?", open.speaker.name.orEmpty(), "Name", onDismiss = { dialog = null },
             note = "Glaud will recognize this voice in later recordings.",
         ) {
-            model.glaud.library.nameSpeaker(id, open.speaker.id, it)
+            model.change { model.glaud.library.nameSpeaker(id, open.speaker.id, it) }
             changes++
         }
         Dialog.Delete -> AlertDialog(
@@ -153,10 +153,10 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
             if (!hasTranscript) {
                 if (busy) return@FlowRow
                 if (item.recording.sendToComputer) {
-                    OutlinedButton(onClick = { model.glaud.processHere(id) }) { Text(if (model.platform.isPhone) "Transcribe on this phone instead" else "Transcribe on this computer instead") }
+                    OutlinedButton(onClick = { model.change { model.glaud.processHere(id) } }) { Text(if (model.platform.isPhone) "Transcribe on this phone instead" else "Transcribe on this computer instead") }
                 } else {
-                    Button(onClick = { model.glaud.processHere(id) }) { Text("Transcribe") }
-                    settings.computer?.let { OutlinedButton(onClick = { model.glaud.sendToComputer(id) }) { Text("Send to ${it.name}") } }
+                    Button(onClick = { model.change { model.glaud.processHere(id) } }) { Text("Transcribe") }
+                    settings.computer?.let { OutlinedButton(onClick = { model.change { model.glaud.sendToComputer(id) } }) { Text("Send to ${it.name}") } }
                 }
             } else {
                 Button(onClick = { model.sendToChat(id) }) { Text("Summarize in ${settings.chatApp.label}") }

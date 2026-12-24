@@ -51,7 +51,6 @@ import app.glaud.Step
 import app.glaud.audio.LiveRecording
 import app.glaud.audio.Signal
 import app.glaud.formatTimestamp
-import app.glaud.store.Library
 import app.glaud.store.LibraryItem
 import app.glaud.store.ModelState
 import app.glaud.store.Recording
@@ -102,25 +101,25 @@ fun RecordingsScreen(model: AppModel) {
         }
         if (trash.isNotEmpty()) {
             item { TextButton(onClick = { showTrash = !showTrash }) { Text("Recently deleted (${trash.size})") } }
-            if (showTrash) items(trash, key = { "deleted-${it.id}" }) { DeletedRow(it, model.glaud.library) }
+            if (showTrash) items(trash, key = { "deleted-${it.id}" }) { DeletedRow(it, model) }
         }
     }
 }
 
 @Composable
-private fun DeletedRow(recording: Recording, library: Library) = Row(
+private fun DeletedRow(recording: Recording, model: AppModel) = Row(
     Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     var asking by remember { mutableStateOf(false) }
     Text(recording.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    TextButton(onClick = { library.restore(recording.id) }) { Text("Restore") }
+    TextButton(onClick = { model.change { model.glaud.library.restore(recording.id) } }) { Text("Restore") }
     TextButton(onClick = { asking = true }) { Text("Delete now", color = MaterialTheme.colorScheme.error) }
     if (asking) AlertDialog(
         onDismissRequest = { asking = false },
         title = { Text("Delete it for good?") },
         text = { Text("\"${recording.title}\" and its second copy will be gone. This cannot be undone.") },
         confirmButton = {
-            TextButton(onClick = { asking = false; library.deleteForever(recording.id) }) { Text("Delete for good", color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = { asking = false; model.glaud.library.deleteForever(recording.id) }) { Text("Delete for good", color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep") } },
     )

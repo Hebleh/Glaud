@@ -38,7 +38,7 @@ android {
 
 dependencies {
     implementation(project(":shared"))
-    findProject(":localModels")?.let { runtimeOnly(it) }
+    if (findProject(":localModels") != null) runtimeOnly(project(":localModels"))
     implementation(libs.activity.compose)
     implementation(libs.coroutines.android)
     implementation(libs.work.runtime)

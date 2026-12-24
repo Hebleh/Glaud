@@ -20,16 +20,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.activity.viewModels
 import app.glaud.store.ChatApp
 import app.glaud.store.RecordingKind
 import app.glaud.ui.App
@@ -124,13 +124,13 @@ class MainActivity : ComponentActivity() {
 
     private fun import(uri: Uri) {
         val app = applicationContext
-        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null }?.substringBeforeLast('.') ?: "Imported audio"
         glaud.scope.launch(Dispatchers.IO) {
             try {
+                val name = app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }?.substringBeforeLast('.') ?: "Imported audio"
                 app.glaud.import(name) { importAudio(app, uri, it) }
             } catch (e: Exception) {
-                state.model.message = "Could not import $name: ${e.message}"
+                state.model.message = "Could not import that: ${e.message}"
             }
         }
     }
@@ -212,11 +212,13 @@ class Phone(private val context: Context) : Platform {
         start(context.packageManager.getLaunchIntentForPackage(packageName) ?: Intent(Intent.ACTION_VIEW, Uri.parse(app.url)))
     }
 
-    override fun saveOrShareFile(name: String, text: String) =
+    override fun saveOrShareFile(name: String, text: String) = model.change {
         share(newFile(name, ".md").apply { writeText(text) }, "text/markdown", "Share notes")
+    }
 
-    override fun shareForChat(name: String, text: String, app: ChatApp) =
+    override fun shareForChat(name: String, text: String, app: ChatApp) = model.change {
         share(newFile(name, ".txt").apply { writeText(text) }, "text/plain", "Share with a chat app", "Follow the instructions at the top of the attached file.")
+    }
 
     override fun openChatWithAudio(name: String, audio: File, prompt: String, app: ChatApp) {
         model.preparing = 0f

@@ -41,6 +41,8 @@ data class Recording(
     val marks: List<Mark> = emptyList(),
     /** Set when this recording should be processed by the paired computer. */
     val sendToComputer: Boolean = false,
+    /** Made on another device, which has the original and may still add to it. */
+    val received: Boolean = false,
     val error: String? = null,
     val gaps: List<Gap> = emptyList(),
     /** How often its transcript or summary was started without getting any further. Keeps a crash from repeating forever. */

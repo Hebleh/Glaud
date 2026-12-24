@@ -10,7 +10,7 @@ The base app only knows the interface in [`LocalModels.kt`](../shared/src/common
 
 - The base app decides **when**. Recordings and transcripts always come first, so a summary can be cancelled at any moment and asked for again later.
 - This module decides **how**: which model, which engine, which questions.
-- An error only shows up as "The summary failed". A summary that hangs is left behind after 5 seconds.
+- An error only shows up as "The summary did not work out", with the reason, below the recording's title. A summary that hangs is left behind after 5 seconds.
 
 To build Glaud without this module, add `-PlocalModels=false` to any Gradle command.
 

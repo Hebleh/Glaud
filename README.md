@@ -4,6 +4,12 @@ A Plaud-style recorder for hardware you already own. Record a class or meeting o
 
 > **This is a pre-release.** Recording has been tested hard on Windows and on an emulated phone, but not yet on a real phone or a Mac. Until you have tried it on your own devices, do not rely on it as your only recorder.
 
+<p>
+  <img src="docs/images/phone-recording.png" height="300" alt="Glaud on a phone while it records, with buttons to mark a moment, pause and stop">
+  <img src="docs/images/phone-summary.png" height="300" alt="The summary of a class on a phone, with a to-do list at the end">
+  <img src="docs/images/computer.png" height="300" alt="Glaud on a computer, with the list of recordings next to a summary">
+</p>
+
 ## What it does
 
 - **Records in the background**, with the phone locked or the computer's window closed.

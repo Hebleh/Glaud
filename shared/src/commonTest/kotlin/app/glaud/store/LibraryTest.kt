@@ -43,6 +43,16 @@ class LibraryTest {
     }
 
     @Test
+    fun settingsStillCountWhenTheyCannotBeSaved() {
+        val library = Library(root)
+        library.updateSettings { it.copy(labelSpeakers = false) }
+        File(root, "settings.json.tmp").mkdirs() // nothing can be written there now, like on a full storage
+        library.updateSettings { it.copy(chatApp = ChatApp.Claude) }
+        assertEquals(ChatApp.Claude, library.settings.value.chatApp)
+        assertEquals(false, Library(root).settings.value.labelSpeakers, "what was saved before is still there")
+    }
+
+    @Test
     fun recoversARecordingThatWasCutShort() {
         val library = Library(root)
         val id = library.create(RecordingKind.Class).id

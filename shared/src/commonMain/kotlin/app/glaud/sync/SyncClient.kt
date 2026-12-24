@@ -17,6 +17,9 @@ import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 
+/** The computer can be reached, but did not do what it was asked. */
+class Refused(val code: Int, message: String) : IOException(message)
+
 /** The sender's side of a direct link to a computer. */
 class SyncClient(private val pairing: Pairing) {
     private val socketFactory = SSLContext.getInstance("TLS").apply {
@@ -80,7 +83,7 @@ class SyncClient(private val pairing: Pairing) {
                 connection.setFixedLengthStreamingMode(length)
                 connection.outputStream.use { it.write(body, 0, length) }
             }
-            if (connection.responseCode != 200) throw IOException("${pairing.name} answered ${connection.responseCode}")
+            if (connection.responseCode != 200) throw Refused(connection.responseCode, "${pairing.name} answered ${connection.responseCode}")
             return connection.inputStream.use { it.readBytes().decodeToString() }
         } finally {
             connection.disconnect()

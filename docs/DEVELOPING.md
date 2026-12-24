@@ -17,8 +17,6 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 macOS asks for microphone and system-audio access on the first recording. It ties the answer to the exact build, so it may ask again after you rebuild.
 
-GitHub also builds the Mac app for every change. Open the latest run of **Check** under Actions and download **Glaud for Mac**. That build is not signed, so macOS refuses to open it at first. After copying it to Applications, run `xattr -dr com.apple.quarantine /Applications/Glaud.app` once.
-
 ## Tests
 
 | Command | What it covers | Time |

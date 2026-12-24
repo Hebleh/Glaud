@@ -21,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -138,6 +139,35 @@ class SyncTest {
         client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList()) { progress += it }
         assertTrue(progress.first() > 0.4f, "should not start from zero: $progress")
         assertContentEquals(phone.audioFile(id).readBytes(), computer.audioFile(id).readBytes())
+    }
+
+    @Test
+    fun neverReplacesALongerRecording() {
+        val id = recordOnPhone(2)
+        val client = SyncClient(pairing)
+        client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
+        assertTrue(computer.get(id)!!.received)
+        OggOpusWriter.append(computer.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * 5)) }
+        val longer = computer.audioFile(id).readBytes()
+        client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
+        assertContentEquals(longer, computer.audioFile(id).readBytes())
+    }
+
+    @Test
+    fun oneRefusedRecordingDoesNotHoldUpTheOthers() = runBlocking {
+        val damaged = phone.create(RecordingKind.Class).id
+        phone.audioFile(damaged).writeText("not audio")
+        phone.update(damaged) { it.copy(durationMs = 1_000, sendToComputer = true) }
+        val good = recordOnPhone(2)
+        phone.update(good) { it.copy(sendToComputer = true) }
+        phone.updateSettings { it.copy(computer = pairing) }
+        val refused = ArrayList<String>()
+        val sending = scope.launch { Sender(phone, onRefused = { refused += it.id }).run() }
+        withTimeout(20.seconds) { phone.items.first { items -> items.single { it.recording.id == good }.hasTranscript } }
+        sending.cancel()
+        assertEquals(listOf(damaged), refused)
+        assertEquals("not audio", phone.audioFile(damaged).readText())
+        assertFalse(phone.get(damaged)!!.sendToComputer)
     }
 
     @Test

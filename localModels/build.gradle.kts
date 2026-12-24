@@ -24,6 +24,7 @@ kotlin {
         }
         minSdk = libs.versions.minSdk.get().toInt()
         androidResources { enable = true }
+        withHostTest {}
         compilerOptions.jvmTarget = JvmTarget.JVM_21
         // Installs an app of its own, so it can run on a phone with real recordings without touching them.
         withDeviceTest { instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }

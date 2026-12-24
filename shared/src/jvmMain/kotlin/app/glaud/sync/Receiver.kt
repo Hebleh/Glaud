@@ -7,6 +7,8 @@ import app.glaud.store.Library
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /** Takes in recordings from paired devices, however they arrive, and says when their notes are ready. */
 class Receiver(private val library: Library, private val processor: Processor) {
@@ -22,14 +24,15 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val id = upload.recording.id
         val size = upload.audioBytes
         require(size in 1..MAX_AUDIO)
-        if (library.audioFile(id).length() == size) { // refuses ids that are not ids
-            // Already here, for example when the sender missed the last reply. Make sure it gets processed.
+        if (library.audioFile(id).length() >= size) { // refuses ids that are not ids
+            // Already here, for example when the sender missed the last reply. Make sure it gets processed. A recording
+            // only ever grows, so a longer one is not for the sender to replace.
             if (library.transcript(id) == null) processor.enqueue(id, Step.Transcribe)
             return size
         }
         if (library.root.usableSpace < size * 2) throw IOException("Not enough free space")
         processor.cancel(id) // it may be busy with an earlier version of a recording that has been continued since
-        library.add(upload.recording.copy(durationMs = null, sendToComputer = false, error = null, attempts = 0))
+        library.add(upload.recording.copy(durationMs = null, sendToComputer = false, received = true, error = null, attempts = 0))
         library.addVoices(upload.voices)
         val part = partFile(id)
         if (sizeFile(id).takeIf { it.exists() }?.readText() != "$size") part.delete()
@@ -58,9 +61,7 @@ class Receiver(private val library: Library, private val processor: Processor) {
             part.delete()
             throw IllegalArgumentException("Not a recording")
         }
-        val audio = library.audioFile(id)
-        audio.delete()
-        if (!part.renameTo(audio)) throw IOException("Could not save the recording")
+        Files.move(part.toPath(), library.audioFile(id).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         sizeFile(id).delete()
         library.update(id) { it.copy(durationMs = duration) }
         processor.enqueue(id, Step.Transcribe)

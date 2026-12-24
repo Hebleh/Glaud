@@ -32,7 +32,7 @@ You need no accounts, keys or models for this. The speech model downloads from t
 ## How we work
 
 - `pre-release` is the branch we work towards. `main` only gets what has been tried on real devices.
-- Make a branch for each change and open a pull request against `pre-release`. GitHub runs the tests on Windows and Mac, and builds the Mac and Android apps.
+- Make a branch for each change and open a pull request against `pre-release`. Run the tests first, because GitHub does not do that yet.
 - Write a test for a bug before fixing it, if you can.
 - When a decision or the status changes, update [docs/PLAN.md](docs/PLAN.md) in the same pull request.
 - [AGENTS.md](AGENTS.md) has the rules of the project. They are written for coding agents such as Antigravity and Claude Code, and hold for people too. The most important one: recording comes first.

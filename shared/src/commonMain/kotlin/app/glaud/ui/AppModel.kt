@@ -85,8 +85,15 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
         openRecording = id
     }
 
+    /** Runs a change that a button asked for. On a full storage it can fail, which must not close the app. */
+    fun change(block: () -> Unit) = try {
+        block()
+    } catch (e: IOException) {
+        message = "Could not save that: ${e.message}"
+    }
+
     /** Offered for the rest of the day, so that it does not get in the way on old recordings. */
-    fun canContinue(recording: Recording) = !glaud.recorder.isRecording.value &&
+    fun canContinue(recording: Recording) = !glaud.recorder.isRecording.value && !recording.received &&
         System.currentTimeMillis() - recording.createdAtMs - (recording.durationMs ?: 0) < 12 * 3_600_000L
 
     /** Returns false when there is nowhere to go back to. */

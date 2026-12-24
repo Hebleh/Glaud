@@ -23,6 +23,7 @@ import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
@@ -126,6 +127,17 @@ class ScreensTest {
         runBlocking { withTimeout(5_000) { app.glaud.recorder.live.first { it?.computerHeard == false } } }
         draw("computer-meeting", 1680, 1110)
         app.glaud.recorder.stop()
+    }
+
+    @Test
+    fun quittingNeverEndsARecording() {
+        assertFalse(app.refuseToQuit())
+        app.startRecording(RecordingKind.Class)
+        assertTrue(app.refuseToQuit())
+        assertTrue(app.glaud.recorder.isRecording.value)
+        draw("computer-refuses-to-quit", 1680, 1110)
+        app.glaud.recorder.stop()
+        assertFalse(app.refuseToQuit())
     }
 
     @Test

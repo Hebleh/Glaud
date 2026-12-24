@@ -262,7 +262,8 @@ fun keepAwake(): AutoCloseable {
 fun guardAgainstCrashes(marker: File): AutoCloseable {
     val launcher = System.getProperty("jpackage.app-path")
     val process = launcher?.let {
-        val command = if (CaptureHelper.isMac) arrayOf("open", it.substringBefore(".app/") + ".app") else arrayOf(it)
+        // Without -n, macOS may still think that Glaud is running and refuse to open it.
+        val command = if (CaptureHelper.isMac) arrayOf("open", "-n", it.substringBefore(".app/") + ".app") else arrayOf(it)
         runCatching { CaptureHelper.start("guard", marker.path, *command) }.getOrNull()
     }
     return AutoCloseable { process?.destroy() }

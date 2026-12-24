@@ -147,6 +147,13 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         return false
     }
 
+    /** Only stopping ends a recording. Returns true, and says why, if one is running. */
+    internal fun refuseToQuit(): Boolean {
+        if (!glaud.recorder.isRecording.value) return false
+        model.message = "Still recording. Press Stop before you quit Glaud."
+        return true
+    }
+
     private fun receiveFromPhone(on: Boolean) {
         server?.close()
         server = null

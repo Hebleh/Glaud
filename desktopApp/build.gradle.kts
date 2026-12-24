@@ -29,17 +29,18 @@ dependencies {
 }
 
 // The small Rust program that records what the computer plays. Without Rust the app still builds, but only records the microphone.
+val helperSource = rootProject.layout.projectDirectory.dir("native/capture")
+val helperBuild = if (os.isMacOsX) helperSource.dir("macos") else helperSource
 val helperName = if (os.isWindows) "glaud-capture.exe" else "glaud-capture"
 val cargo = (System.getenv("PATH").split(File.pathSeparator) + "${System.getProperty("user.home")}/.cargo/bin")
     .map { File(it, if (os.isWindows) "cargo.exe" else "cargo") }.firstOrNull { it.exists() }
 
 val buildCaptureHelper = tasks.register<Exec>("buildCaptureHelper") {
-    val source = rootProject.layout.projectDirectory.dir("native/capture")
     enabled = cargo != null
-    workingDir = source.asFile
+    workingDir = helperBuild.asFile
     commandLine(cargo?.path ?: "cargo", "build", "--release", "--locked")
-    inputs.files(source.dir("src"), source.file("Cargo.toml"), source.file("Cargo.lock"))
-    outputs.file(source.file("target/release/$helperName"))
+    inputs.files(helperSource.dir("src"), helperBuild.file("Cargo.toml"), helperBuild.file("Cargo.lock"))
+    outputs.file(helperBuild.file("target/release/$helperName"))
 }
 if (cargo == null) logger.warn("Rust is not installed, so Glaud will not be able to record calls. See docs/DEVELOPING.md.")
 

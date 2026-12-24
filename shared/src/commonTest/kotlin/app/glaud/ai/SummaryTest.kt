@@ -3,6 +3,7 @@ package app.glaud.ai
 import app.glaud.Segment
 import app.glaud.Speaker
 import app.glaud.Transcript
+import app.glaud.speech.Checkpoint
 import app.glaud.store.Library
 import app.glaud.store.Mark
 import app.glaud.store.Recording
@@ -124,7 +125,7 @@ class SummaryTest {
         val started = CompletableDeferred<Unit>()
         var failWith: Throwable? = null
         var stepMs = 0L
-        override fun transcribe(audio: File, onProgress: (Float) -> Unit): Transcript {
+        override fun transcribe(audio: File, labelSpeakers: Boolean, checkpoint: Checkpoint, onText: (Transcript) -> Unit, onProgress: (Float) -> Unit): Transcript {
             transcriptions++
             started.complete(Unit)
             failWith?.let { throw it }
@@ -179,5 +180,49 @@ class SummaryTest {
         processor.enqueue(second, Step.Transcribe)
         withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
         assertTrue(library.items.value.first { it.recording.id == second }.hasTranscript)
+    }
+
+    @Test
+    fun aTranscriptThatKeepsCrashingIsGivenUpOn() = runBlocking {
+        val id = Library(root).create(RecordingKind.Class).id
+        // Each crash takes the whole app with it, so only what is on disk counts.
+        repeat(Processor.MAX_ATTEMPTS) { Library(root).update(id) { it.copy(attempts = it.attempts + 1) } }
+        val library = Library(root)
+        val engines = FakeEngines()
+        val processor = Processor(library, engines, 8_192, MutableStateFlow(false), scope)
+        processor.enqueue(id, Step.Transcribe)
+        withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
+        assertEquals(0, engines.transcriptions)
+        assertContains(library.get(id)?.error.orEmpty(), "The audio is safe")
+    }
+
+    @Test
+    fun rawTextIsSavedEvenIfTheRestFails() = runBlocking {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        val engines = object : Engines {
+            override fun transcribe(audio: File, labelSpeakers: Boolean, checkpoint: Checkpoint, onText: (Transcript) -> Unit, onProgress: (Float) -> Unit): Transcript {
+                onText(lecture(3))
+                error("the phone ran out of memory")
+            }
+            override fun openLanguageModel() = error("no model")
+        }
+        val processor = Processor(library, engines, 8_192, MutableStateFlow(false), scope)
+        processor.enqueue(id, Step.Transcribe, Step.Summarize)
+        withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
+        assertEquals(lecture(3), library.transcript(id))
+    }
+
+    @Test
+    fun exportsNameWhatWasNotRecorded() {
+        val transcript = Transcript(listOf(Segment(0, 5_000, "Before"), Segment(60_000, 65_000, "After")))
+        assertEquals(
+            listOf("[00:00] Before", "[00:06] (02:00 not recorded here)", "[01:00] After"),
+            transcriptLines(transcript, emptyList(), listOf(app.glaud.store.Gap(6_000, 120_000))),
+        )
+        val audio = buildSummaryPrompt(recording.copy(marks = listOf(Mark(65_000))), "", Stage.Audio)
+        assertContains(audio, "attached recording")
+        assertContains(audio, "01:05")
+        assertFalse("<text>" in audio)
     }
 }

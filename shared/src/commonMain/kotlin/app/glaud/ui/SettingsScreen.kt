@@ -54,6 +54,9 @@ fun SettingsScreen(model: AppModel) = Column(
             Hint("OnePlus phones stop background apps to save battery, which could cut a recording short.")
             OutlinedButton(onClick = model.platform::allowBackgroundUse) { Text("Let Glaud run in the background") }
         }
+        Section("Safety copy")
+        Toggle("Keep a copy in the phone's Recordings folder", settings.keepSecondCopy) { on -> change { it.copy(keepSecondCopy = on) } }
+        Hint("Survives uninstalling Glaud. Other apps you allow to read audio can see it.")
     }
 
     Section("Transcripts", divider = model.platform.isPhone)

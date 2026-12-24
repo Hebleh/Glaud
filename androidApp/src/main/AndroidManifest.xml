@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- To say that a recording was cut short when the phone restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Only for downloading models and sending recordings to the paired computer. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -61,6 +63,16 @@
             android:name=".GlaudService"
             android:exported="false"
             android:foregroundServiceType="microphone|dataSync" />
+
+        <!-- Brings an interrupted recording back, see Recovery.kt. -->
+        <receiver
+            android:name=".RecoveryReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".RecordTile"

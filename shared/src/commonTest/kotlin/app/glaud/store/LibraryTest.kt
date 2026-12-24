@@ -55,6 +55,68 @@ class LibraryTest {
     }
 
     @Test
+    fun rebuildsARecordingWhoseDetailsAreDamaged() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * 7)) }
+        for (damaged in listOf("", "{ cut o")) {
+            File(root, "recordings/$id/recording.json").writeText(damaged)
+            val recovered = Library(root).get(id)!!
+            assertEquals(7_000, recovered.durationMs)
+            assertTrue(recovered.title.startsWith("Recovered"))
+        }
+        assertTrue(library.audioFile(id).length() > 0)
+    }
+
+    @Test
+    fun deletedRecordingsCanBeBroughtBack() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class, title = "Physics").id
+        OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * 2)) }
+        library.update(id) { it.copy(durationMs = 2_000) }
+        library.delete(id)
+        assertTrue(library.items.value.isEmpty())
+        val reopened = Library(root)
+        assertEquals("Physics", reopened.trash.value.single().title)
+        reopened.restore(id)
+        assertEquals("Physics", reopened.items.value.single().recording.title)
+        assertTrue(reopened.audioFile(id).length() > 0 && reopened.trash.value.isEmpty())
+
+        reopened.delete(id)
+        val info = File(root, "trash/$id/recording.json")
+        val month = Library.KEEP_DELETED_DAYS * 24 * 3_600_000L
+        fun age(ms: Long) = info.writeText(info.readText().replace(Regex("\"deletedAtMs\": *\\d+"), "\"deletedAtMs\": ${System.currentTimeMillis() - ms}"))
+        age(month - 60_000)
+        assertEquals(1, Library(root).apply { emptyOldTrash() }.trash.value.size)
+        age(month + 60_000)
+        val gone = ArrayList<String>()
+        Library(root).run { onDeletedForever = { gone += it }; emptyOldTrash() }
+        assertEquals(listOf(id), gone)
+        assertTrue(Library(root).trash.value.isEmpty() && !info.exists())
+    }
+
+    @Test
+    fun remembersWhichRecordingWasRunning() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        library.setActive(id)
+        val writer = OggOpusWriter(library.audioFile(id))
+        writer.write(ShortArray(SAMPLE_RATE * 7))
+        assertEquals(id, Library(root).interrupted)
+        assertEquals(id, Library(root).worthContinuing())
+        library.audioFile(id).setLastModified(System.currentTimeMillis() - 3_600_000)
+        assertNull(Library(root).worthContinuing(), "an hour later nobody expects it to go on")
+        library.audioFile(id).setLastModified(System.currentTimeMillis())
+        library.update(id) { it.copy(gaps = List(4) { n -> Gap(1_000L * n, 2_000) }) }
+        assertNull(Library(root).worthContinuing(), "it keeps failing")
+        library.update(id) { it.copy(gaps = List(4) { n -> Gap(600_000L * n, 2_000) }) }
+        assertEquals(id, Library(root).worthContinuing())
+        writer.close()
+        library.setActive(null)
+        assertNull(Library(root).interrupted)
+    }
+
+    @Test
     fun surviveDamagedFiles() {
         File(root, "settings.json").writeText("{ not json")
         File(root, "recordings/20260101-000000-abcd").mkdirs()

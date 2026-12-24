@@ -44,6 +44,7 @@ import app.glaud.Speaker
 import app.glaud.Transcript
 import app.glaud.ai.Step
 import app.glaud.formatTimestamp
+import app.glaud.store.Library
 import app.glaud.store.LibraryItem
 
 private sealed interface Dialog {
@@ -121,7 +122,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
         Dialog.Delete -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text("Delete this recording?") },
-            text = { Text("The audio, transcript and summary are removed from this device. This cannot be undone.") },
+            text = { Text("You can get it back from Recently deleted for ${Library.KEEP_DELETED_DAYS} days.") },
             confirmButton = {
                 TextButton(onClick = {
                     model.glaud.player.stop()
@@ -141,8 +142,10 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
     val id = item.recording.id
     val settings by model.glaud.library.settings.collectAsState()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!busy && item.recording.durationMs != null) {
+        // The text can be shared as soon as it exists, even while speakers are still being told apart.
+        if (item.recording.durationMs != null) {
             if (!hasTranscript) {
+                if (busy) return@FlowRow
                 if (item.recording.sendToComputer) {
                     OutlinedButton(onClick = { model.glaud.processHere(id) }) { Text("Transcribe on this phone instead") }
                 } else {
@@ -151,7 +154,8 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
                 }
             } else {
                 Button(onClick = { model.sendToChat(id) }) { Text("Summarize in ${settings.chatApp.label}") }
-                OutlinedButton(onClick = { model.glaud.processor.enqueue(id, Step.Summarize) }) {
+                OutlinedButton(onClick = { model.sendFileToChat(id) }) { Text(if (model.platform.isPhone) "Share as one file" else "Copy as one file") }
+                if (!busy) OutlinedButton(onClick = { model.glaud.processor.enqueue(id, Step.Summarize) }) {
                     Text(if (item.hasSummary) "Summarize again" else "Summarize on this device")
                 }
                 OutlinedButton(onClick = {
@@ -161,6 +165,10 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
                     }
                 }) { Text("Export notes") }
             }
+        }
+        if (item.recording.durationMs != null) {
+            OutlinedButton(onClick = { model.sendAudioToChat(id) }) { Text("Send audio to ${settings.chatApp.label}") }
+            if (model.canContinue(item.recording)) OutlinedButton(onClick = { model.platform.continueRecording(id) }) { Text("Continue recording") }
         }
         TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
     }

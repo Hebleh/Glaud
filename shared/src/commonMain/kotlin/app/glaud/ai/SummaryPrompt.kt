@@ -1,6 +1,8 @@
 package app.glaud.ai
 
 import app.glaud.Transcript
+import app.glaud.formatTimestamp
+import app.glaud.store.Gap
 import app.glaud.store.Mark
 import app.glaud.store.Recording
 import app.glaud.store.RecordingKind
@@ -14,6 +16,9 @@ sealed interface Stage {
     data object Whole : Stage
     data class Part(val number: Int, val of: Int) : Stage
     data object Combine : Stage
+
+    /** For a chat app that gets the recording itself instead of a transcript. */
+    data object Audio : Stage
 }
 
 private const val STAR = "★"
@@ -50,19 +55,21 @@ private fun outline(kind: RecordingKind) = when (kind) {
 }.trimIndent()
 
 /** Transcript lines, with the moments the user marked flagged by a star. */
-fun transcriptLines(transcript: Transcript, marks: List<Mark>): List<String> {
+fun transcriptLines(transcript: Transcript, marks: List<Mark>, gaps: List<Gap> = emptyList()): List<String> {
     val notes = HashMap<Int, MutableList<String>>()
     for (mark in marks) {
         // People press the button just after hearing something, so it belongs to the line being spoken or the one before.
         val index = transcript.segments.indexOfLast { it.startMs <= mark.atMs }
         if (index >= 0) notes.getOrPut(index) { ArrayList() } += mark.note
     }
-    return transcript.segments.mapIndexed { index, segment ->
+    val lines = transcript.segments.mapIndexed { index, segment ->
         val line = transcript.lineOf(segment)
-        val own = notes[index] ?: return@mapIndexed line
+        val own = notes[index] ?: return@mapIndexed segment.startMs to line
         val written = own.filter { it.isNotBlank() }.joinToString("; ")
-        "$STAR $line" + if (written.isEmpty()) "" else " (listener's note: $written)"
+        segment.startMs to ("$STAR $line" + if (written.isEmpty()) "" else " (listener's note: $written)")
     }
+    val missing = gaps.map { it.atMs to "[${formatTimestamp(it.atMs)}] (${formatTimestamp(it.lostMs)} not recorded here)" }
+    return (lines + missing).sortedBy { it.first }.map { it.second }
 }
 
 /** The one place summary prompts are written, for the on-device model and for exports to a chat app alike. */
@@ -73,6 +80,9 @@ fun buildSummaryPrompt(recording: Recording, content: String, stage: Stage = Sta
             "Keep every concept, definition, example, name, number, date and task."
         Stage.Combine -> "These are notes on consecutive parts of one recording. Combine them into a single summary in Markdown with these headings, " +
             "following the instructions in brackets. Merge repeated points. Leave out a heading if there is nothing for it."
+        Stage.Audio -> "Listen to the attached recording from start to end. Summarize it in Markdown with these headings, following the instructions " +
+            "in brackets. Leave out a heading if there is nothing for it. After the summary, add the heading ## Transcript with everything that was said, " +
+            "with a timestamp for each paragraph."
     }
     val date = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH).withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochMilli(recording.createdAtMs))
@@ -89,6 +99,10 @@ fun buildSummaryPrompt(recording: Recording, content: String, stage: Stage = Sta
         appendLine()
         appendLine("Title: ${recording.title}")
         appendLine("Recorded: $date")
+        if (stage == Stage.Audio) {
+            if (recording.marks.isNotEmpty()) append("Flagged as important by the listener: ${recording.marks.joinToString { formatTimestamp(it.atMs) }}")
+            return@buildString
+        }
         appendLine()
         appendLine("<text>")
         appendLine(content)

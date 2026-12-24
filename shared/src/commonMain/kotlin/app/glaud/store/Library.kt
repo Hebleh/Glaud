@@ -4,12 +4,16 @@ import app.glaud.Transcript
 import app.glaud.audio.OggOpusReader
 import app.glaud.speech.KnownVoice
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +28,10 @@ enum class RecordingKind(val label: String) { Class("Class"), Meeting("Meeting")
 @Serializable
 data class Mark(val atMs: Long, val note: String = "")
 
+/** A stretch that was not recorded, because the app was killed or the recording was stopped and then continued. */
+@Serializable
+data class Gap(val atMs: Long, val lostMs: Long)
+
 @Serializable
 data class Recording(
     val id: String,
@@ -36,6 +44,10 @@ data class Recording(
     /** Set when this recording should be processed by the paired computer. */
     val sendToComputer: Boolean = false,
     val error: String? = null,
+    val gaps: List<Gap> = emptyList(),
+    /** How often transcribing was started without getting any further. Keeps a crash from repeating forever. */
+    val attempts: Int = 0,
+    val deletedAtMs: Long? = null,
 )
 
 /** A recording plus what has been produced from it so far. */
@@ -44,9 +56,16 @@ data class LibraryItem(val recording: Recording, val hasTranscript: Boolean, val
 /**
  * Everything the app knows, stored as plain files so it stays readable without the app:
  * `recordings/<id>/{recording.json, audio.opus, transcript.json, summary.md}`.
+ *
+ * The audio is the one thing that cannot be made again. It is never deleted by anything but the user, and then only
+ * after [KEEP_DELETED_DAYS] days in `trash/`. A recording whose details are damaged is rebuilt from its audio.
  */
 class Library(val root: File) {
     private val recordingsDir = File(root, "recordings").apply { mkdirs() }
+    private val trashDir = File(root, "trash")
+    /** Exists while a recording is running. */
+    val activeFile = File(root, "active")
+    private val reserveFile = File(root, "reserve.bin")
     private val voicesFile = File(root, "voices.json")
     private val settingsFile = File(root, "settings.json")
 
@@ -59,12 +78,60 @@ class Library(val root: File) {
     private val _voices = MutableStateFlow(read(voicesFile, ListSerializer(KnownVoice.serializer())) ?: emptyList())
     val voices: StateFlow<List<KnownVoice>> = _voices.asStateFlow()
 
+    private val _trash = MutableStateFlow<List<Recording>>(emptyList())
+
+    /** Recently deleted, newest first. */
+    val trash: StateFlow<List<Recording>> = _trash.asStateFlow()
+
+    /** The recording that was running when the app last died, if any, until [setActive] is called. */
+    @Volatile var interrupted: String? = null
+        private set
+
+    /** Told when a recording is gone for good. */
+    var onDeletedForever: (id: String) -> Unit = {}
+
     init {
         recoverInterrupted()
         refresh()
+        interrupted = runCatching { activeFile.readText().trim() }.getOrNull()?.takeIf { (get(it)?.durationMs ?: 0) > 0 }
+    }
+
+    /**
+     * The interrupted recording, if it makes sense to carry on without asking: it is only minutes old, and it is not
+     * failing over and over within seconds.
+     */
+    fun worthContinuing(): String? {
+        val id = interrupted ?: return null
+        val age = System.currentTimeMillis() - audioFile(id).lastModified()
+        val restarts = get(id)?.gaps.orEmpty().map { it.atMs }
+        val hopeless = restarts.size >= 4 && restarts.last() - restarts[restarts.size - 4] < 20_000
+        return id.takeIf { age < CONTINUE_WITHIN_MS && !hopeless }
+    }
+
+    /** Remembers which recording is running, so that it can be continued if the app dies. */
+    fun setActive(id: String?) {
+        interrupted = null
+        if (id == null) activeFile.delete() else writeAtomically(activeFile, id)
+    }
+
+    /** Sets aside enough room for about two more hours of audio, for when the storage fills up during a class. */
+    fun reserveSpace() {
+        if (reserveFile.length() >= RESERVE_BYTES || root.usableSpace < RESERVE_BYTES * 10) return
+        try {
+            reserveFile.outputStream().use { out -> repeat(RESERVE_BYTES / (1 shl 16)) { out.write(Random.nextBytes(1 shl 16)) } }
+        } catch (_: IOException) {
+            reserveFile.delete()
+        }
+    }
+
+    fun freeSpace() {
+        reserveFile.delete()
     }
 
     fun audioFile(id: String) = File(dir(id), "audio.opus")
+
+    /** Exists while a transcript is unfinished, see [app.glaud.speech.Checkpoint]. */
+    fun checkpointFile(id: String) = File(dir(id), "transcript.partial")
     private fun transcriptFile(id: String) = File(dir(id), "transcript.json")
     private fun summaryFile(id: String) = File(dir(id), "summary.md")
     private fun metaFile(id: String) = File(dir(id), "recording.json")
@@ -97,10 +164,45 @@ class Library(val root: File) {
         add(change(current))
     }
 
+    /** Moves a recording to the trash. */
     @Synchronized
     fun delete(id: String) {
+        val recording = get(id) ?: return
+        write(metaFile(id), Recording.serializer(), recording.copy(deletedAtMs = System.currentTimeMillis(), sendToComputer = false))
+        trashDir.mkdirs()
+        Files.move(dir(id).toPath(), File(trashDir, id).toPath())
+        refresh()
+    }
+
+    @Synchronized
+    fun restore(id: String) {
+        require(ID_PATTERN.matches(id)) { "Invalid recording id" }
+        Files.move(File(trashDir, id).toPath(), dir(id).toPath())
+        read(metaFile(id), Recording.serializer())?.let { add(it.copy(deletedAtMs = null)) }
+        refresh()
+    }
+
+    @Synchronized
+    fun deleteForever(id: String) {
+        require(ID_PATTERN.matches(id)) { "Invalid recording id" }
+        File(trashDir, id).deleteRecursively()
+        refresh()
+        onDeletedForever(id)
+    }
+
+    /** For recordings that never held anything. */
+    @Synchronized
+    fun discard(id: String) {
         dir(id).deleteRecursively()
         refresh()
+    }
+
+    fun emptyOldTrash() {
+        val limit = System.currentTimeMillis() - KEEP_DELETED_DAYS * 24 * 3_600_000L
+        for (folder in trashDir.listFiles().orEmpty()) {
+            val deletedAt = read(File(folder, "recording.json"), Recording.serializer())?.deletedAtMs ?: continue
+            if (deletedAt < limit) deleteForever(folder.name)
+        }
     }
 
     fun transcript(id: String): Transcript? = read(transcriptFile(id), Transcript.serializer())
@@ -157,14 +259,25 @@ class Library(val root: File) {
 
     /** Recordings with no duration were cut short. Their audio is still good up to the last second. */
     private fun recoverInterrupted() {
-        for (recording in readAll()) {
-            if (recording.durationMs != null) continue
-            val audio = audioFile(recording.id)
-            val duration = if (audio.exists()) OggOpusReader.durationMs(audio) else 0
-            if (duration > 0) {
-                write(metaFile(recording.id), Recording.serializer(), recording.copy(durationMs = duration))
+        for (folder in recordingsDir.listFiles().orEmpty()) {
+            val id = folder.name.takeIf(ID_PATTERN::matches) ?: continue
+            val known = read(metaFile(id), Recording.serializer())
+            if (known?.durationMs != null) continue
+            try {
+                val audio = audioFile(id)
+                val duration = if (audio.exists()) OggOpusReader.durationMs(audio) else 0
+                if (duration > 0) write(metaFile(id), Recording.serializer(), (known ?: rebuild(id)).copy(durationMs = duration))
+            } catch (_: IOException) {
+                // Leaves the files alone. The next start tries again.
             }
         }
+    }
+
+    private fun rebuild(id: String): Recording {
+        val started = runCatching {
+            LocalDateTime.parse(id.take(15), DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")).atZone(ZoneId.systemDefault()).toInstant()
+        }.getOrDefault(Instant.now())
+        return Recording(id, "Recovered, ${defaultTitle(RecordingKind.Class, started)}", RecordingKind.Class, started.toEpochMilli())
     }
 
     private fun readAll() = recordingsDir.listFiles().orEmpty().mapNotNull { read(File(it, "recording.json"), Recording.serializer()) }
@@ -174,6 +287,8 @@ class Library(val root: File) {
         _items.value = readAll().sortedByDescending { it.createdAtMs }.map {
             LibraryItem(it, transcriptFile(it.id).exists(), summaryFile(it.id).exists())
         }
+        _trash.value = trashDir.listFiles().orEmpty().mapNotNull { read(File(it, "recording.json"), Recording.serializer()) }
+            .sortedByDescending { it.deletedAtMs }
     }
 
     private fun <T> read(file: File, serializer: KSerializer<T>): T? =
@@ -184,12 +299,18 @@ class Library(val root: File) {
 
     private fun writeAtomically(file: File, text: String) {
         val temp = File(file.parentFile, "${file.name}.tmp")
-        temp.writeText(text)
+        FileOutputStream(temp).use {
+            it.write(text.encodeToByteArray())
+            it.fd.sync() // otherwise a dead battery can leave an empty file under the final name
+        }
         Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
     companion object {
         val JSON = Json { ignoreUnknownKeys = true; prettyPrint = true }
+        const val KEEP_DELETED_DAYS = 30
+        private const val CONTINUE_WITHIN_MS = 15 * 60_000L
+        private const val RESERVE_BYTES = 32 shl 20
         private const val ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"
         private val ID_PATTERN = Regex("[0-9]{8}-[0-9]{6}-[a-z0-9]{4}")
 

@@ -1,5 +1,7 @@
 package app.glaud.audio
 
+import app.glaud.attempt
+import app.glaud.store.Gap
 import app.glaud.store.Library
 import app.glaud.store.Mark
 import app.glaud.store.Recording
@@ -23,6 +25,9 @@ class Recorder(
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
 
+    /** Told when a recording ended without saving anything, or could not be completed. */
+    var onProblem: (String) -> Unit = {}
+
     private var engine: RecordingEngine? = null
     private var updates: Job? = null
 
@@ -31,17 +36,48 @@ class Recorder(
     fun start(kind: RecordingKind, openSource: () -> PcmSource) {
         if (_isRecording.value) return
         val source = openSource() // may throw, before anything is created
-        _isRecording.value = true
-        val recording = library.create(kind)
-        val engine = RecordingEngine(recording.id, library.audioFile(recording.id), source) { duration, error ->
-            finished(recording.id, duration, error)
+        begin(source, openSource) { library.create(kind) }
+    }
+
+    /** Adds to a recording that was interrupted, or stopped too early. */
+    @Synchronized
+    fun resume(id: String, openSource: () -> PcmSource) {
+        if (_isRecording.value) return
+        val before = library.get(id) ?: return
+        val source = openSource()
+        begin(source, openSource, append = true) {
+            val stoppedAt = library.audioFile(id).takeIf { it.exists() }?.lastModified() ?: before.createdAtMs
+            val lost = (System.currentTimeMillis() - stoppedAt).coerceAtLeast(0)
+            before.copy(durationMs = null, error = null, gaps = before.gaps + Gap(before.durationMs ?: 0, lost)).also(library::add)
+        }
+    }
+
+    private fun begin(source: PcmSource, openSource: () -> PcmSource, append: Boolean = false, prepare: () -> Recording) {
+        val recording = try {
+            try {
+                prepare()
+            } catch (_: java.io.IOException) {
+                library.freeSpace()
+                prepare()
+            }
+        } catch (e: Exception) {
+            source.close()
+            throw e
+        }
+        val id = recording.id
+        val noteGap = { atMs: Long, lostMs: Long -> library.update(id) { it.copy(gaps = it.gaps + Gap(atMs, lostMs)) } }
+        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, append, onGap = noteGap) { duration, error ->
+            finished(id, duration, error)
         }
         this.engine = engine
-        _live.value = engine.state.value
-        updates = scope.launch { engine.state.collect { if (_isRecording.value) _live.value = it } }
+        _live.value = engine.state.value.copy(markCount = recording.marks.size)
+        _isRecording.value = true
+        updates = scope.launch { engine.state.collect { if (_isRecording.value) _live.value = it.copy(markCount = recording.marks.size + it.markCount) } }
+        attempt { library.setActive(id) }
         engine.start()
     }
 
+    /** Stops and waits until everything is saved, normally a fraction of a second. */
     fun stop() {
         engine?.stop()
     }
@@ -54,21 +90,33 @@ class Recorder(
     fun mark(note: String = "") {
         val engine = engine?.takeIf { _isRecording.value } ?: return
         val mark = Mark(engine.mark(), note)
-        library.update(engine.state.value.id) { it.copy(marks = it.marks + mark) }
+        try {
+            library.update(engine.state.value.id) { it.copy(marks = it.marks + mark) }
+        } catch (_: java.io.IOException) {
+            onProblem("Storage is full, so that mark was not saved. The recording goes on.")
+        }
     }
 
+    /** Runs on the recording thread. Whatever fails here, the audio is already saved and the next recording must be able to start. */
     private fun finished(id: String, durationMs: Long, error: Throwable?) {
         updates?.cancel()
         engine = null
-        if (durationMs < 1_000) {
-            library.delete(id) // an accidental tap
-        } else {
-            library.update(id) {
-                it.copy(durationMs = durationMs, error = error?.let { e -> "Recording stopped early: ${e.message ?: e}" })
+        try {
+            if (durationMs < 1_000) {
+                if (error != null) onProblem("Nothing was recorded: ${error.message ?: error}")
+                library.discard(id) // an accidental tap
+            } else {
+                library.update(id) {
+                    it.copy(durationMs = durationMs, error = error?.let { e -> "The last seconds may be missing: ${e.message ?: e}" })
+                }
             }
+            library.setActive(null)
+        } catch (e: Exception) {
+            onProblem("The audio is saved, but its details are not: ${e.message ?: e}")
+        } finally {
+            _live.value = null
+            _isRecording.value = false
         }
-        _live.value = null
-        _isRecording.value = false
-        library.get(id)?.let(onSaved)
+        attempt { library.get(id)?.let(onSaved) }
     }
 }

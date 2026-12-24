@@ -1,18 +1,27 @@
 package app.glaud
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.ApplicationScope
+import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
 import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowExceptionHandler
+import androidx.compose.ui.window.WindowExceptionHandlerFactory
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
@@ -23,7 +32,9 @@ import java.awt.Desktop
 import java.awt.desktop.AppReopenedListener
 import java.io.File
 import java.io.RandomAccessFile
+import java.time.Instant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import org.jetbrains.skia.Image
 
 fun main() {
@@ -40,12 +51,51 @@ fun main() {
     showRequest.delete()
 
     val app = DesktopApp(root)
-    val iconImage = Image.makeFromEncoded(DesktopApp::class.java.getResourceAsStream("/icon.png")!!.readBytes()).toComposeImageBitmap()
+    Runtime.getRuntime().addShutdownHook(Thread { app.glaud.recorder.stop() }) // shutting down or signing out mid-recording
+    val continued = app.recover()
+    val screens = Screens(app, showRequest, File(root, "errors.txt"), continued)
+    // If the screens fail as a whole, a recording goes on without them while they are started again.
+    while (!screens.run() && app.glaud.recorder.isRecording.value) Thread.sleep(1_000)
+    lock.close()
+    System.exit(0) // native audio and model threads would otherwise keep the process alive
+}
 
-    application(exitProcessOnExit = false) {
+/** The window and the tray icon. */
+private class Screens(private val app: DesktopApp, private val showRequest: File, private val errors: File, private val continued: Boolean) {
+    private val iconImage = Image.makeFromEncoded(DesktopApp::class.java.getResourceAsStream("/icon.png")!!.readBytes()).toComposeImageBitmap()
+    private var visible by mutableStateOf(!continued)
+    private var crashes by mutableStateOf(0)
+
+    /** Returns true when the user has quit, and false after a crash. */
+    fun run(): Boolean {
+        var hasQuit = false
+        try {
+            application(exitProcessOnExit = false) {
+                Contents(
+                    onQuit = {
+                        hasQuit = true
+                        app.close()
+                        exitApplication()
+                    },
+                )
+            }
+        } catch (e: Throwable) {
+            log(e)
+            visible = false
+        }
+        return hasQuit
+    }
+
+    private fun log(e: Throwable) = attempt {
+        if (errors.length() > 1_000_000) errors.delete()
+        errors.appendText("${Instant.now()} ${e.stackTraceToString()}\n")
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Composable
+    private fun ApplicationScope.Contents(onQuit: () -> Unit) {
         val icon = remember { BitmapPainter(iconImage) }
         val tray = rememberTrayState()
-        var visible by remember { mutableStateOf(true) }
         val recording by app.glaud.recorder.isRecording.collectAsState()
         val live by app.glaud.recorder.live.collectAsState()
 
@@ -59,10 +109,11 @@ fun main() {
         LaunchedEffect(Unit) {
             app.glaud.finished.collect { tray.sendNotification(Notification(it.title, "Your notes are ready.")) }
         }
-
-        val quit = {
-            app.close()
-            exitApplication()
+        LaunchedEffect(Unit) {
+            if (continued) tray.sendNotification(Notification("Glaud had to restart", "Your recording is running again.", Notification.Type.Warning))
+            snapshotFlow { crashes }.drop(1).collect {
+                tray.sendNotification(Notification("Glaud had a problem", "Only the window was affected. Open it again from here.", Notification.Type.Warning))
+            }
         }
 
         Tray(icon, tray, tooltip = if (recording) "Glaud is recording" else "Glaud", onAction = { visible = true }) {
@@ -75,19 +126,31 @@ fun main() {
             }
             Separator()
             Item("Open Glaud") { visible = true }
-            Item("Quit", onClick = quit)
+            Item(if (recording) "Stop recording and quit" else "Quit", onClick = onQuit)
         }
 
-        Window(
-            onCloseRequest = { visible = false }, // recording and processing carry on in the tray
-            visible = visible,
-            title = if (recording) "Glaud, recording" else "Glaud",
-            icon = icon,
-            state = rememberWindowState(size = DpSize(1120.dp, 760.dp)),
-        ) {
-            App(app.model)
+        // A bug on a screen replaces the window with a fresh, hidden one. It must not end a recording.
+        val onCrash = remember {
+            WindowExceptionHandlerFactory {
+                WindowExceptionHandler { e ->
+                    log(e)
+                    visible = false
+                    crashes++
+                }
+            }
+        }
+        CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides onCrash) {
+            key(crashes) {
+                Window(
+                    onCloseRequest = { visible = false }, // recording and processing carry on in the tray
+                    visible = visible,
+                    title = if (recording) "Glaud, recording" else "Glaud",
+                    icon = icon,
+                    state = rememberWindowState(size = DpSize(1120.dp, 760.dp)),
+                ) {
+                    App(app.model)
+                }
+            }
         }
     }
-    lock.close()
-    System.exit(0) // native audio and model threads would otherwise keep the process alive
 }

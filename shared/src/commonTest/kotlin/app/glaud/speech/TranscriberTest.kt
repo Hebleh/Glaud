@@ -1,8 +1,10 @@
 package app.glaud.speech
 
+import app.glaud.Transcript
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -159,6 +161,73 @@ class TranscriberTest {
             assertEquals(2, models.mostOpen)
             assertEquals(progress.sorted(), progress)
             assertEquals(1f, progress.last(), 0.01f)
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** Numbers every chunk it hears, by the pitch of the audio, so that repeats and holes show up. */
+    private inner class CountingModels(private val stopAfter: Int = Int.MAX_VALUE, private val speakersFail: Boolean = false) : SpeechModels {
+        var chunks = 0
+        override fun recognizer() = object : Recognizer {
+            override fun recognize(samples: FloatArray): List<Token> {
+                if (chunks++ >= stopAfter) throw CancellationException("the next class starts")
+                return (0 until samples.size / SAMPLE_RATE).map { Token(" w", it.toFloat()) }
+            }
+            override fun close() = Unit
+        }
+        override fun speechDetector() = object : SpeechDetector {
+            override fun speechProbability(window: FloatArray) = 1f
+            override fun close() = Unit
+        }
+        override fun turnDetector(): TurnDetector = if (speakersFail) throw OutOfMemoryError("too big") else FakeModels().turnDetector()
+        override fun voiceprintReader() = FakeModels().voiceprintReader()
+    }
+
+    @Test
+    fun carriesOnWhereItWasInterrupted() {
+        val file = File.createTempFile("glaud", ".opus")
+        val saved = File.createTempFile("glaud", ".partial")
+        try {
+            OggOpusWriter(file).use { it.write(ShortArray(SAMPLE_RATE * 300) { i -> ((i % 50) * 100).toShort() }) }
+            val whole = CountingModels().also { Transcriber(it).transcribe(file, labelSpeakers = false) }
+            val checkpoint = Checkpoint(saved).apply { clear() }
+            var used = 0
+            var transcript: Transcript? = null
+            var attempts = 0
+            while (transcript == null) {
+                val models = CountingModels(stopAfter = 5)
+                attempts++
+                transcript = try {
+                    Transcriber(models).transcribe(file, labelSpeakers = false, checkpoint)
+                } catch (_: CancellationException) {
+                    saved.appendText("{\"next\":99") // killed halfway through writing a line
+                    used += models.chunks - 1
+                    null
+                } ?: continue
+                used += models.chunks
+            }
+            assertTrue(attempts > 1)
+            assertTrue(used in whole.chunks..whole.chunks + 1, "$used chunks instead of ${whole.chunks}")
+            val seconds = transcript.segments.sumOf { it.text.split(" ").size }
+            assertTrue(seconds in 280..300, "$seconds words from 300 seconds")
+            assertEquals(transcript.segments.sortedBy { it.startMs }, transcript.segments)
+            assertTrue(transcript.segments.last().endMs in 290_000..301_000)
+        } finally {
+            file.delete()
+            saved.delete()
+        }
+    }
+
+    @Test
+    fun keepsTheTextWhenSpeakersCannotBeWorkedOut() {
+        val file = File.createTempFile("glaud", ".opus")
+        try {
+            OggOpusWriter(file).use { it.write(ShortArray(SAMPLE_RATE * 60) { i -> ((i % 50) * 100).toShort() }) }
+            var early: Transcript? = null
+            val transcript = Transcriber(CountingModels(speakersFail = true)).transcribe(file, labelSpeakers = true, onText = { early = it })
+            assertTrue(transcript.segments.isNotEmpty())
+            assertEquals(early, transcript)
         } finally {
             file.delete()
         }

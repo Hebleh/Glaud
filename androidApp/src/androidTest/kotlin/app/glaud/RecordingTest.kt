@@ -3,15 +3,25 @@ package app.glaud
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.glaud.audio.OggOpusReader
+import app.glaud.audio.OggOpusWriter
+import app.glaud.audio.SAMPLE_RATE
 import app.glaud.store.RecordingKind
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.sin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -85,6 +95,75 @@ class RecordingTest {
         Thread.sleep(1_000)
         assertEquals("the service should be gone", null, notificationTitle())
         glaud.library.delete(recording.id)
+    }
+
+    private fun startFromTheApp() {
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Thread.sleep(1_500)
+        GlaudService.startRecording(context, RecordingKind.Class)
+        waitFor("recording to start") { elapsed(1_500) }
+    }
+
+    @Test
+    fun crashesElsewhereDoNotStopTheRecording() {
+        startFromTheApp()
+        val id = glaud.recorder.live.value!!.id
+        val main = Handler(Looper.getMainLooper())
+        repeat(3) {
+            main.post { error("a bug in a screen, on purpose") }
+            Thread { error("a bug in the background, on purpose") }.start()
+            val now = glaud.recorder.live.value!!.elapsedMs
+            waitFor("recording to go on after crash $it") { elapsed(now + 1_500) }
+        }
+        // The app still answers, so it can be opened and stopped as usual.
+        GlaudService.send(context, GlaudService.STOP)
+        waitFor("the recording to stop") { glaud.recorder.isRecording.first { !it } }
+        assertTrue(OggOpusReader.durationMs(glaud.library.audioFile(id)) >= 6_000)
+        glaud.library.delete(id)
+        glaud.library.deleteForever(id)
+    }
+
+    @Test
+    fun continuesAStoppedRecordingAndKeepsASecondCopy() {
+        startFromTheApp()
+        val id = glaud.recorder.live.value!!.id
+        val copies = (context.applicationContext as GlaudApp).secondCopy
+        fun stopAndMeasure(): Long {
+            GlaudService.send(context, GlaudService.STOP)
+            waitFor("the recording to stop") { glaud.recorder.isRecording.first { !it } }
+            val audio = glaud.library.audioFile(id)
+            waitFor("the second copy") { while (copies.find(id)?.second != audio.length()) kotlinx.coroutines.delay(100) }
+            return OggOpusReader.durationMs(audio)
+        }
+        val first = stopAndMeasure()
+        GlaudService.continueRecording(context, id)
+        waitFor("recording to continue") { elapsed(first + 1_500) }
+        val second = stopAndMeasure()
+        assertTrue("$first ms, then $second ms", second >= first + 1_500)
+        assertEquals(second, glaud.library.get(id)?.durationMs)
+        assertEquals(1, glaud.library.get(id)?.gaps?.size)
+
+        glaud.library.delete(id)
+        assertNotNull("deleting can be undone, so the copy stays", copies.find(id))
+        glaud.library.deleteForever(id)
+        assertNull(copies.find(id))
+    }
+
+    @Test
+    fun exportsAudioThatOtherAppsCanPlay() {
+        val opus = File(context.cacheDir, "tone.opus")
+        val m4a = File(context.cacheDir, "tone.m4a")
+        val back = File(context.cacheDir, "back.opus")
+        try {
+            OggOpusWriter(opus).use { it.write(ShortArray(SAMPLE_RATE * 65) { i -> (8_000 * sin(i * 0.2)).toInt().toShort() }) }
+            exportM4a(opus, m4a)
+            importAudio(context, Uri.fromFile(m4a), back)
+            assertEquals(65_000.0, OggOpusReader.durationMs(back).toDouble(), 250.0)
+            val loudest = OggOpusReader(back, 30_000).use { it.read()!!.maxOf { sample -> abs(sample.toInt()) } }
+            assertTrue("loudness was $loudest", loudest in 6_000..10_000)
+        } finally {
+            listOf(opus, m4a, back).forEach(File::delete)
+        }
     }
 
     @Test

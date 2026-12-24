@@ -26,6 +26,8 @@ data class Settings(
     /** Phone only: the computer that does the heavy work. */
     val computer: Pairing? = null,
     val useMobileData: Boolean = false,
+    /** Phone only: also keep the audio in the shared Recordings folder, which survives uninstalling Glaud. */
+    val keepSecondCopy: Boolean = true,
     /** Computers only. */
     val receiveFromPhone: Boolean = false,
 )

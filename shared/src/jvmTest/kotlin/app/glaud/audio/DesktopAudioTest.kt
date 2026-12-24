@@ -101,6 +101,34 @@ class DesktopAudioTest {
     }
 
     @Test
+    fun aCallGoesOnWithoutAMicrophone() {
+        val unplugged = object : PcmSource {
+            override fun read(buffer: ShortArray) = 0.also { Thread.sleep(20) }
+            override fun close() = Unit
+        }
+        val source = MixedSource(unplugged, ComputerAudio { null })
+        val until = System.nanoTime() + 2_500_000_000
+        var samples = 0
+        while (System.nanoTime() < until) samples += source.read(ShortArray(1_600))
+        source.close()
+        assertTrue(samples in SAMPLE_RATE..2 * SAMPLE_RATE, "got $samples")
+    }
+
+    @Test
+    fun exportsWavFilesThatChatAppsCanOpen() {
+        val recording = File(root, "lecture.opus")
+        OggOpusWriter(recording).use { it.write(ShortArray(SAMPLE_RATE * 3) { i -> (8_000 * sin(i * 0.1)).toInt().toShort() }) }
+        val wav = exportWav(recording, root, "Lecture").single()
+        javax.sound.sampled.AudioSystem.getAudioInputStream(wav).use { stream ->
+            assertEquals(3L * SAMPLE_RATE, stream.frameLength)
+            assertEquals(SAMPLE_RATE.toFloat(), stream.format.sampleRate)
+        }
+        val back = File(root, "back.opus")
+        importAudioFile(wav, back)
+        assertEquals(3_000, OggOpusReader.durationMs(back))
+    }
+
+    @Test
     fun importsWavFiles() {
         val source = File("../models/test/3-two-speakers-en.wav") // 44.1 kHz
         org.junit.Assume.assumeTrue(source.exists())

@@ -4,6 +4,7 @@ import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
@@ -19,21 +20,32 @@ private fun ByteArray.toShorts(count: Int, out: ShortArray) {
     ByteBuffer.wrap(this, 0, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(out, 0, count)
 }
 
-/** The default microphone. If it is unplugged, switches to whichever one the system picks next. */
+/**
+ * The default microphone. If it is unplugged, switches to whichever one the system picks next. Returns 0 now and then
+ * while there is none.
+ */
 class MicrophoneSource : PcmSource {
-    private var line = open()
+    private var line: TargetDataLine? = open()
     private val bytes = ByteArray(SAMPLE_RATE / 5)
     private var lastAudio = System.nanoTime()
     @Volatile private var closed = false
 
-    private fun open(): TargetDataLine = AudioSystem.getTargetDataLine(PCM_16K).apply {
-        open(PCM_16K, SAMPLE_RATE * 2) // one second of slack for when the computer is busy
-        start()
+    private fun open(): TargetDataLine? = try {
+        AudioSystem.getTargetDataLine(PCM_16K).apply {
+            open(PCM_16K, SAMPLE_RATE * 2 * 2) // two seconds of slack for when the computer is busy
+            start()
+        }
+    } catch (_: LineUnavailableException) {
+        null
+    } catch (_: IllegalArgumentException) { // there is no microphone at all
+        null
     }
+
+    val isConnected: Boolean get() = line != null
 
     override fun read(buffer: ShortArray): Int {
         if (closed) return -1
-        val read = line.read(bytes, 0, minOf(bytes.size, buffer.size * 2))
+        val read = line?.read(bytes, 0, minOf(bytes.size, buffer.size * 2)) ?: 0
         if (read > 0) {
             lastAudio = System.nanoTime()
             bytes.toShorts(read / 2, buffer)
@@ -41,13 +53,8 @@ class MicrophoneSource : PcmSource {
         }
         Thread.sleep(100)
         if (System.nanoTime() - lastAudio > TimeUnit.SECONDS.toNanos(2)) {
-            line.close()
-            try {
-                line = open()
-            } catch (_: LineUnavailableException) {
-                // Nothing plugged in yet. Try again on a later read.
-            } catch (_: IllegalArgumentException) {
-            }
+            line?.close()
+            line = open()
             lastAudio = System.nanoTime()
         }
         return 0
@@ -55,7 +62,7 @@ class MicrophoneSource : PcmSource {
 
     override fun close() {
         closed = true
-        line.close()
+        line?.close()
     }
 }
 
@@ -86,9 +93,9 @@ object CaptureHelper {
 
     val isAvailable: Boolean get() = file != null
 
-    fun start(mode: String): Process? = file?.let {
+    fun start(vararg arguments: String): Process? = file?.let {
         it.setExecutable(true)
-        ProcessBuilder(it.path, mode).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        ProcessBuilder(it.path, *arguments).redirectError(ProcessBuilder.Redirect.DISCARD).start()
     }
 }
 
@@ -106,7 +113,11 @@ class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.st
 
     private fun run() {
         while (!closed) {
-            val current = runCatching { startHelper() }.getOrNull() ?: return
+            val current = runCatching { startHelper() }.getOrNull()
+            if (current == null) {
+                Thread.sleep(5_000)
+                continue
+            }
             process = current
             if (closed) current.destroy()
             try {
@@ -114,9 +125,8 @@ class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.st
             } catch (_: IOException) {
                 // The helper stopped mid-read. Its exit code says why.
             }
-            // Exit code 3 means the output device changed. Anything else will not fix itself by trying again.
-            if (closed || current.waitFor() != DEVICE_CHANGED) return
-            Thread.sleep(300)
+            // Keeps trying whatever went wrong, but right away only when the output device changed.
+            if (!closed) Thread.sleep(if (current.waitFor() == DEVICE_CHANGED) 300 else 5_000)
         }
     }
 
@@ -171,10 +181,19 @@ class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.st
     }
 }
 
-/** The microphone and the computer's own sound together, which is both sides of a call. */
+/** The microphone and the computer's own sound together, which is both sides of a call. Goes on without a microphone. */
 class MixedSource(private val microphone: PcmSource, private val computer: ComputerAudio) : PcmSource {
+    private var lastHeard = System.nanoTime()
+    private var standIn: SilentSource? = null
+
     override fun read(buffer: ShortArray): Int {
-        val count = microphone.read(buffer)
+        var count = microphone.read(buffer)
+        if (count > 0) {
+            lastHeard = System.nanoTime()
+            standIn = null
+        } else if (count == 0 && System.nanoTime() - lastHeard > TimeUnit.SECONDS.toNanos(1)) {
+            count = (standIn ?: SilentSource().also { standIn = it }).read(buffer)
+        }
         if (count > 0) computer.mixInto(buffer, count)
         return count
     }
@@ -185,14 +204,14 @@ class MixedSource(private val microphone: PcmSource, private val computer: Compu
     }
 }
 
+/** For testing the whole app without listening in on anyone. */
+private val fakeMicrophone = System.getProperty("glaud.fakeMicrophone") != null
+
 fun openDesktopSource(withComputerAudio: Boolean): PcmSource {
+    if (fakeMicrophone) return SilentSource()
     val computerAudio = withComputerAudio && CaptureHelper.isAvailable
-    val microphone = try {
-        MicrophoneSource()
-    } catch (e: Exception) { // LineUnavailableException, or IllegalArgumentException when there is no microphone at all
-        if (!computerAudio) throw IllegalStateException("No microphone found", e)
-        SilentSource()
-    }
+    val microphone = MicrophoneSource()
+    if (!microphone.isConnected && !computerAudio) throw IllegalStateException("No microphone found")
     return if (computerAudio) MixedSource(microphone, ComputerAudio()) else microphone
 }
 
@@ -202,6 +221,18 @@ fun keepAwake(): AutoCloseable {
         if (CaptureHelper.isMac) ProcessBuilder("caffeinate", "-i", "-w", ProcessHandle.current().pid().toString()).start()
         else CaptureHelper.start("awake")
     }.getOrNull()
+    return AutoCloseable { process?.destroy() }
+}
+
+/**
+ * Starts Glaud again if it dies while [marker] exists. Does nothing in development, where there is no program to start.
+ */
+fun guardAgainstCrashes(marker: File): AutoCloseable {
+    val launcher = System.getProperty("jpackage.app-path")
+    val process = launcher?.let {
+        val command = if (CaptureHelper.isMac) arrayOf("open", it.substringBefore(".app/") + ".app") else arrayOf(it)
+        runCatching { CaptureHelper.start("guard", marker.path, *command) }.getOrNull()
+    }
     return AutoCloseable { process?.destroy() }
 }
 
@@ -250,5 +281,69 @@ private fun writePcm(input: InputStream, rate: Int, channels: Int, target: File)
             val samples = ShortArray(n / 2).also { bytes.toShorts(n / 2, it) }
             writer.write(resampler.process(samples.toFloats()).toShorts())
         }
+    }
+}
+
+/**
+ * Converts a recording to WAV files in [folder], which every chat app can open. Chat apps take files of up to 100 MB,
+ * so long recordings become several.
+ */
+fun exportWav(source: File, folder: File, name: String): List<File> {
+    val parts = ArrayList<File>()
+    val total = (OggOpusReader.durationMs(source) + WAV_PART_MS - 1) / WAV_PART_MS
+    OggOpusReader(source).use { reader ->
+        var part: WavFile? = null
+        try {
+            while (true) {
+                val block = reader.read() ?: break
+                val current = part ?: File(folder, if (total > 1) "$name, part ${parts.size + 1} of $total.wav" else "$name.wav")
+                    .also(parts::add).let(::WavFile).also { part = it }
+                current.write(block)
+                if (current.samples >= WAV_PART_MS / 1000 * SAMPLE_RATE) {
+                    current.close()
+                    part = null
+                }
+            }
+        } finally {
+            part?.close()
+        }
+    }
+    return parts
+}
+
+private const val WAV_PART_MS = 50 * 60_000L // 96 MB
+
+private class WavFile(file: File) : AutoCloseable {
+    private val out = RandomAccessFile(file, "rw").apply { setLength(0); seek(HEADER) }
+    private val buffer = ByteBuffer.allocate(1 shl 16).order(ByteOrder.LITTLE_ENDIAN)
+    var samples = 0L
+        private set
+
+    fun write(block: ShortArray) {
+        for (sample in block) {
+            if (!buffer.hasRemaining()) flush()
+            buffer.putShort(sample)
+        }
+        samples += block.size
+    }
+
+    private fun flush() {
+        out.write(buffer.array(), 0, buffer.position())
+        buffer.clear()
+    }
+
+    override fun close() {
+        flush()
+        val size = (samples * 2).toInt()
+        val header = ByteBuffer.allocate(HEADER.toInt()).order(ByteOrder.LITTLE_ENDIAN)
+            .put("RIFF".encodeToByteArray()).putInt(size + 36).put("WAVEfmt ".encodeToByteArray()).putInt(16).putShort(1).putShort(1)
+            .putInt(SAMPLE_RATE).putInt(SAMPLE_RATE * 2).putShort(2).putShort(16).put("data".encodeToByteArray()).putInt(size)
+        out.seek(0)
+        out.write(header.array())
+        out.close()
+    }
+
+    private companion object {
+        const val HEADER = 44L
     }
 }

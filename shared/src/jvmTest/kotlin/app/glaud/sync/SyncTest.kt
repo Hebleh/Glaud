@@ -2,6 +2,7 @@ package app.glaud.sync
 
 import app.glaud.Segment
 import app.glaud.Transcript
+import app.glaud.speech.Checkpoint
 import app.glaud.ai.Engines
 import app.glaud.ai.LanguageModel
 import app.glaud.ai.Processor
@@ -40,7 +41,7 @@ class SyncTest {
     private val loopback = InetAddress.getLoopbackAddress()
 
     private val engines = object : Engines {
-        override fun transcribe(audio: File, onProgress: (Float) -> Unit) = Transcript(listOf(Segment(0, 1_000, "Hello from the computer")))
+        override fun transcribe(audio: File, labelSpeakers: Boolean, checkpoint: Checkpoint, onText: (Transcript) -> Unit, onProgress: (Float) -> Unit) = Transcript(listOf(Segment(0, 1_000, "Hello from the computer")))
         override fun openLanguageModel() = object : LanguageModel {
             override suspend fun generate(prompt: String, maxTokens: Int, onText: (String) -> Unit) = "A summary"
             override fun close() = Unit

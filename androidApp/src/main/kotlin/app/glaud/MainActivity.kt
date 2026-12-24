@@ -41,6 +41,7 @@ import java.lang.ref.WeakReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Keeps the screen state when the phone rotates or switches to dark mode. */
 class ScreenState(app: GlaudApp) : ViewModel() {
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
             App(state.model)
         }
         if (savedInstanceState == null) handle(intent)
+        RecoveryReceiver.recover(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -144,6 +146,8 @@ class Phone(private val context: Context) : Platform {
         activity.get()?.startRecording(kind)
     }
 
+    override fun continueRecording(id: String) = GlaudService.continueRecording(context, id)
+
     override fun importAudio() {
         activity.get()?.pickAudio()
     }
@@ -158,7 +162,7 @@ class Phone(private val context: Context) : Platform {
     }
 
     override fun openChat(text: String, app: ChatApp) {
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Glaud", text))
+        copy(text)
         val packageName = when (app) {
             ChatApp.Gemini -> "com.google.android.apps.bard"
             ChatApp.ChatGpt -> "com.openai.chatgpt"
@@ -167,14 +171,42 @@ class Phone(private val context: Context) : Platform {
         start(context.packageManager.getLaunchIntentForPackage(packageName) ?: Intent(Intent.ACTION_VIEW, Uri.parse(app.url)))
     }
 
-    override fun saveOrShareFile(name: String, text: String) {
-        val folder = File(context.cacheDir, "notes").apply { deleteRecursively(); mkdirs() }
-        val file = File(folder, name.replace(Regex("[\\\\/:*?\"<>|]"), "-") + ".md").apply { writeText(text) }
-        val send = Intent(Intent.ACTION_SEND).setType("text/markdown")
-            .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(context, "app.glaud.files", file))
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        start(Intent.createChooser(send, "Share notes"))
+    override fun saveOrShareFile(name: String, text: String) =
+        share(newFile(name, ".md").apply { writeText(text) }, "text/markdown", "Share notes")
+
+    override fun shareForChat(name: String, text: String, app: ChatApp) =
+        share(newFile(name, ".txt").apply { writeText(text) }, "text/plain", "Share with a chat app", "Follow the instructions at the top of the attached file.")
+
+    override fun openChatWithAudio(name: String, audio: File, prompt: String, app: ChatApp) {
+        model.message = "Preparing the audio…"
+        model.glaud.scope.launch(Dispatchers.IO) {
+            try {
+                val file = newFile(name, ".m4a").also { exportM4a(audio, it) }
+                withContext(Dispatchers.Main) {
+                    copy(prompt) // not every app takes text along with a file
+                    model.message = "The instructions are copied too, in case you need to paste them."
+                    share(file, "audio/mp4", "Send the audio to a chat app", prompt)
+                }
+            } catch (e: Exception) {
+                model.message = "Could not prepare the audio: ${e.message}"
+            }
+        }
     }
+
+    private fun newFile(name: String, extension: String): File {
+        val folder = File(context.cacheDir, "notes").apply { deleteRecursively(); mkdirs() }
+        return File(folder, name.replace(Regex("[\\\\/:*?\"<>|]"), "-") + extension)
+    }
+
+    private fun share(file: File, type: String, title: String, message: String? = null) {
+        val uri = FileProvider.getUriForFile(context, "app.glaud.files", file)
+        val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, message)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(null, uri) // the share sheet passes the permission on through this
+        start(Intent.createChooser(send, title))
+    }
+
+    private fun copy(text: String) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Glaud", text))
 
     private fun start(intent: Intent) {
         val activity: Activity = activity.get() ?: return

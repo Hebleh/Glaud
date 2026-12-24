@@ -36,7 +36,9 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         running = true
         try {
-            return sync()
+            val result = sync()
+            if (result == Result.retry()) applicationContext.glaud.resumeWork() // the computer is away, so do without it
+            return result
         } finally {
             running = false
         }

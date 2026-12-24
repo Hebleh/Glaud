@@ -1,8 +1,6 @@
 package app.glaud.audio
 
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -11,8 +9,6 @@ import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AudioTest {
@@ -107,40 +103,72 @@ class AudioTest {
         assertEquals(Signal.Silent, signalAfter(FloatArray(5 * SAMPLE_RATE)))
     }
 
-    private class FakeSource(private val blocks: Int, private val failAt: Int = -1) : PcmSource {
-        var served = 0
-        var closed = false
-        override fun read(buffer: ShortArray): Int {
-            if (served == failAt) error("microphone unplugged")
-            if (served >= blocks) return -1
-            served++
-            return buffer.size
+    @Test
+    fun aDamagedStretchOnlyCostsThatStretch() {
+        // Loud, quiet, loud: 20 s each.
+        val samples = FloatArray(60 * SAMPLE_RATE) { (if (it / SAMPLE_RATE in 20 until 40) 0.05f else 0.5f) * sin(it * 0.1f) }
+        OggOpusWriter(file).use { it.write(samples.toShorts()) }
+        val bytes = file.readBytes()
+        for (i in bytes.size / 4 until bytes.size / 4 + 9_000) bytes[i] = 0 // what a storage fault looks like
+        file.writeBytes(bytes)
+        assertEquals(60_000, OggOpusReader.durationMs(file))
+        val decoded = readAll()
+        assertEquals(samples.size, decoded.size, "everything after the damage must keep its time")
+        fun level(second: Int) = rms(decoded.copyOfRange(second * SAMPLE_RATE, (second + 1) * SAMPLE_RATE).toFloats())
+        assertTrue(level(5) > 0.3f && level(30) in 0.01f..0.1f && level(55) > 0.3f)
+        assertTrue((0 until 60).count { level(it) < 0.005f } in 1..4, "too much was lost")
+        assertEquals(20 * SAMPLE_RATE, readAll(startMs = 40_000).size)
+    }
+
+    @Test
+    fun damageAtTheEndDoesNotHideTheRest() {
+        OggOpusWriter(file).use { it.write(ShortArray(SAMPLE_RATE * 60)) }
+        val intact = file.readBytes()
+        file.writeBytes(intact + ByteArray(400_000)) // a power cut can leave a file longer than what was written
+        assertEquals(60_000, OggOpusReader.durationMs(file))
+        assertEquals(60 * SAMPLE_RATE, readAll().size)
+        OggOpusWriter.append(file).use { it.write(ShortArray(SAMPLE_RATE * 5)) }
+        assertTrue(OggOpusReader.durationMs(file) in 65_000..65_100)
+    }
+
+    @Test
+    fun anyCutOrDamageLeavesAReadableFile() {
+        val random = Random(7)
+        OggOpusWriter(file).use { it.write(bursts(12.0, 0.4f, 0.1f).toShorts()) }
+        val intact = file.readBytes()
+        repeat(150) { round ->
+            val bytes = if (round % 2 == 0) intact.copyOf(random.nextInt(200, intact.size)) else intact.copyOf()
+            repeat(round % 5) { bytes[random.nextInt(bytes.size)] = random.nextInt().toByte() }
+            file.writeBytes(bytes)
+            val length = OggOpusReader.durationMs(file)
+            assertTrue(length <= 12_000)
+            assertTrue(readAll().size <= 12 * SAMPLE_RATE)
+            OggOpusWriter.append(file).use { it.write(ShortArray(SAMPLE_RATE)) }
+            assertTrue(OggOpusReader.durationMs(file) >= length + 1_000)
         }
-        override fun close() { closed = true }
-    }
-
-    private fun record(source: FakeSource): Pair<Long, Throwable?> {
-        val done = CountDownLatch(1)
-        var result: Pair<Long, Throwable?>? = null
-        RecordingEngine("test", file, source) { ms, error -> result = ms to error; done.countDown() }.start()
-        assertTrue(done.await(10, TimeUnit.SECONDS))
-        assertTrue(source.closed)
-        return assertNotNull(result)
     }
 
     @Test
-    fun recordsUntilTheSourceEnds() {
-        val (ms, error) = record(FakeSource(blocks = 25))
-        assertNull(error)
-        assertEquals(2_500, ms)
-        assertEquals(2_500, OggOpusReader.durationMs(file))
+    fun aDamagedHeaderDoesNotLoseTheAudio() {
+        OggOpusWriter(file).use { it.write(bursts(10.0, 0.4f).toShorts()) }
+        val intact = file.readBytes()
+        assertEquals(312, intact[38] + 256 * intact[39], "the usual value changed")
+        file.writeBytes(ByteArray(100) + intact.copyOfRange(100, intact.size))
+        assertEquals(10_000, OggOpusReader.durationMs(file))
+        assertEquals(10 * SAMPLE_RATE, readAll().size)
     }
 
     @Test
-    fun keepsAudioWhenTheMicrophoneFails() {
-        val (ms, error) = record(FakeSource(blocks = 25, failAt = 12))
-        assertEquals("microphone unplugged", error?.message)
-        assertEquals(1_200, ms)
-        assertEquals(1_200, OggOpusReader.durationMs(file))
+    fun recordsAnySoundWithoutFailing() {
+        val random = Random(3)
+        val sounds = listOf<(Int) -> Short>(
+            { if (it % 2 == 0) Short.MAX_VALUE else Short.MIN_VALUE },
+            { random.nextInt().toShort() },
+            { if (it % 4_000 < 10) Short.MIN_VALUE else 0 },
+            { if (it / 3_000 % 2 == 0) Short.MAX_VALUE else 0 },
+        )
+        val each = SAMPLE_RATE * 5
+        OggOpusWriter(file).use { writer -> for (sound in sounds) writer.write(ShortArray(each, sound)) }
+        assertEquals(each * sounds.size, readAll().size)
     }
 }

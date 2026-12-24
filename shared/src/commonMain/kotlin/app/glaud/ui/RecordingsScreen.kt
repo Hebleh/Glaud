@@ -34,6 +34,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,12 +51,15 @@ import app.glaud.ai.Step
 import app.glaud.audio.LiveRecording
 import app.glaud.audio.Signal
 import app.glaud.formatTimestamp
+import app.glaud.store.Library
 import app.glaud.store.LibraryItem
+import app.glaud.store.Recording
 import app.glaud.store.RecordingKind
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Composable
 fun RecordingsScreen(model: AppModel) {
@@ -62,6 +68,8 @@ fun RecordingsScreen(model: AppModel) {
     val live by model.glaud.recorder.live.collectAsState()
     val models by model.glaud.models.states.collectAsState()
     val settings by model.glaud.library.settings.collectAsState()
+    val trash by model.glaud.library.trash.collectAsState()
+    var showTrash by remember { mutableStateOf(false) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
@@ -87,7 +95,20 @@ fun RecordingsScreen(model: AppModel) {
                 model.open(item.recording.id)
             }
         }
+        if (trash.isNotEmpty()) {
+            item { TextButton(onClick = { showTrash = !showTrash }) { Text("Recently deleted (${trash.size})") } }
+            if (showTrash) items(trash, key = { "deleted-${it.id}" }) { DeletedRow(it, model.glaud.library) }
+        }
     }
+}
+
+@Composable
+private fun DeletedRow(recording: Recording, library: Library) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(recording.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TextButton(onClick = { library.restore(recording.id) }) { Text("Restore") }
+    TextButton(onClick = { library.deleteForever(recording.id) }) { Text("Delete now", color = MaterialTheme.colorScheme.error) }
 }
 
 @Composable
@@ -155,12 +176,14 @@ private fun LivePanel(model: AppModel, live: LiveRecording) = Panel {
     }
     Text(
         when {
-            live.paused -> "Paused"
+            live.problem != null -> live.problem.message
+            live.paused -> "Paused. Nothing is being recorded."
             live.signal == Signal.Silent -> "No sound is coming in. Another app may be using the microphone."
             live.signal == Signal.Quiet -> "The voice is very quiet. Move closer if you can. Glaud will boost it either way."
             else -> "Recording"
         },
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (live.problem != null || live.paused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { recorder.mark() }, Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {
@@ -170,7 +193,7 @@ private fun LivePanel(model: AppModel, live: LiveRecording) = Panel {
         OutlinedButton(onClick = { recorder.setPaused(!live.paused) }, Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {
             Text(if (live.paused) "Resume" else "Pause")
         }
-        Button(onClick = { recorder.stop() }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(RecordRed, Color.White), contentPadding = PaddingValues(8.dp)) {
+        Button(onClick = { model.glaud.scope.launch { recorder.stop() } }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(RecordRed, Color.White), contentPadding = PaddingValues(8.dp)) {
             Icon(Icons.Stop, contentDescription = null, Modifier.size(18.dp))
             Text(" Stop")
         }

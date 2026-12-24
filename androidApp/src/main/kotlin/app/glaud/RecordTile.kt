@@ -53,10 +53,24 @@ class StartRecordingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (isFinishing) return
-        GlaudService.startRecording(this, glaud.library.settings.value.defaultKind)
+        val id = intent.getStringExtra(CONTINUE)
+        when {
+            glaud.recorder.isRecording.value -> GlaudService.send(this, GlaudService.REFRESH)
+            id != null -> GlaudService.continueRecording(this, id)
+            intent.action == FIX -> startActivity(Intent(this, MainActivity::class.java))
+            else -> GlaudService.startRecording(this, glaud.library.settings.value.defaultKind)
+        }
         lifecycleScope.launch {
             withTimeoutOrNull(3_000) { glaud.recorder.isRecording.first { it } }
             finish()
         }
+    }
+
+    companion object {
+        /** Id of a recording to add to. */
+        const val CONTINUE = "continue"
+
+        /** From an alert: never starts a new recording. */
+        const val FIX = "fix"
     }
 }

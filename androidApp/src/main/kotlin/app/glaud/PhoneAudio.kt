@@ -6,10 +6,14 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaCodec
+import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.media.MediaRecorder
 import android.net.Uri
+import android.os.Process
+import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.PcmSink
 import app.glaud.audio.PcmSource
@@ -20,9 +24,13 @@ import app.glaud.audio.toShorts
 import java.io.File
 import java.io.IOException
 import java.nio.ByteOrder
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 class MicrophoneSource(private val context: Context) : PcmSource {
-    private var record = open()
+    private val record = open()
+    private val reading = ReentrantLock()
     @Volatile private var closed = false
 
     @Suppress("MissingPermission") // checked before the recording service starts
@@ -31,7 +39,7 @@ class MicrophoneSource(private val context: Context) : PcmSource {
             // No noise gate or automatic gain: phone call processing would cut a professor at the far end of the room.
             .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
             .setAudioFormat(format(AudioFormat.CHANNEL_IN_MONO))
-            .setBufferSizeInBytes(SAMPLE_RATE * 2 * 2) // two seconds, for when the phone is busy
+            .setBufferSizeInBytes(SAMPLE_RATE * 2 * 5) // five seconds, for when the phone is busy
             // Keeps the microphone ours if another app asks for it. Without this, Android would hand us silence.
             .setPrivacySensitive(true)
             .setContext(context)
@@ -46,19 +54,24 @@ class MicrophoneSource(private val context: Context) : PcmSource {
 
     override fun read(buffer: ShortArray): Int {
         if (closed) return -1
-        val count = record.read(buffer, 0, buffer.size)
-        if (count == AudioRecord.ERROR_DEAD_OBJECT) { // Android's audio service restarted
-            record.release()
-            record = open()
-            return 0
-        }
-        if (count < 0) throw IOException("The microphone stopped working (error $count)")
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val count = reading.withLock { record.read(buffer, 0, buffer.size) }
+        if (count < 0) throw IOException("The microphone stopped working (error $count)") // the recorder opens it again
         return count
     }
 
     override fun close() {
+        if (closed) return
         closed = true
-        record.release()
+        attempt { record.stop() } // wakes a read that is stuck
+        // Releasing it under a running read would crash the app. Leaking a broken microphone is better.
+        if (reading.tryLock(1, TimeUnit.SECONDS)) {
+            try {
+                record.release()
+            } finally {
+                reading.unlock()
+            }
+        }
     }
 }
 
@@ -134,6 +147,65 @@ private fun decode(extractor: MediaExtractor, decoder: MediaCodec, writer: OggOp
             }.also { resampler = it }
             writer.write(current.process(samples.toFloats()).toShorts())
         }
+        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+    }
+}
+
+/** Converts a recording to M4A, about 22 MB an hour. Chat apps do not all take Opus files. */
+fun exportM4a(source: File, target: File) {
+    val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, SAMPLE_RATE, 1).apply {
+        setInteger(MediaFormat.KEY_BIT_RATE, 48_000)
+        setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+    }
+    val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+    val muxer = MediaMuxer(target.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+    try {
+        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        encoder.start()
+        OggOpusReader(source).use { encode(it, encoder, muxer) }
+        muxer.stop()
+    } finally {
+        encoder.release()
+        muxer.release()
+    }
+}
+
+private fun encode(reader: OggOpusReader, encoder: MediaCodec, muxer: MediaMuxer) {
+    val info = MediaCodec.BufferInfo()
+    var block = ShortArray(0)
+    var used = 0
+    var samples = 0L
+    var inputEnded = false
+    var track = -1
+    while (true) {
+        val slot = if (inputEnded) -1 else encoder.dequeueInputBuffer(10_000)
+        if (slot >= 0) {
+            val time = samples * 1_000_000 / SAMPLE_RATE
+            if (used == block.size) {
+                block = reader.read() ?: ShortArray(0)
+                used = 0
+            }
+            if (block.isEmpty()) {
+                encoder.queueInputBuffer(slot, 0, 0, time, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                inputEnded = true
+            } else {
+                val buffer = encoder.getInputBuffer(slot)!!.apply { clear() }.order(ByteOrder.nativeOrder()).asShortBuffer()
+                val count = minOf(buffer.remaining(), block.size - used)
+                buffer.put(block, used, count)
+                used += count
+                samples += count
+                encoder.queueInputBuffer(slot, 0, count * 2, time, 0)
+            }
+        }
+        val out = encoder.dequeueOutputBuffer(info, if (inputEnded) 10_000 else 0)
+        if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+            track = muxer.addTrack(encoder.outputFormat)
+            muxer.start()
+        }
+        if (out < 0) continue
+        val isAudio = info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
+        if (isAudio) muxer.writeSampleData(track, encoder.getOutputBuffer(out)!!, info)
+        encoder.releaseOutputBuffer(out, false)
         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
     }
 }

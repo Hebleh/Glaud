@@ -8,7 +8,7 @@ class Summarizer(private val model: LanguageModel, contextTokens: Int) {
     private val inputTokens = contextTokens - PROMPT_TOKENS - ANSWER_TOKENS
 
     suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit = {}): String {
-        var pieces = split(transcriptLines(transcript, recording.marks), inputTokens)
+        var pieces = split(transcriptLines(transcript, recording.marks, recording.gaps), inputTokens)
         if (pieces.isEmpty()) return ""
         var stage: Stage = Stage.Whole
         var round = 0

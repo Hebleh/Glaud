@@ -105,7 +105,8 @@ class ModelStore(val dir: File, private val catalog: List<ModelPackage> = ModelC
         target.parentFile?.mkdirs()
         val part = File(dir, "${file.path}.part")
         if (part.length() > file.bytes) part.delete()
-        if (dir.usableSpace < file.bytes - part.length()) throw IOException("Not enough free space")
+        // Leaves room for recordings, which matter more than a model.
+        if (dir.usableSpace < file.bytes - part.length() + KEEP_FREE_BYTES) throw IOException("Not enough free space")
 
         if (part.length() < file.bytes) {
             val connection = URI(file.url).toURL().openConnection() as HttpURLConnection
@@ -141,6 +142,10 @@ class ModelStore(val dir: File, private val catalog: List<ModelPackage> = ModelC
             throw IOException("The downloaded file was damaged. Try again.")
         }
         if (!part.renameTo(target)) throw IOException("Could not save the model")
+    }
+
+    private companion object {
+        const val KEEP_FREE_BYTES = 1L shl 30
     }
 
     private fun sha256(file: File): String {

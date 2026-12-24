@@ -8,6 +8,7 @@ import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.SpeechLeveler
 import app.glaud.audio.toFloats
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Turns a recording into a transcript. Audio is streamed, so memory use does not grow with its length,
@@ -15,37 +16,60 @@ import java.io.File
  */
 class Transcriber(private val models: SpeechModels, private val knownVoices: List<KnownVoice> = emptyList()) {
 
-    /** [onProgress] gets values from 0 to 1 and may throw to cancel. */
-    fun transcribe(file: File, labelSpeakers: Boolean, onProgress: (Float) -> Unit = {}): Transcript {
+    /**
+     * [onText] gets the plain text as soon as it is complete, before the speakers are worked out. If working them out
+     * fails, that text is the result. [onProgress] gets values from 0 to 1 and may throw a [CancellationException] to stop.
+     */
+    fun transcribe(
+        file: File, labelSpeakers: Boolean, checkpoint: Checkpoint? = null, onText: (Transcript) -> Unit = {}, onProgress: (Float) -> Unit = {},
+    ): Transcript {
         val totalSamples = (OggOpusReader.durationMs(file) * SAMPLE_RATE / 1000).coerceAtLeast(1)
         val share = if (labelSpeakers) 0.6f else 1f
-        val words = recognizeWords(file) { onProgress(share * it / totalSamples) }
-        if (!labelSpeakers || words.isEmpty()) return Transcript(buildSegments(words.map { it to null }))
-
-        val (turns, speakers) = findSpeakers(file) { onProgress(share + (1 - share) * it / totalSamples) }
-        val labelled = finishSentences(smooth(assignSpeakers(words, turns)))
-        return numberByFirstAppearance(Transcript(buildSegments(labelled), speakers))
+        val words = recognizeWords(file, checkpoint) { onProgress(share * it / totalSamples) }
+        val text = Transcript(buildSegments(words.map { it to null }))
+        if (!labelSpeakers || words.isEmpty()) return text
+        onText(text)
+        return try {
+            val (turns, speakers) = findSpeakers(file) { onProgress(share + (1 - share) * it / totalSamples) }
+            val labelled = finishSentences(smooth(assignSpeakers(words, turns)))
+            numberByFirstAppearance(Transcript(buildSegments(labelled), speakers))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) { // includes OutOfMemoryError
+            text
+        }
     }
 
-    private fun recognizeWords(file: File, onSamples: (Long) -> Unit): List<Word> {
-        val words = ArrayList<Word>()
+    private fun recognizeWords(file: File, checkpoint: Checkpoint?, onSamples: (Long) -> Unit): List<Word> {
+        val saved = checkpoint?.load()
+        val words = ArrayList<Word>(saved?.words.orEmpty())
+        // Start a little early, so the volume is already right when the new part begins.
+        val warmUp = SAMPLE_RATE * WARM_UP_SECONDS.toLong()
+        val from = saved?.nextSample ?: 0
+        val readFrom = (from - warmUp).coerceAtLeast(0) / SAMPLE_RATE * SAMPLE_RATE
         models.speechDetector().use { detector ->
             models.recognizer().use { recognizer ->
                 val chunker = SpeechChunker(detector)
-                var position = 0L
-                levelledBlocks(file, SAMPLE_RATE) { block ->
-                    chunker.add(block).forEach { words += recognizer.words(it) }
+                fun recognize(chunk: SpeechChunk) {
+                    val found = recognizer.words(chunk, from)
+                    words += found
+                    checkpoint?.add(from + chunk.startSample + chunk.samples.size, found)
+                }
+                var position = readFrom
+                levelledBlocks(file, SAMPLE_RATE, readFrom * 1000 / SAMPLE_RATE) { block ->
+                    val skip = (from - position).coerceIn(0, block.size.toLong()).toInt()
+                    if (skip < block.size) chunker.add(if (skip == 0) block else block.copyOfRange(skip, block.size)).forEach(::recognize)
                     position += block.size
                     onSamples(position)
                 }
-                chunker.finish().forEach { words += recognizer.words(it) }
+                chunker.finish().forEach(::recognize)
             }
         }
         return words
     }
 
-    private fun Recognizer.words(chunk: SpeechChunk): List<Word> {
-        val offsetMs = chunk.startSample * 1000 / SAMPLE_RATE
+    private fun Recognizer.words(chunk: SpeechChunk, from: Long): List<Word> {
+        val offsetMs = (from + chunk.startSample) * 1000 / SAMPLE_RATE
         val chunkEndMs = offsetMs + chunk.samples.size * 1000L / SAMPLE_RATE
         return joinTokens(recognize(chunk.samples), offsetMs, chunkEndMs)
     }
@@ -89,11 +113,11 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
         return out.copyOf(filled)
     }
 
-    private fun levelledBlocks(file: File, blockSize: Int, onBlock: (FloatArray) -> Unit) {
+    private fun levelledBlocks(file: File, blockSize: Int, startMs: Long = 0, onBlock: (FloatArray) -> Unit) {
         val leveler = SpeechLeveler()
         val block = FloatArray(blockSize)
         var filled = 0
-        OggOpusReader(file).use { reader ->
+        OggOpusReader(file, startMs).use { reader ->
             while (true) {
                 val samples = reader.read()?.toFloats() ?: break
                 var offset = 0
@@ -115,6 +139,7 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
     private companion object {
         const val BLOCK_SECONDS = 600
         const val VOICEPRINT_SECONDS = 30
+        const val WARM_UP_SECONDS = 30
     }
 }
 

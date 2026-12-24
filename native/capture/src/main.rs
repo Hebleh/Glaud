@@ -3,12 +3,14 @@
 //! `glaud-capture system` prints one header line, `GLAUD <sample rate> <channels>`, followed by raw
 //! little-endian f32 samples. It uses WASAPI loopback on Windows and a Core Audio tap on macOS 14.6+.
 //! `glaud-capture awake` keeps a Windows PC from going to sleep.
+//! `glaud-capture guard <marker> <program> [arguments]` starts the program again if Glaud dies while the marker file
+//! exists, which it does during a recording.
 //!
-//! Both stop as soon as stdin closes, so they can never outlive the app that started them. Exit code 3 means
+//! They notice that Glaud is gone when stdin closes, so they never outlive it. For `system`, exit code 3 means
 //! the output device changed (headphones plugged in, say) and the app should start a new capture.
 
 use std::io::{self, Read, Write};
-use std::process::exit;
+use std::process::{exit, Command, Stdio};
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
 use std::time::{Duration, Instant};
 
@@ -28,12 +30,25 @@ fn main() {
             let _ = io::stdin().read_to_end(&mut Vec::new());
             Ok(())
         }
-        _ => Err("usage: glaud-capture system|awake".into()),
+        Some("guard") => guard(std::env::args().skip(2).collect()),
+        _ => Err("usage: glaud-capture system|awake|guard".into()),
     };
     if let Err(message) = result {
         eprintln!("{message}");
         exit(1);
     }
+}
+
+fn guard(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+    let [marker, program, rest @ ..] = args.as_slice() else {
+        return Err("guard needs a marker file and a program".into());
+    };
+    let _ = io::stdin().read_to_end(&mut Vec::new());
+    std::thread::sleep(Duration::from_millis(500)); // lets go of the lock file first
+    if std::path::Path::new(marker).exists() {
+        Command::new(program).args(rest).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    }
+    Ok(())
 }
 
 fn exit_when_stdin_closes() {

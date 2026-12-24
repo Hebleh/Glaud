@@ -4,6 +4,7 @@ import app.glaud.ai.LocalEngines
 import app.glaud.ai.ModelCatalog
 import app.glaud.ai.ModelStore
 import app.glaud.ai.Processor
+import app.glaud.ai.Stage
 import app.glaud.ai.Step
 import app.glaud.ai.Workload
 import app.glaud.ai.buildSummaryPrompt
@@ -24,9 +25,15 @@ import kotlinx.coroutines.flow.flow
 class Glaud(root: File, workload: Workload, val scope: CoroutineScope, openSpeaker: () -> PcmSink) {
     val library = Library(root)
     val models = ModelStore(File(root, "models"))
-    val recorder = Recorder(library, scope, ::processNew)
+    val recorder = Recorder(library, scope) {
+        onRecorded(it)
+        processNew(it)
+    }
     val processor = Processor(library, LocalEngines(library, models, workload), workload.contextTokens, recorder.isRecording, scope)
     val player = Player(openSpeaker)
+
+    /** Called when a recording has just been saved, before anything is done with it. */
+    var onRecorded: (Recording) -> Unit = {}
 
     /** Called whenever a recording should go to the paired computer. Set by the phone app. */
     var onSendToComputer: () -> Unit = {}
@@ -40,6 +47,27 @@ class Glaud(root: File, workload: Workload, val scope: CoroutineScope, openSpeak
         }
     }
 
+    /**
+     * Picks up everything that should have a transcript by now but does not: work cut short when the app was closed or
+     * killed, recordings made before the speech model was downloaded, and ones still waiting for a computer that is away.
+     */
+    fun resumeWork() {
+        val settings = library.settings.value
+        if (!settings.transcribeAutomatically || !models.isReady(ModelCatalog.speech.id)) return
+        val overdue = System.currentTimeMillis() - WAIT_FOR_COMPUTER_MS
+        for (item in library.items.value) {
+            val recording = item.recording
+            val endedAt = recording.createdAtMs + (recording.durationMs ?: continue)
+            val unfinished = !item.hasTranscript || library.checkpointFile(recording.id).exists()
+            if (!unfinished || recording.error != null || recording.attempts >= Processor.MAX_ATTEMPTS) continue
+            when {
+                !recording.sendToComputer -> processHere(recording.id)
+                // The computer still gets its turn, for the summary and a second opinion on the text.
+                endedAt < overdue -> processor.enqueue(recording.id, Step.Transcribe)
+            }
+        }
+    }
+
     /** Adds existing audio. [convert] writes the given file as Ogg Opus, and may take a while. */
     fun import(name: String, convert: (File) -> Unit) {
         val recording = library.create(library.settings.value.defaultKind, title = name)
@@ -47,7 +75,7 @@ class Glaud(root: File, workload: Workload, val scope: CoroutineScope, openSpeak
             convert(library.audioFile(recording.id))
             library.update(recording.id) { it.copy(durationMs = OggOpusReader.durationMs(library.audioFile(recording.id))) }
         } catch (e: Throwable) {
-            library.delete(recording.id)
+            library.discard(recording.id)
             throw e
         }
         library.get(recording.id)?.let(::processNew)
@@ -72,10 +100,13 @@ class Glaud(root: File, workload: Workload, val scope: CoroutineScope, openSpeak
 
     /** Transcribes on this device, and summarizes too if that is switched on and possible. */
     fun processHere(id: String) {
-        library.update(id) { it.copy(sendToComputer = false) }
+        library.update(id) { it.copy(sendToComputer = false, attempts = if (it.attempts >= Processor.MAX_ATTEMPTS) 0 else it.attempts) }
         val summarize = library.settings.value.summarizeAutomatically && canSummarize()
         if (summarize) processor.enqueue(id, Step.Transcribe, Step.Summarize) else processor.enqueue(id, Step.Transcribe)
     }
+
+    /** What to ask a chat app that gets the audio itself, for when there is no transcript. */
+    fun audioPrompt(id: String): String? = library.get(id)?.let { buildSummaryPrompt(it, "", Stage.Audio) }
 
     fun canSummarize() = readyLanguageModel(library, models) != null
 
@@ -83,6 +114,11 @@ class Glaud(root: File, workload: Workload, val scope: CoroutineScope, openSpeak
     fun exportPrompt(id: String): String? {
         val recording = library.get(id) ?: return null
         val transcript = library.transcript(id) ?: return null
-        return buildSummaryPrompt(recording, transcriptLines(transcript, recording.marks).joinToString("\n"))
+        return buildSummaryPrompt(recording, transcriptLines(transcript, recording.marks, recording.gaps).joinToString("\n"))
+    }
+
+    companion object {
+        /** After this long without the computer, the phone writes the transcript itself. */
+        const val WAIT_FOR_COMPUTER_MS = 30 * 60_000L
     }
 }

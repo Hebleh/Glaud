@@ -5,11 +5,10 @@ import android.content.Intent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.glaud.ai.Passage
-import app.glaud.ai.PassageSearch
-import app.glaud.ai.plainFormulas
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.prompt.Passage
+import app.glaud.prompt.PassageSearch
 import app.glaud.store.RecordingKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,8 +34,7 @@ class ScreenTest {
     }
 
     @Test
-    fun convertsFormulasAndFindsMisheardWords() {
-        assertEquals("C₆H₁₂O₆ → ΔG < 0, 10⁶, a/b", plainFormulas("\$\\text{C}_6\\text{H}_{12}\\text{O}_6\$ \$\\rightarrow\$ \$\\Delta G < 0\$, \\(10^{6}\\), \$\\frac{a}{b}\$"))
+    fun findsMisheardWords() {
         val recording = library.create(RecordingKind.Class)
         try {
             val found = PassageSearch(listOf(Passage(recording, 0, "An exagonic reaction is favorable."))).find("exergonic?")

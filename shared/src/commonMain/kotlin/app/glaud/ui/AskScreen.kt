@@ -32,15 +32,16 @@ fun AskScreen(model: AppModel) = Column(
     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     val settings by model.glaud.library.settings.collectAsState()
+    val localModel = model.glaud.localModels?.ready?.collectAsState()?.value == true
     Text("Ask your recordings", style = MaterialTheme.typography.headlineSmall)
     OutlinedTextField(
         model.question, { model.question = it }, Modifier.fillMaxWidth(),
         placeholder = { Text("When is the lab report due?") },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { model.ask() }), singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { if (localModel) model.ask() else model.askInChat() }), singleLine = true,
     )
     val ready = model.question.isNotBlank() && model.partialAnswer == null
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = model::ask, enabled = ready) { Text("Ask on this device") }
+        if (localModel) Button(onClick = model::ask, enabled = ready) { Text("Ask on this device") }
         OutlinedButton(onClick = model::askInChat, enabled = ready) { Text("Ask in ${settings.chatApp.label}") }
     }
     model.partialAnswer?.let {

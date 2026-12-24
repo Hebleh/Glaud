@@ -23,9 +23,10 @@ GitHub also builds the Mac app for every change. Open the latest run of **Check*
 
 | Command | What it covers | Time |
 |---|---|---|
-| `gradlew :shared:jvmTest :desktopApp:test` | Everything except the large models. Runs the packaged llama.cpp with a 1 MB model, and draws each screen to `desktopApp/build/screens` | 1 min |
+| `gradlew jvmTest :desktopApp:test` | Everything except the large models. Draws each screen to `desktopApp/build/screens` | 1 min |
+| The same with `-PlocalModels=false` | The base app on its own, as it is when local models are left out | 1 min |
 | `node --test relay/test/*.test.mjs` | The relay script, against a stand-in for Google | 1 s |
-| `gradlew :shared:modelTest` | Real speech and language models. Set `GLAUD_LONG=1` to add a 13-minute class | 2 min, or 6 with the long class |
+| `gradlew modelTest` | Real speech and language models. Set `GLAUD_LONG=1` to add a 13-minute class | 2 min, or 6 with the long class |
 | `gradlew :androidApp:connectedDebugAndroidTest` | Recording with the screen off, and how summaries look, on an emulator | 1 min |
 | `scripts/torture-recording.sh emulator-5554` | Kills, crashes, restarts and fills up an emulator while it records | 3 min |
 
@@ -42,7 +43,7 @@ adb shell am instrument -w app.glaud.test/androidx.test.runner.AndroidJUnitRunne
 
 ### Files for the model tests
 
-These tests are skipped when the files are missing. They all go in `models/`, which git ignores. The links and paths are in `ModelCatalog` (`ModelStore.kt`) and `LocalModel.kt`.
+These tests are skipped when the files are missing. They all go in `models/`, which git ignores. The links and paths are in `SpeechModelFiles.kt` and `LocalModel.kt`.
 
 - `models/parakeet/`, `models/speaker/` and `models/summary/`
 - `models/test/lecture.txt`, with `lecture-near.wav` and `lecture-far.wav` reading it aloud. Use a synthetic voice, never a real class. The far version is 34 dB quieter, with echo and noise.
@@ -50,13 +51,13 @@ These tests are skipped when the files are missing. They all go in `models/`, wh
 
 ### Scoring a real recording
 
-`evaluate` runs any audio or video file through the whole pipeline and saves the transcript and summary. With a reference text it counts wrong words, and with a list of facts it counts how many the summary contains. Files other than WAV need ffmpeg.
+This transcribes any audio or video file and saves the result. With a text of what was really said, it also counts the wrong words. Files other than WAV need ffmpeg.
 
 ```powershell
-.\gradlew.bat :shared:evaluate --args="C:/audio/lecture.mp4 C:/audio/out reference=C:/audio/captions.txt model=computer"
+.\gradlew.bat :shared:evaluate --args="C:/audio/lecture.mp4 C:/audio/out C:/audio/captions.txt"
 ```
 
-The other options are listed at the top of `Evaluate.kt`. Good public sources are MIT OpenCourseWare on archive.org, which has captions, and the AMI Meeting Corpus, which has far microphones and hand-made transcripts. **Keep these files outside the repo**: they are recordings of real people.
+For scoring summaries, see [localModels](../localModels/README.md#trying-another-model). Good public sources are MIT OpenCourseWare on archive.org, which has captions, and the AMI Meeting Corpus, which has far microphones and hand-made transcripts. **Keep these files outside the repo**: they are recordings of real people.
 
 ### Phone to computer, without a phone
 
@@ -75,8 +76,9 @@ For the relay, run `node relay/test/serve.mjs <secret>` with the secret that `Re
 | Microphones | `PhoneAudio.kt` and `DesktopAudio.kt` |
 | Computer sound, and restarting after a crash | `native/capture`, a small Rust program |
 | Speech and speakers | `shared/.../speech` |
-| Summaries, questions, model downloads, job queue | `shared/.../ai`. Local models are in `ai/local`, see [LOCAL_MODELS.md](LOCAL_MODELS.md) |
-| Packaged llama.cpp | `native/llama` downloads the official builds and keeps the files the server needs |
+| What is done when, one thing at a time | `Processor.kt`. Recordings come first, then transcripts, then summaries |
+| What chat apps are asked, and finding passages for a question | `shared/.../prompt` |
+| Summaries on the device | [`localModels/`](../localModels/README.md). The app finds it through `LocalModels.kt` |
 | Sending to another device | `shared/.../sync`: `Sender.kt` and `Mailbox.kt` for both, `Receiver.kt` and `SyncServer.kt` on computers. The script is in `relay/`, see [RELAY.md](RELAY.md) |
-| Files on disk | `Library.kt`. Computers use `~/Glaud`, phones the app's private storage |
+| Files on disk, and model downloads | `shared/.../store`. Computers use `~/Glaud`, phones the app's private storage |
 | Screens | `shared/.../ui` |

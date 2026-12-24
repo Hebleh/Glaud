@@ -41,7 +41,7 @@ fun notifySaved(context: Context, recording: Recording) {
     notify(context, recording, text) { addAction(Notification.Action.Builder(null, "Continue recording", continueIntent).build()) }
 }
 
-fun notifyReady(context: Context, recording: Recording) = notify(context, recording, "Your notes are ready.") { this }
+fun notifyFinished(context: Context, finished: Finished) = notify(context, finished.recording, finished.message) { this }
 
 private fun notify(context: Context, recording: Recording, text: String, more: Notification.Builder.() -> Notification.Builder) {
     context.getSystemService(NotificationManager::class.java).notify(

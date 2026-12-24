@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- To download the model, and for llama.cpp, which is a server that only this phone can reach. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Merged into the app. Without this module, Glaud sends nothing in the clear at all, which is Android's default. -->
+    <application android:networkSecurityConfig="@xml/network" />
+</manifest>

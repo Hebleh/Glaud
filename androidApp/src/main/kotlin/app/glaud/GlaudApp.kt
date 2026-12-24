@@ -6,9 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Looper
 import android.util.Log
-import app.glaud.ai.ModelCatalog
-import app.glaud.ai.local.Device
-import app.glaud.ai.local.LocalModel
+import app.glaud.store.ModelState
 import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +27,8 @@ class GlaudApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        glaud = Glaud(filesDir, Device(threads = 4, File(applicationInfo.nativeLibraryDir, "libllama-server.so"), LocalModel.phone), scope, ::SpeakerSink)
+        val memory = ActivityManager.MemoryInfo().also(getSystemService(ActivityManager::class.java)::getMemoryInfo).totalMem
+        glaud = Glaud(filesDir, Device(isPhone = true, threads = 4, memory, File(applicationInfo.nativeLibraryDir)), scope, ::SpeakerSink)
         secondCopy = SecondCopy(this, glaud.library)
         glaud.onSendToComputer = { SyncWorker.start(this) }
         glaud.onRecorded = { recording ->
@@ -59,9 +58,9 @@ class GlaudApp : Application() {
             glaud.library.reserveSpace()
             secondCopy.update()
         }
-        scope.launch { glaud.models.states.map { it[ModelCatalog.speech.id] }.distinctUntilChanged().collect { glaud.resumeWork() } }
+        scope.launch { glaud.speechModel.state.map { it == ModelState.Ready }.distinctUntilChanged().collect { glaud.resumeWork() } }
         scope.launch { glaud.library.settings.map { it.keepSecondCopy }.distinctUntilChanged().collect { secondCopy.update() } }
-        scope.launch { glaud.finished.collect { notifyReady(this@GlaudApp, it) } }
+        scope.launch { glaud.finished.collect { notifyFinished(this@GlaudApp, it) } }
         // Keeps the phone from killing the app halfway through a transcript.
         scope.launch {
             glaud.processor.jobs.map { it.isNotEmpty() }.distinctUntilChanged().collect { busy -> if (busy) GlaudService.keepProcessing(this@GlaudApp) }

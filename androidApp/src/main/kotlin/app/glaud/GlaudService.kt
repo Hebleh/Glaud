@@ -15,7 +15,6 @@ import android.graphics.drawable.Icon
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
-import app.glaud.ai.Job
 import app.glaud.audio.LiveRecording
 import app.glaud.audio.Signal
 import app.glaud.store.RecordingKind
@@ -37,6 +36,9 @@ class GlaudService : Service() {
     /** What the notification depends on. Leaves out the level and exact time, which change ten times a second. */
     private data class Status(val live: LiveRecording?, val job: Job?)
 
+    /** The one being worked on, or else the next. */
+    private fun current(jobs: List<Job>) = jobs.find { it.progress != null } ?: jobs.firstOrNull()
+
     override fun onCreate() {
         super.onCreate()
         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "glaud:working").apply { acquire() }
@@ -44,7 +46,7 @@ class GlaudService : Service() {
             combine(glaud.recorder.live, glaud.processor.jobs) { live, jobs ->
                 Status(
                     live?.copy(level = 0f, elapsedMs = if (live.paused) live.elapsedMs else 0),
-                    jobs.firstOrNull()?.let { it.copy(progress = it.progress?.let { p -> (p * 20).toInt() / 20f }) },
+                    current(jobs)?.let { it.copy(progress = it.progress?.let { p -> (p * 20).toInt() / 20f }) },
                 )
             }.distinctUntilChanged().collect { status -> if (shown != null) show(status) }
         }
@@ -72,7 +74,7 @@ class GlaudService : Service() {
             STOP -> Thread { glaud.recorder.stop() }.start() // waits for the file to be complete
             MARK -> glaud.recorder.mark()
             PAUSE -> glaud.recorder.setPaused(glaud.recorder.live.value?.paused != true)
-            PROCESS -> show(Status(null, glaud.processor.jobs.value.firstOrNull()), starting = true)
+            PROCESS -> show(Status(null, current(glaud.processor.jobs.value)), starting = true)
         }
         // Sticky: if the app dies while it is recording or transcribing, Android starts this again with a null intent.
         return if (glaud.recorder.isRecording.value || glaud.processor.jobs.value.isNotEmpty()) START_STICKY else START_NOT_STICKY
@@ -85,7 +87,7 @@ class GlaudService : Service() {
             start()
         } catch (e: Exception) {
             startError = e.message ?: "The microphone is not available"
-            show(Status(null, glaud.processor.jobs.value.firstOrNull()))
+            show(Status(null, current(glaud.processor.jobs.value)))
         }
         if (glaud.recorder.isRecording.value) {
             Alerts.clear(this)
@@ -99,7 +101,7 @@ class GlaudService : Service() {
         RecoveryReceiver.recover(this)
         if (glaud.library.interrupted != null || glaud.recorder.isRecording.value) return
         glaud.resumeWork()
-        val job = glaud.processor.jobs.value.firstOrNull()
+        val job = current(glaud.processor.jobs.value)
         show(Status(null, job), starting = job != null)
     }
 
@@ -214,7 +216,7 @@ class GlaudService : Service() {
                 .addAction(action("Mark", MARK)).addAction(action(if (live.paused) "Resume" else "Pause", PAUSE)).addAction(action("Stop", STOP))
         } else {
             val title = status.job?.let { glaud.library.get(it.recordingId)?.title }
-            builder.setContentTitle("Working on your notes").setContentText(title)
+            builder.setContentTitle(if (status.job?.step == Step.Summarize) "Summarizing" else "Transcribing").setContentText(title)
                 .setProgress(100, ((status.job?.progress ?: 0f) * 100).toInt(), status.job?.progress == null)
         }
         return builder.build()

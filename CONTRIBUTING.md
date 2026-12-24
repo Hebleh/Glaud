@@ -17,7 +17,7 @@ Welcome! This gets you from nothing to a first change.
 4. Run the tests. The first time takes a while, because Gradle downloads everything it needs.
 
    ```
-   .\gradlew.bat :shared:jvmTest :desktopApp:test
+   .\gradlew.bat jvmTest :desktopApp:test
    ```
 
 5. Start the desktop app with `.\gradlew.bat :desktopApp:run`. On a Mac, write `./gradlew` instead of `.\gradlew.bat`.
@@ -47,6 +47,6 @@ You need no accounts, keys or models for this. The speech model downloads from t
 
 - **Try it on real devices.** Record a whole class on a phone, or a call on a Mac, and write down what goes wrong. This helps more than any code.
 - **Next** in [docs/PLAN.md](docs/PLAN.md) lists what is missing.
-- [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md) has its own list for the summary models.
+- [localModels](localModels/README.md) has its own list for the summary models. That folder is separate from the rest, so nothing you do there can break recording.
 
 [docs/DEVELOPING.md](docs/DEVELOPING.md) explains how the parts fit together and all the ways to test them.

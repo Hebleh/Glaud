@@ -1,7 +1,7 @@
 package app.glaud.sync
 
-import app.glaud.ai.Processor
-import app.glaud.ai.Step
+import app.glaud.Processor
+import app.glaud.Step
 import app.glaud.audio.OggOpusReader
 import app.glaud.store.Library
 import java.io.File
@@ -9,7 +9,7 @@ import java.io.IOException
 import java.io.RandomAccessFile
 
 /** Takes in recordings from paired devices, however they arrive, and says when their notes are ready. */
-class Receiver(private val library: Library, private val processor: Processor, private val canSummarize: () -> Boolean = { true }) {
+class Receiver(private val library: Library, private val processor: Processor) {
     private fun partFile(id: String) = File(library.audioFile(id).parentFile, "audio.part")
     private fun sizeFile(id: String) = File(library.audioFile(id).parentFile, "audio.size")
 
@@ -24,7 +24,7 @@ class Receiver(private val library: Library, private val processor: Processor, p
         require(size in 1..MAX_AUDIO)
         if (library.audioFile(id).length() == size) { // refuses ids that are not ids
             // Already here, for example when the sender missed the last reply. Make sure it gets processed.
-            if (library.transcript(id) == null) processor.enqueue(id, *steps())
+            if (library.transcript(id) == null) processor.enqueue(id, Step.Transcribe)
             return size
         }
         if (library.root.usableSpace < size * 2) throw IOException("Not enough free space")
@@ -63,19 +63,17 @@ class Receiver(private val library: Library, private val processor: Processor, p
         if (!part.renameTo(audio)) throw IOException("Could not save the recording")
         sizeFile(id).delete()
         library.update(id) { it.copy(durationMs = duration) }
-        processor.enqueue(id, *steps())
+        processor.enqueue(id, Step.Transcribe)
     }
 
-    private fun steps() =
-        if (library.settings.value.summarizeAutomatically && canSummarize()) arrayOf(Step.Transcribe, Step.Summarize) else arrayOf(Step.Transcribe)
-
-    /** Null if this computer does not have the recording. */
+    /** Null if this computer does not have the recording. The transcript does not wait for the summary. */
     fun result(id: String): RemoteResult? {
+        val job = processor.jobs.value.find { it.recordingId == id }
         val recording = library.get(id) ?: return null
-        val working = processor.jobs.value.any { it.recordingId == id }
-        val transcript = if (working) null else library.transcript(id)
-        val done = !working && (transcript != null || recording.error != null)
-        return RemoteResult(done, transcript, if (done) library.summary(id) else null, recording.error)
+        if (recording.durationMs == null || job?.step == Step.Transcribe) return RemoteResult(done = false)
+        val transcript = library.transcript(id)
+        val done = job == null && (transcript != null || recording.error != null)
+        return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError) else RemoteResult(done, transcript)
     }
 
     private companion object {
@@ -85,6 +83,9 @@ class Receiver(private val library: Library, private val processor: Processor, p
 
 /** Empties the relay: new recordings come in, finished notes go back. */
 class RelayReceiver(private val relay: Mailbox, private val receiver: Receiver) {
+    /** The ones whose transcript went back while their summary is still being written. */
+    private val halfway = HashSet<String>()
+
     /** Looks once. Whatever cannot be finished now is still there next time, and does not hold up the rest. */
     fun poll() {
         val files = relay.list()
@@ -113,7 +114,7 @@ class RelayReceiver(private val relay: Mailbox, private val receiver: Receiver) 
             if (!download(names, Library.JSON.decodeFromString(Upload.serializer(), job.decodeToString()))) return
             relay.put(names.taken, ByteArray(0))
         } catch (_: IllegalArgumentException) { // not a recording, and it never will be
-            answer(names, RemoteResult(done = true, error = "The recording could not be read there"))
+            answer(names.result, RemoteResult(done = true, error = "The recording could not be read there"))
         }
         clear(names, files - names.taken)
     }
@@ -133,13 +134,18 @@ class RelayReceiver(private val relay: Mailbox, private val receiver: Receiver) 
 
     private fun giveBack(names: RelayFiles) {
         val result = receiver.result(names.id) ?: RemoteResult(done = true, error = "The recording was deleted there")
-        if (!result.done) return
-        answer(names, result)
-        relay.delete(listOf(names.taken))
+        if (result.done) {
+            answer(names.result, result)
+            relay.delete(listOf(names.taken))
+            halfway -= names.taken
+        } else if (result.transcript != null && names.taken !in halfway) {
+            answer(names.transcript, result)
+            halfway += names.taken
+        }
     }
 
-    private fun answer(names: RelayFiles, result: RemoteResult) =
-        relay.put(names.result, Library.JSON.encodeToString(RemoteResult.serializer(), result).encodeToByteArray())
+    private fun answer(name: String, result: RemoteResult) =
+        relay.put(name, Library.JSON.encodeToString(RemoteResult.serializer(), result).encodeToByteArray())
 
     /** Removes everything about a recording, including what is left of earlier versions of it. */
     private fun clear(names: RelayFiles, files: Set<String>) = relay.delete(files.filter { it.startsWith("${names.id}.") })

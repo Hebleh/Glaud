@@ -14,11 +14,12 @@ Read `docs/PLAN.md` for decisions and status, and update it when one changes. Se
 
 On Windows. On a Mac, use `./gradlew`.
 
-- Test: `.\gradlew.bat :shared:jvmTest :desktopApp:test`
+- Test: `.\gradlew.bat jvmTest :desktopApp:test`
+- Test the base app on its own: add `-PlocalModels=false`
 - Test the relay script: `node --test relay/test/*.test.mjs`
-- Test with real models: `.\gradlew.bat :shared:modelTest`
+- Test with real models: `.\gradlew.bat modelTest`
 - Try to break recording on an emulator: `scripts/torture-recording.sh emulator-5554`
-- Build everything: `.\gradlew.bat :shared:jvmTest :desktopApp:test :androidApp:assembleDebug :desktopApp:createDistributable`
+- Build everything: `.\gradlew.bat jvmTest :desktopApp:test :androidApp:assembleDebug :desktopApp:createDistributable`
 - Run the desktop app: `.\gradlew.bat :desktopApp:run`
 - Install on a phone: `.\gradlew.bat :androidApp:installDebug`
 
@@ -28,10 +29,10 @@ On Windows. On a Mac, use `./gradlew`.
 
 ## Structure
 
-- `shared/`: Kotlin Multiplatform (Android + JVM). UI, models, prompts, syncing. Put code here unless it needs a platform API.
+- `shared/`: Kotlin Multiplatform (Android + JVM). The base app: recording, transcripts, chat app exports, syncing, UI. Put code here unless it needs a platform API.
+- `localModels/`: everything about summaries written on the device, including the packaged llama.cpp. An optional extra.
 - `androidApp/`, `desktopApp/`: entry points plus platform-only code such as the recording service and the tray.
 - `native/capture/`: Rust helper that records what a computer is playing, and restarts Glaud if it dies while recording.
-- `native/llama/`: unpacks the official llama.cpp builds that are packaged with the apps.
 - `relay/`: Google Apps Script that passes encrypted recordings on between networks.
 
 ## Rules
@@ -39,6 +40,8 @@ On Windows. On a Mac, use `./gradlew`.
 - Audio never leaves the device unless the user starts an export or sync. No analytics.
 - Never commit model files, recordings or transcripts of real people.
 - Every summary goes through `buildSummaryPrompt`, both local and exported.
+- The base app must build, pass its tests and work without `localModels`. It only knows the interface in `LocalModels.kt`.
+- A transcript never waits for a summary, here or on its way back from another device.
 - Recording comes first: nothing may block, slow or stop it, and other work pauses while it runs.
 - Nothing may delete or change recorded audio, except the user. Deleted recordings stay in the bin for 30 days.
 - Tests that open a port bind to loopback and never announce themselves on the network.
@@ -47,4 +50,4 @@ On Windows. On a Mac, use `./gradlew`.
 
 ## Working on the local models
 
-Read `docs/LOCAL_MODELS.md` first. It has the results so far, what to try next, and how to measure a change. Stay within `shared/src/commonMain/kotlin/app/glaud/ai/`, `native/llama/` and that document unless the task needs more. The rest of the app depends only on `LanguageModel` and `Device`.
+Read `localModels/README.md` first. It has the results so far, what to try next, and how to measure a change. Stay within `localModels/`.

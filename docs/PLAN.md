@@ -28,7 +28,9 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Speech to text | Parakeet TDT 0.6B v3 int8 through sherpa-onnx, in chunks of 24 s at most, saved as it goes | On longer chunks the model dropped the opening words. After an interruption it carries on where it was. |
 | Speakers | pyannote segmentation and WeSpeaker voiceprints. Voices heard for under 20 s join the closest main speaker unless clearly different | Runs in the same library, and voiceprints let Glaud recognize people later. Without the 20 s rule, one real meeting came out with 16 speakers instead of 4. |
 | Export | Copy the text and open the chat app, share one file, or convert and share the audio | Share menus can cut off long text. The audio still works when transcription does not. Needs no API keys. |
-| Local summaries | One model per device: Gemma 4 E4B on the phone, Ternary Bonsai 27B on computers | Tested against ten others, see [LOCAL_MODELS.md](LOCAL_MODELS.md). |
+| Local summaries | One model per device: Gemma 4 E4B on the phone, Ternary Bonsai 27B on computers | Tested against ten others, see [localModels](../localModels/README.md). |
+| Local models are optional | A module of their own, which the app finds when it starts. The app also builds and works without it | Whatever goes wrong there cannot reach a recording or a transcript, and someone else can work on it separately. |
+| Order of work | Recordings, then transcripts, then summaries. A phone gets its transcript back before the computer starts on the summary | A slow or stuck summary never holds up a transcript. |
 | Engine | The official llama.cpp server, packaged and pinned, run as a separate program | Works out of the box on all three, and a crash cannot reach the recording. |
 | Tasks and deadlines | Asked for separately from the summary | Models overlooked a deadline that was mentioned in passing. |
 | Own models | Any server with an OpenAI-compatible API. With LM Studio, Glaud also loads the model with enough context and unloads it afterwards | A PC with a big graphics card gives far better summaries. |
@@ -68,7 +70,7 @@ Taken on the Windows PC at the lowest priority, with other work running, so an i
 
 About half of the lecture "errors" are repeats and false starts that the captions leave out. The rest are mostly rare technical words, such as "exergonic" heard as "hexagonic". Summaries often correct these, and search looks for similar spellings. Misheard names are not corrected: "Cima" became "SEMA" in a summary. In meetings, most errors are words lost when people talk over each other.
 
-Transcribing the lecture with speaker labels took 16 minutes on the processor. Summaries are covered in [LOCAL_MODELS.md](LOCAL_MODELS.md).
+Transcribing the lecture with speaker labels took 16 minutes on the processor. Summaries are covered in [localModels](../localModels/README.md).
 
 An earlier version of this page said that the first summaries covered the lecture's main points. They had missed the homework: both said that no assignments were mentioned, although the professor had set two. That is why tasks are now asked for separately.
 
@@ -77,7 +79,7 @@ An earlier version of this page said that the first summaries covered the lectur
 1. Record a whole class on the OnePlus 15 while using other apps. Done when it has no gaps.
 2. Run the Mac app, including a call.
 3. Set up the relay with a real Google account, and send a recording from school Wi-Fi.
-4. Measure the summary models on the phone, then follow the list in [LOCAL_MODELS.md](LOCAL_MODELS.md).
+4. Measure the summary models on the phone, then follow the list in [localModels](../localModels/README.md#what-to-try-next).
 5. Per-course word lists, so technical terms are recognized as they are spoken.
 6. Sign the phone app with one shared key, so that builds from different computers can replace each other.
 

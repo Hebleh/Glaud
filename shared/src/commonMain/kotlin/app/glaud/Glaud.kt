@@ -1,19 +1,17 @@
 package app.glaud
 
-import app.glaud.ai.LocalEngines
-import app.glaud.ai.ModelCatalog
-import app.glaud.ai.ModelStore
-import app.glaud.ai.Processor
-import app.glaud.ai.Stage
-import app.glaud.ai.Step
-import app.glaud.ai.buildSummaryPrompt
-import app.glaud.ai.local.Device
-import app.glaud.ai.transcriptLines
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.PcmSink
 import app.glaud.audio.Player
 import app.glaud.audio.Recorder
+import app.glaud.prompt.buildAudioPrompt
+import app.glaud.prompt.buildSummaryPrompt
+import app.glaud.prompt.transcriptLines
+import app.glaud.speech.Transcriber
+import app.glaud.speech.sherpaModels
+import app.glaud.speech.speechModelFiles
 import app.glaud.store.Library
+import app.glaud.store.ModelDownload
 import app.glaud.store.Recording
 import app.glaud.sync.Pairing
 import app.glaud.sync.Sender
@@ -21,18 +19,25 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
 
 /** The whole app minus its screens and platform glue. One instance per process. */
-class Glaud(root: File, val device: Device, val scope: CoroutineScope, openSpeaker: () -> PcmSink) {
+class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: () -> PcmSink) {
     val library = Library(root)
-    val models = ModelStore(File(root, "models"), listOf(ModelCatalog.speech, device.localModel.files))
+    val speechModel = ModelDownload(File(root, "models"), speechModelFiles, scope)
     val recorder = Recorder(library, scope) {
         onRecorded(it)
         processNew(it)
     }
-    val processor = Processor(library, LocalEngines(library, models, device), recorder.isRecording, scope)
+
+    /** Null if the app was built without them. Looked up late, so that they cannot get in the way of a recording. */
+    val localModels: LocalModels? by lazy { LocalModels.find(root, device, scope) }
+
+    val processor = Processor(library, recorder.isRecording, scope, { audio, labelSpeakers, checkpoint, onText, onProgress ->
+        check(speechModel.isReady) { "Download the speech model in Settings first" }
+        Transcriber(sherpaModels(speechModel.dir, device.threads), library.voices.value).transcribe(audio, labelSpeakers, checkpoint, onText, onProgress)
+    }) { localModels }
+
     val player = Player(openSpeaker)
 
     /** Called when a recording has just been saved, before anything is done with it. */
@@ -46,27 +51,27 @@ class Glaud(root: File, val device: Device, val scope: CoroutineScope, openSpeak
         val settings = library.settings.value
         when {
             settings.computer != null -> sendToComputer(recording.id)
-            settings.transcribeAutomatically && models.isReady(ModelCatalog.speech.id) -> processHere(recording.id)
+            settings.transcribeAutomatically && speechModel.isReady -> processHere(recording.id)
         }
     }
 
     /**
      * Picks up everything that should have a transcript by now but does not: work cut short when the app was closed or
      * killed, recordings made before the speech model was downloaded, and ones still waiting for a computer that is away.
+     * Summaries that were cut short start over.
      */
     fun resumeWork() {
-        val settings = library.settings.value
-        if (!settings.transcribeAutomatically || !models.isReady(ModelCatalog.speech.id)) return
+        if (!library.settings.value.transcribeAutomatically || !speechModel.isReady) return
         val overdue = System.currentTimeMillis() - WAIT_FOR_COMPUTER_MS
         for (item in library.items.value) {
             val recording = item.recording
             val endedAt = recording.createdAtMs + (recording.durationMs ?: continue)
-            val unfinished = !item.hasTranscript || library.checkpointFile(recording.id).exists()
-            if (!unfinished || recording.error != null || recording.attempts >= Processor.MAX_ATTEMPTS) continue
-            when {
-                !recording.sendToComputer -> processHere(recording.id)
+            if (recording.error != null || recording.attempts >= Processor.MAX_ATTEMPTS) continue
+            if (!item.hasTranscript || library.checkpointFile(recording.id).exists()) {
                 // The computer still gets its turn, for the summary and a second opinion on the text.
-                endedAt < overdue -> processor.enqueue(recording.id, Step.Transcribe)
+                if (!recording.sendToComputer || endedAt < overdue) processor.enqueue(recording.id, Step.Transcribe)
+            } else if (recording.attempts > 0 && localModels?.ready?.value == true) {
+                processor.enqueue(recording.id, Step.Summarize)
             }
         }
     }
@@ -84,21 +89,10 @@ class Glaud(root: File, val device: Device, val scope: CoroutineScope, openSpeak
         library.get(recording.id)?.let(::processNew)
     }
 
-    private val fromComputer = MutableSharedFlow<Recording>(extraBufferCapacity = 64)
+    private val fromComputer = MutableSharedFlow<Finished>(extraBufferCapacity = 64)
 
-    /** Emits each recording whose notes have just been finished, here or on the paired computer. */
-    val finished: Flow<Recording> get() = merge(finishedHere, fromComputer)
-
-    private val finishedHere: Flow<Recording> = flow {
-        var before = emptySet<String>()
-        processor.jobs.collect { jobs ->
-            val now = jobs.map { it.recordingId }.toSet()
-            for (id in before - now) {
-                library.items.value.find { it.recording.id == id }?.takeIf { it.hasTranscript && it.recording.error == null }?.let { emit(it.recording) }
-            }
-            before = now
-        }
-    }
+    /** Transcripts and summaries as they get ready, here or on the paired computer. */
+    val finished: Flow<Finished> get() = merge(processor.finished, fromComputer)
 
     fun sendToComputer(id: String) {
         library.update(id) { it.copy(sendToComputer = true, error = null) }
@@ -110,22 +104,24 @@ class Glaud(root: File, val device: Device, val scope: CoroutineScope, openSpeak
      * fails. Returns false if something is still waiting, so call it again later.
      */
     suspend fun sync(findOnNetwork: suspend (Pairing) -> String?): Boolean {
-        val done = Sender(library, findOnNetwork, onNotes = fromComputer::tryEmit, onRefused = { if (models.isReady(ModelCatalog.speech.id)) processHere(it.id) }).run()
+        fun received(finished: Finished) {
+            val id = finished.recording.id
+            if (processor.jobs.value.any { it.recordingId == id && it.step == Step.Transcribe }) processor.cancel(id) // the computer was faster
+            fromComputer.tryEmit(finished)
+        }
+        val done = Sender(library, findOnNetwork, onFinished = ::received, onRefused = { if (speechModel.isReady) processHere(it.id) }).run()
         if (!done) resumeWork()
         return done
     }
 
-    /** Transcribes on this device, and summarizes too if that is switched on and possible. */
+    /** Transcribes on this device. A summary follows if that is switched on and possible. */
     fun processHere(id: String) {
         library.update(id) { it.copy(sendToComputer = false, attempts = if (it.attempts >= Processor.MAX_ATTEMPTS) 0 else it.attempts) }
-        val summarize = library.settings.value.summarizeAutomatically && canSummarize()
-        if (summarize) processor.enqueue(id, Step.Transcribe, Step.Summarize) else processor.enqueue(id, Step.Transcribe)
+        processor.enqueue(id, Step.Transcribe)
     }
 
     /** What to ask a chat app that gets the audio itself, for when there is no transcript. */
-    fun audioPrompt(id: String): String? = library.get(id)?.let { buildSummaryPrompt(it, "", Stage.Audio) }
-
-    fun canSummarize() = library.settings.value.ownServer != null || models.isReady(device.localModel.files.id)
+    fun audioPrompt(id: String): String? = library.get(id)?.let(::buildAudioPrompt)
 
     /** The full prompt and transcript, ready to paste into any chat app. */
     fun exportPrompt(id: String): String? {

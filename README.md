@@ -62,7 +62,7 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to get started and how we work
 - [docs/PLAN.md](docs/PLAN.md): decisions, status and what comes next
 - [docs/DEVELOPING.md](docs/DEVELOPING.md): setup, tests and how the parts fit
-- [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md): which models were tested, and how they did
+- [localModels](localModels/README.md): which models were tested, and how they did
 
 ## Built on
 

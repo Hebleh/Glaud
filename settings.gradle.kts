@@ -35,5 +35,9 @@ dependencyResolutionManagement {
     }
 }
 
-include(":shared", ":androidApp", ":desktopApp", ":llama")
-project(":llama").projectDir = file("native/llama")
+include(":shared", ":androidApp", ":desktopApp")
+
+// Local models are an extra. Without them, or with -PlocalModels=false, everything else builds and works the same.
+if (file("localModels").isDirectory && providers.gradleProperty("localModels").orNull != "false") {
+    include(":localModels", ":localModels:llama")
+}

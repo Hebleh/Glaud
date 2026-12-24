@@ -144,12 +144,14 @@ object Relay {
 
 /**
  * What is in the relay for one recording. The parts come first and [job] last, so a job is always complete. The computer
- * turns it into [taken], and later into [result]. The length of the audio is in every name, because a recording can be
- * continued after it was sent, and the two versions must not be mixed up.
+ * turns it into [taken], and later into [result]. If a summary is still being written, the [transcript] goes ahead. The
+ * length of the audio is in every name, because a recording can be continued after it was sent, and the two versions
+ * must not be mixed up.
  */
 class RelayFiles(val id: String, val audioBytes: Long) {
     val job = "$id.job-$audioBytes"
     val taken = "$id.taken-$audioBytes"
+    val transcript = "$id.transcript-$audioBytes"
     val result = "$id.result-$audioBytes"
 
     /** Parts are numbered from zero. */

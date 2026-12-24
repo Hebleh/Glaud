@@ -23,7 +23,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,8 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.glaud.Segment
 import app.glaud.Speaker
+import app.glaud.Step
 import app.glaud.Transcript
-import app.glaud.ai.Step
 import app.glaud.formatTimestamp
 import app.glaud.store.Library
 import app.glaud.store.LibraryItem
@@ -89,7 +88,10 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
             }
         }
         job?.let { item { JobProgress(it.progress) { model.glaud.processor.cancel(id) } } }
-        item.recording.error?.takeIf { job == null }?.let { error -> item { ErrorCard(error) } }
+        if (job == null) {
+            item.recording.error?.let { error -> item { ErrorCard(error) } }
+            item.recording.summaryError?.let { error -> item { Hint("The summary did not work out: $error") } }
+        }
         item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
 
         if (summary != null && transcript != null) {
@@ -141,6 +143,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
 private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, busy: Boolean, onDelete: () -> Unit) {
     val id = item.recording.id
     val settings by model.glaud.library.settings.collectAsState()
+    val localModel = model.glaud.localModels?.ready?.collectAsState()?.value == true
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // The text can be shared as soon as it exists, even while speakers are still being told apart.
         if (item.recording.durationMs != null) {
@@ -155,7 +158,7 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
             } else {
                 Button(onClick = { model.sendToChat(id) }) { Text("Summarize in ${settings.chatApp.label}") }
                 OutlinedButton(onClick = { model.sendFileToChat(id) }) { Text(if (model.platform.isPhone) "Share as one file" else "Copy as one file") }
-                if (!busy) OutlinedButton(onClick = { model.glaud.processor.enqueue(id, Step.Summarize) }) {
+                if (localModel && !busy) OutlinedButton(onClick = { model.glaud.processor.enqueue(id, Step.Summarize) }) {
                     Text(if (item.hasSummary) "Summarize again" else "Summarize on this device")
                 }
                 OutlinedButton(onClick = {
@@ -236,21 +239,4 @@ private fun SegmentRow(
             color = if (playing) MaterialTheme.colorScheme.primary else Color.Unspecified,
         )
     }
-}
-
-@Composable
-internal fun TextDialog(title: String, initial: String, label: String, onDismiss: () -> Unit, note: String? = null, onSave: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = true)
-                note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(text); onDismiss() }) { Text("Save") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
 }

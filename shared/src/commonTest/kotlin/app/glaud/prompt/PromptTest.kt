@@ -1,0 +1,69 @@
+package app.glaud.prompt
+
+import app.glaud.Segment
+import app.glaud.Speaker
+import app.glaud.Transcript
+import app.glaud.store.Gap
+import app.glaud.store.Mark
+import app.glaud.store.Recording
+import app.glaud.store.RecordingKind
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PromptTest {
+    private val recording = Recording("20260901-090000-abcd", "Biology 101", RecordingKind.Class, 1_756_700_000_000)
+
+    @Test
+    fun markedMomentsAreStarred() {
+        val transcript = Transcript(listOf(Segment(0, 4_000, "Intro.", 0), Segment(5_000, 9_000, "Know this.", 0)), listOf(Speaker(0, "Dr. Lee")))
+        val lines = transcriptLines(transcript, listOf(Mark(6_000, "on the exam")))
+        assertEquals(listOf("[00:00] Dr. Lee: Intro.", "★ [00:05] Dr. Lee: Know this. (listener's note: on the exam)"), lines)
+        assertContains(buildSummaryPrompt(recording, lines.joinToString("\n")), "Cover every one of them")
+        assertFalse("★" in buildSummaryPrompt(recording, "nothing marked"))
+    }
+
+    @Test
+    fun namesWhatWasNotRecorded() {
+        val transcript = Transcript(listOf(Segment(0, 5_000, "Before"), Segment(60_000, 65_000, "After")))
+        assertEquals(
+            listOf("[00:00] Before", "[00:06] (02:00 not recorded here)", "[01:00] After"),
+            transcriptLines(transcript, emptyList(), listOf(Gap(6_000, 120_000))),
+        )
+    }
+
+    @Test
+    fun aChatAppCanWorkFromTheAudioAlone() {
+        val prompt = buildAudioPrompt(recording.copy(marks = listOf(Mark(65_000))))
+        assertContains(prompt, "The attached recording is a class I attended.")
+        assertContains(prompt, "01:05")
+        assertContains(prompt, "## Transcript")
+        assertFalse("<text>" in prompt)
+    }
+
+    @Test
+    fun findsTheRightPassage() {
+        val other = recording.copy(id = "20260902-090000-abcd", title = "Economics")
+        val passages = PassageSearch.passagesOf(recording, Transcript(listOf(Segment(0, 1, "The deadline for the lab report is Friday."), Segment(2, 3, "Mitochondria produce energy.")))) +
+            PassageSearch.passagesOf(other, Transcript(listOf(Segment(0, 1, "Inflation is a rise in prices."))))
+        val search = PassageSearch(passages)
+        assertEquals("Biology 101", search.find("When are the deadlines for reports?").first().recording.title)
+        assertEquals("Economics", search.find("what is inflation").single().recording.title)
+        assertTrue(search.find("what is the").isEmpty())
+        assertTrue(PassageSearch(emptyList()).find("anything").isEmpty())
+        assertContains(buildQuestionPrompt("Why?", passages), "[2] Economics")
+    }
+
+    @Test
+    fun findsMisheardTechnicalWords() {
+        // What a real lecture transcript contained where the professor said "exergonic" and "endergonic".
+        val lecture = listOf("An exagonic reaction has a negative delta G.", "Cellulose is a polymer in plants.", "Blood type O is the universal donor.")
+        val search = PassageSearch(lecture.flatMap { PassageSearch.passagesOf(recording, Transcript(listOf(Segment(0, 1, it)))) })
+        assertContains(search.find("What does exergonic mean?").first().text, "exagonic")
+        assertEquals(1, search.find("What is cellulose?").size)
+        assertEquals(2, PassageSearch.editDistance("exergonic", "exagonic", limit = 2))
+        assertEquals(3, PassageSearch.editDistance("exergonic", "polymer", limit = 2))
+    }
+}

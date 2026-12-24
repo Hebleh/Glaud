@@ -16,7 +16,10 @@ val llama = configurations.create("llama") { isCanBeConsumed = false }
 
 dependencies {
     implementation(project(":shared"))
-    llama(project(":llama", if (os.isMacOsX) "macos" else "windows"))
+    if (findProject(":localModels") != null) {
+        runtimeOnly(project(":localModels"))
+        llama(project(":localModels:llama", if (os.isMacOsX) "macos" else "windows"))
+    }
     implementation(libs.compose.ui)
     implementation(libs.coroutines.swing)
     implementation(libs.zxing.core)

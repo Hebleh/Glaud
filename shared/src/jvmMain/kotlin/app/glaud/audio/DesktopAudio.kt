@@ -87,12 +87,10 @@ object CaptureHelper {
     val isWindows = System.getProperty("os.name").startsWith("Windows")
     val isMac = System.getProperty("os.name").startsWith("Mac")
 
-    /** A program packaged with the app. */
-    fun packaged(name: String): File? = System.getProperty("compose.application.resources.dir")
-        ?.let { File(it, if (isWindows) "$name.exe" else name) }
-        ?.takeIf { it.exists() }
+    /** The folder with the programs that are packaged with the app. */
+    val programs = File(System.getProperty("compose.application.resources.dir") ?: ".")
 
-    private val file: File? = packaged("glaud-capture")
+    private val file: File? = File(programs, if (isWindows) "glaud-capture.exe" else "glaud-capture").takeIf { it.exists() }
 
     val isAvailable: Boolean get() = file != null
 

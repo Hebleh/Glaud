@@ -9,17 +9,12 @@ enum class ChatApp(val label: String, val url: String) {
     Claude("Claude", "https://claude.ai/new"),
 }
 
-/** A model server of the user's own, such as LM Studio on the PC at home. Anything with the OpenAI chat API will do. */
-@Serializable
-data class OwnServer(val address: String, val model: String, val key: String = "", val contextTokens: Int = 32_000)
-
 @Serializable
 data class Settings(
     val defaultKind: RecordingKind = RecordingKind.Class,
     val chatApp: ChatApp = ChatApp.Gemini,
-    /** Computers only: does the summaries and answers instead of the model on this device whenever it can be reached. */
-    val ownServer: OwnServer? = null,
     val transcribeAutomatically: Boolean = true,
+    /** With a local model, if there is one. */
     val summarizeAutomatically: Boolean = true,
     val labelSpeakers: Boolean = true,
     /**

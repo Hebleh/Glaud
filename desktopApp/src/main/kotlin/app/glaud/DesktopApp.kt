@@ -3,9 +3,6 @@ package app.glaud
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.glaud.ai.ModelCatalog
-import app.glaud.ai.local.Device
-import app.glaud.ai.local.LocalModel
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.SpeakerSink
 import app.glaud.audio.exportWav
@@ -14,6 +11,7 @@ import app.glaud.audio.importAudioFile
 import app.glaud.audio.keepAwake
 import app.glaud.audio.openDesktopSource
 import app.glaud.store.ChatApp
+import app.glaud.store.ModelState
 import app.glaud.store.RecordingKind
 import app.glaud.sync.Pairing
 import app.glaud.sync.Receiver
@@ -63,11 +61,10 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     // A failure in one job must not take down the app, which may be recording.
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> model.message = e.message ?: "$e" })
     private val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
-    private val llama = CaptureHelper.packaged("llama/llama-server") ?: File("llama-server")
-    val glaud: Glaud = Glaud(root, Device(threads, llama, LocalModel.forComputer(memoryBytes())), scope, ::SpeakerSink)
+    val glaud: Glaud = Glaud(root, Device(isPhone = false, threads, memoryBytes(), CaptureHelper.programs), scope, ::SpeakerSink)
     val model: AppModel = AppModel(glaud, this)
     private val identity by lazy { ReceiverIdentity(root) }
-    private val receiver = Receiver(glaud.library, glaud.processor, glaud::canSummarize)
+    private val receiver = Receiver(glaud.library, glaud.processor)
     private var server by mutableStateOf<SyncServer?>(null)
     override var relayProblem: String? by mutableStateOf(null)
         private set
@@ -83,7 +80,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
             glaud.library.emptyOldTrash()
             glaud.library.reserveSpace()
         }
-        scope.launch { glaud.models.states.map { it[ModelCatalog.speech.id] }.distinctUntilChanged().collect { glaud.resumeWork() } }
+        scope.launch { glaud.speechModel.state.map { it == ModelState.Ready }.distinctUntilChanged().collect { glaud.resumeWork() } }
         scope.launch {
             glaud.library.settings.map { it.receiveFromPhone }.distinctUntilChanged().collect { on -> receiveFromPhone(on) }
         }

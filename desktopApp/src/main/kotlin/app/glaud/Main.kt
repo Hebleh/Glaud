@@ -107,7 +107,7 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
             }
         }
         LaunchedEffect(Unit) {
-            app.glaud.finished.collect { tray.sendNotification(Notification(it.title, "Your notes are ready.")) }
+            app.glaud.finished.collect { tray.sendNotification(Notification(it.recording.title, it.message)) }
         }
         LaunchedEffect(Unit) {
             if (continued) tray.sendNotification(Notification("Glaud had to restart", "Your recording is running again.", Notification.Type.Warning))

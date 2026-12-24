@@ -1,5 +1,7 @@
 package app.glaud.sync
 
+import app.glaud.Finished
+import app.glaud.Step
 import app.glaud.speech.withNamesFrom
 import app.glaud.store.Library
 import app.glaud.store.Recording
@@ -19,14 +21,14 @@ import kotlinx.coroutines.withContext
  * two, or else through the relay. The recordings themselves always stay here as well.
  *
  * @param findOnNetwork asks the local network where the computer is now, in case its address changed since pairing
- * @param onNotes called when notes have arrived
+ * @param onFinished called when a new transcript or summary has arrived
  * @param onRefused called when the computer has given up on a recording without writing a transcript
  */
 class Sender(
     private val library: Library,
     private val findOnNetwork: suspend (Pairing) -> String? = { null },
     private val openRelay: (Pairing) -> Mailbox? = { pairing -> pairing.relay?.let { Relay.open(it, pairing.token) } },
-    private val onNotes: (Recording) -> Unit = {},
+    private val onFinished: (Finished) -> Unit = {},
     private val onRefused: (Recording) -> Unit = {},
 ) {
     private fun waiting(): List<Recording> = library.items.value.map { it.recording }.filter { it.sendToComputer && it.durationMs != null }
@@ -75,13 +77,13 @@ class Sender(
         val files = runInterruptible { relay.list() }
         for (recording in waiting()) runInterruptible {
             val names = RelayFiles(recording.id, library.audioFile(recording.id).length())
-            if (names.result in files) {
-                val result = try { relay.get(names.result) } catch (_: DamagedFile) { null }
-                if (result != null) save(recording, Library.JSON.decodeFromString(RemoteResult.serializer(), result.decodeToString()))
-                relay.delete(listOf(names.result))
-            } else if (names.job !in files && names.taken !in files) {
-                put(recording, names, relay, files)
+            val answers = listOf(names.transcript, names.result).filter { it in files }
+            for (name in answers) {
+                val answer = try { relay.get(name) } catch (_: DamagedFile) { null }
+                if (answer != null) save(recording, Library.JSON.decodeFromString(RemoteResult.serializer(), answer.decodeToString()))
             }
+            relay.delete(answers)
+            if (answers.isEmpty() && names.job !in files && names.taken !in files) put(recording, names, relay, files)
         }
     }
 
@@ -103,12 +105,21 @@ class Sender(
     }
 
     private fun save(recording: Recording, result: RemoteResult) {
-        if (!result.done) return
-        result.transcript?.let { library.saveTranscript(recording.id, it.withNamesFrom(library.transcript(recording.id))) }
-        result.summary?.let { library.saveSummary(recording.id, it) }
-        val computer = library.settings.value.computer?.name ?: "Your computer"
-        library.update(recording.id) { it.copy(sendToComputer = false, error = result.error?.let { error -> "$computer: $error" }) }
-        if (result.transcript != null) onNotes(recording) else onRefused(recording)
+        val known = library.transcript(recording.id)
+        val transcript = result.transcript?.withNamesFrom(known)
+        val isNew = transcript != null && transcript != known
+        if (isNew) library.saveTranscript(recording.id, transcript)
+        if (result.done) {
+            result.summary?.let { library.saveSummary(recording.id, it) }
+            val computer = library.settings.value.computer?.name ?: "Your computer"
+            fun from(error: String?) = error?.let { "$computer: $it" }
+            library.update(recording.id) { it.copy(sendToComputer = false, error = from(result.error), summaryError = from(result.summaryError)) }
+        }
+        when {
+            result.summary != null -> onFinished(Finished(recording, Step.Summarize))
+            isNew -> onFinished(Finished(recording, Step.Transcribe))
+            result.done && transcript == null -> onRefused(recording)
+        }
     }
 
     private fun stopIfAsked() {

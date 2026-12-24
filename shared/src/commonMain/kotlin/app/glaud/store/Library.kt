@@ -4,10 +4,8 @@ import app.glaud.Transcript
 import app.glaud.audio.OggOpusReader
 import app.glaud.speech.KnownVoice
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -17,7 +15,6 @@ import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -45,8 +42,10 @@ data class Recording(
     val sendToComputer: Boolean = false,
     val error: String? = null,
     val gaps: List<Gap> = emptyList(),
-    /** How often transcribing was started without getting any further. Keeps a crash from repeating forever. */
+    /** How often its transcript or summary was started without getting any further. Keeps a crash from repeating forever. */
     val attempts: Int = 0,
+    /** Why there is no summary from this device. The recording and its transcript are fine. */
+    val summaryError: String? = null,
     val deletedAtMs: Long? = null,
 )
 
@@ -66,17 +65,14 @@ class Library(val root: File) {
     /** Exists while a recording is running. */
     val activeFile = File(root, "active")
     private val reserveFile = File(root, "reserve.bin")
-    private val voicesFile = File(root, "voices.json")
-    private val settingsFile = File(root, "settings.json")
+    private val storedSettings = StoredValue(File(root, "settings.json"), Settings.serializer(), Settings())
+    private val storedVoices = StoredValue(File(root, "voices.json"), ListSerializer(KnownVoice.serializer()), emptyList())
 
     private val _items = MutableStateFlow<List<LibraryItem>>(emptyList())
     val items: StateFlow<List<LibraryItem>> = _items.asStateFlow()
 
-    private val _settings = MutableStateFlow(read(settingsFile, Settings.serializer()) ?: Settings())
-    val settings: StateFlow<Settings> = _settings.asStateFlow()
-
-    private val _voices = MutableStateFlow(read(voicesFile, ListSerializer(KnownVoice.serializer())) ?: emptyList())
-    val voices: StateFlow<List<KnownVoice>> = _voices.asStateFlow()
+    val settings: StateFlow<Settings> get() = storedSettings.value
+    val voices: StateFlow<List<KnownVoice>> get() = storedVoices.value
 
     private val _trash = MutableStateFlow<List<Recording>>(emptyList())
 
@@ -111,7 +107,7 @@ class Library(val root: File) {
     /** Remembers which recording is running, so that it can be continued if the app dies. */
     fun setActive(id: String?) {
         interrupted = null
-        if (id == null) activeFile.delete() else writeAtomically(activeFile, id)
+        if (id == null) activeFile.delete() else activeFile.writeAtomically(id)
     }
 
     /** Sets aside enough room for about two more hours of audio, for when the storage fills up during a class. */
@@ -152,7 +148,7 @@ class Library(val root: File) {
     @Synchronized
     fun add(recording: Recording) {
         dir(recording.id).mkdirs()
-        write(metaFile(recording.id), Recording.serializer(), recording)
+        metaFile(recording.id).writeJson(Recording.serializer(), recording)
         refresh()
     }
 
@@ -168,7 +164,7 @@ class Library(val root: File) {
     @Synchronized
     fun delete(id: String) {
         val recording = get(id) ?: return
-        write(metaFile(id), Recording.serializer(), recording.copy(deletedAtMs = System.currentTimeMillis(), sendToComputer = false))
+        metaFile(id).writeJson(Recording.serializer(), recording.copy(deletedAtMs = System.currentTimeMillis(), sendToComputer = false))
         trashDir.mkdirs()
         File(trashDir, id).deleteRecursively() // an earlier version, if it was sent here again after being deleted
         Files.move(dir(id).toPath(), File(trashDir, id).toPath())
@@ -179,7 +175,7 @@ class Library(val root: File) {
     fun restore(id: String) {
         require(ID_PATTERN.matches(id)) { "Invalid recording id" }
         Files.move(File(trashDir, id).toPath(), dir(id).toPath())
-        read(metaFile(id), Recording.serializer())?.let { add(it.copy(deletedAtMs = null)) }
+        metaFile(id).readJson(Recording.serializer())?.let { add(it.copy(deletedAtMs = null)) }
         refresh()
     }
 
@@ -201,17 +197,17 @@ class Library(val root: File) {
     fun emptyOldTrash() {
         val limit = System.currentTimeMillis() - KEEP_DELETED_DAYS * 24 * 3_600_000L
         for (folder in trashDir.listFiles().orEmpty()) {
-            val deletedAt = read(File(folder, "recording.json"), Recording.serializer())?.deletedAtMs ?: continue
+            val deletedAt = File(folder, "recording.json").readJson(Recording.serializer())?.deletedAtMs ?: continue
             if (deletedAt < limit) deleteForever(folder.name)
         }
     }
 
-    fun transcript(id: String): Transcript? = read(transcriptFile(id), Transcript.serializer())
+    fun transcript(id: String): Transcript? = transcriptFile(id).readJson(Transcript.serializer())
 
     @Synchronized
     fun saveTranscript(id: String, transcript: Transcript) {
         if (!dir(id).exists()) return
-        write(transcriptFile(id), Transcript.serializer(), transcript)
+        transcriptFile(id).writeJson(Transcript.serializer(), transcript)
         refresh()
     }
 
@@ -220,7 +216,7 @@ class Library(val root: File) {
     @Synchronized
     fun saveSummary(id: String, summary: String) {
         if (!dir(id).exists()) return
-        writeAtomically(summaryFile(id), summary)
+        summaryFile(id).writeAtomically(summary)
         refresh()
     }
 
@@ -232,42 +228,29 @@ class Library(val root: File) {
         val speaker = transcript.speakers.find { it.id == speakerId } ?: return
         saveTranscript(id, transcript.copy(speakers = transcript.speakers.map { if (it.id == speakerId) it.copy(name = clean) else it }))
         if (clean != null && speaker.voiceprint.isNotEmpty()) {
-            saveVoices(_voices.value.filterNot { it.name.equals(clean, ignoreCase = true) } + KnownVoice(clean, speaker.voiceprint))
+            storedVoices.update { known -> known.filterNot { it.name.equals(clean, ignoreCase = true) } + KnownVoice(clean, speaker.voiceprint) }
         }
     }
 
     /** Adds voices named on another device, without overwriting ones named here. */
-    @Synchronized
     fun addVoices(voices: List<KnownVoice>) {
-        val new = voices.filter { incoming -> _voices.value.none { it.name.equals(incoming.name, ignoreCase = true) } }
-        if (new.isNotEmpty()) saveVoices(_voices.value + new)
+        if (voices.isNotEmpty()) storedVoices.update { known -> known + voices.filter { new -> known.none { it.name.equals(new.name, ignoreCase = true) } } }
     }
 
-    fun forgetVoice(name: String) = saveVoices(_voices.value.filterNot { it.name == name })
+    fun forgetVoice(name: String) = storedVoices.update { known -> known.filterNot { it.name == name } }
 
-    @Synchronized
-    private fun saveVoices(voices: List<KnownVoice>) {
-        write(voicesFile, ListSerializer(KnownVoice.serializer()), voices)
-        _voices.value = voices
-    }
-
-    @Synchronized
-    fun updateSettings(change: (Settings) -> Settings) {
-        val changed = change(_settings.value)
-        write(settingsFile, Settings.serializer(), changed)
-        _settings.value = changed
-    }
+    fun updateSettings(change: (Settings) -> Settings) = storedSettings.update(change)
 
     /** Recordings with no duration were cut short. Their audio is still good up to the last second. */
     private fun recoverInterrupted() {
         for (folder in recordingsDir.listFiles().orEmpty()) {
             val id = folder.name.takeIf(ID_PATTERN::matches) ?: continue
-            val known = read(metaFile(id), Recording.serializer())
+            val known = metaFile(id).readJson(Recording.serializer())
             if (known?.durationMs != null) continue
             try {
                 val audio = audioFile(id)
                 val duration = if (audio.exists()) OggOpusReader.durationMs(audio) else 0
-                if (duration > 0) write(metaFile(id), Recording.serializer(), (known ?: rebuild(id)).copy(durationMs = duration))
+                if (duration > 0) metaFile(id).writeJson(Recording.serializer(), (known ?: rebuild(id)).copy(durationMs = duration))
             } catch (_: IOException) {
                 // Leaves the files alone. The next start tries again.
             }
@@ -281,30 +264,15 @@ class Library(val root: File) {
         return Recording(id, "Recovered, ${defaultTitle(RecordingKind.Class, started)}", RecordingKind.Class, started.toEpochMilli())
     }
 
-    private fun readAll() = recordingsDir.listFiles().orEmpty().mapNotNull { read(File(it, "recording.json"), Recording.serializer()) }
+    private fun readAll() = recordingsDir.listFiles().orEmpty().mapNotNull { File(it, "recording.json").readJson(Recording.serializer()) }
 
     @Synchronized
     private fun refresh() {
         _items.value = readAll().sortedByDescending { it.createdAtMs }.map {
             LibraryItem(it, transcriptFile(it.id).exists(), summaryFile(it.id).exists())
         }
-        _trash.value = trashDir.listFiles().orEmpty().mapNotNull { read(File(it, "recording.json"), Recording.serializer()) }
+        _trash.value = trashDir.listFiles().orEmpty().mapNotNull { File(it, "recording.json").readJson(Recording.serializer()) }
             .sortedByDescending { it.deletedAtMs }
-    }
-
-    private fun <T> read(file: File, serializer: KSerializer<T>): T? =
-        if (file.exists()) runCatching { JSON.decodeFromString(serializer, file.readText()) }.getOrNull() else null
-
-    private fun <T> write(file: File, serializer: KSerializer<T>, value: T) =
-        writeAtomically(file, JSON.encodeToString(serializer, value))
-
-    private fun writeAtomically(file: File, text: String) {
-        val temp = File(file.parentFile, "${file.name}.tmp")
-        FileOutputStream(temp).use {
-            it.write(text.encodeToByteArray())
-            it.fd.sync() // otherwise a dead battery can leave an empty file under the final name
-        }
-        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
     companion object {

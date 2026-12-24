@@ -1,0 +1,107 @@
+package app.glaud.local
+
+import app.glaud.Segment
+import app.glaud.Transcript
+import app.glaud.store.Recording
+import app.glaud.store.RecordingKind
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+
+class SummarizerTest {
+    private val recording = Recording("20260901-090000-abcd", "Biology 101", RecordingKind.Class, 1_756_700_000_000)
+
+    private class FakeModel(override val contextTokens: Int = 16_384, val tasks: String = "None") : LanguageModel {
+        val prompts = ArrayList<String>()
+        override suspend fun generate(prompt: String, maxTokens: Int, onReading: (Float) -> Unit, onText: (String) -> Unit): String {
+            prompts += prompt
+            onReading(1f)
+            return if ("answer only: None" in prompt) tasks else if ("on this part only" in prompt) "- a note" else "## Overview\nDone"
+        }
+        override fun close() = Unit
+    }
+
+    private fun lecture(minutes: Int) = Transcript(
+        List(minutes * 3) { Segment(it * 20_000L, it * 20_000L + 19_000, "Sentence number $it. " + "The cell makes energy in this way. ".repeat(6)) },
+    )
+
+    @Test
+    fun aRecordingThatFitsIsSummarizedInOneGo() = runBlocking {
+        val model = FakeModel()
+        assertEquals("## Overview\nDone", Summarizer(model).summarize(recording, lecture(30)))
+        assertEquals(2, model.prompts.size) // the tasks, then the summary
+        assertContains(model.prompts.last(), "exam hints")
+        // The same start lets the second prompt reuse what the model read for the first.
+        val shared = model.prompts[0].commonPrefixWith(model.prompts[1])
+        assertContains(shared, "Sentence number 89.")
+    }
+
+    @Test
+    fun tasksReplaceWhateverTheSummarySaidAboutThem() = runBlocking {
+        val tasks = "Here is the list:\n- [ ] Problem set, due at three (48:21)\n* Read chapter 7\n1. Midterm tomorrow night"
+        assertEquals(
+            "## Overview\nDone\n\n## To do and exam hints\n- [ ] Problem set, due at three (48:21)\n- [ ] Read chapter 7\n- [ ] Midterm tomorrow night",
+            Summarizer(FakeModel(tasks = tasks)).summarize(recording, lecture(10)),
+        )
+        val summary = "## Overview\nHi\n## To do and exam hints\nNo assignments were mentioned.\n## Review questions\n1. Why?"
+        assertEquals(
+            "## Overview\nHi\n## To do and exam hints\n- [ ] Midterm\n\n## Review questions\n1. Why?",
+            Summarizer.withTasks(summary, listOf("- [ ] Midterm"), "To do and exam hints"),
+        )
+        for (nothing in listOf("None", "None.", "- None", "- [ ] None.")) assertEquals(emptyList(), Summarizer.tasksIn(nothing))
+    }
+
+    @Test
+    fun fillerIsNotATask() {
+        val answer = """
+            Here are the tasks:
+            - [ ] Lab report, due Friday (12:30)
+            2. Read chapter 7 (48:10)
+            - [ ] No specific homework or reading assignments were mentioned in the transcript
+            * None.
+            - No laptops in the exam (50:00)
+        """.trimIndent()
+        assertEquals(
+            listOf("- [ ] Lab report, due Friday (12:30)", "- [ ] Read chapter 7 (48:10)", "- [ ] No laptops in the exam (50:00)"),
+            Summarizer.tasksIn(answer),
+        )
+    }
+
+    @Test
+    fun smallComputersGetTheSmallModel() {
+        assertEquals(LocalModel.phone, LocalModel.forComputer(8_500_000_000))
+        assertEquals(LocalModel.computer, LocalModel.forComputer(17_000_000_000)) // a 16 GB laptop
+        assertEquals(8_192, LocalModel.computer.contextFor(5_000))
+        assertEquals(24_576, LocalModel.computer.contextFor(60_000))
+    }
+
+    @Test
+    fun longLecturesAreSplitWithoutLosingAnything() {
+        for (contextTokens in listOf(8_192, 16_384)) runBlocking {
+            val model = FakeModel(contextTokens)
+            val progress = ArrayList<Float>()
+            Summarizer(model).summarize(recording, lecture(180)) { progress += it }
+            val parts = model.prompts.filter { "on this part only" in it }
+            assertTrue(parts.size in 4..20, "${parts.size} parts")
+            repeat(540) { n -> assertEquals(1, parts.count { "Sentence number $n." in it }, "sentence $n") }
+            assertEquals(parts.size, model.prompts.count { "answer only: None" in it })
+            assertTrue(model.prompts.all { it.length / 4 < contextTokens - Summarizer.ANSWER_TOKENS })
+            assertContains(model.prompts.last(), "Combine the notes")
+            assertEquals(progress.sorted(), progress)
+            assertEquals(1f, progress.last())
+        }
+    }
+
+    @Test
+    fun formulasBecomePlainText() {
+        // All taken from summaries of a real lecture, except the prices.
+        assertEquals("**ΔG** (ΔG < 0)", plainFormulas("**$\\Delta G$** ($\\Delta G < 0$)"))
+        assertEquals("Glucose (C₆H₁₂O₆)", plainFormulas("Glucose ($\\text{C}_6\\text{H}_{12}\\text{O}_6$)"))
+        assertEquals("by 10⁶ to 10¹⁰ fold", plainFormulas("by $10^6$ to $10^{10}$ fold"))
+        assertEquals("A → B → C", plainFormulas("A $\\rightarrow$ B $\\rightarrow$ C"))
+        assertEquals("x = (-b ± √(b² - 4ac))/2a", plainFormulas("\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$"))
+        assertEquals("costs $5, or $10 with lab_kit", plainFormulas("costs $5, or $10 with lab_kit"))
+    }
+}

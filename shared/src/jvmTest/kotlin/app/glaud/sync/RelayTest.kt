@@ -1,16 +1,16 @@
 package app.glaud.sync
 
+import app.glaud.FakeLocalModels
+import app.glaud.Processor
 import app.glaud.Segment
 import app.glaud.Speaker
+import app.glaud.Step
 import app.glaud.Transcript
-import app.glaud.ai.Engines
-import app.glaud.ai.LanguageModel
-import app.glaud.ai.Processor
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
-import app.glaud.speech.Checkpoint
 import app.glaud.store.Library
+import app.glaud.store.Recording
 import app.glaud.store.RecordingKind
 import java.io.File
 import java.io.IOException
@@ -25,6 +25,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,19 +53,16 @@ class RelayTest {
     private val phone = Library(File(root, "phone").apply { mkdirs() })
     private val computer = Library(File(root, "computer").apply { mkdirs() })
 
-    /** The transcript says how long the audio was, to tell versions of a recording apart. */
-    private val engines = object : Engines {
-        override fun transcribe(audio: File, labelSpeakers: Boolean, checkpoint: Checkpoint, onText: (Transcript) -> Unit, onProgress: (Float) -> Unit): Transcript {
-            val seconds = OggOpusReader.durationMs(audio) / 1_000
-            return Transcript(listOf(Segment(0, 1_000, "$seconds seconds", speaker = 0)), listOf(Speaker(0, voiceprint = listOf(1f, 0f))))
-        }
-        override suspend fun openLanguageModel(textTokens: Int) = object : LanguageModel {
-            override val contextTokens = 16_384
-            override suspend fun generate(prompt: String, maxTokens: Int, onReading: (Float) -> Unit, onText: (String) -> Unit) = "A summary"
-            override fun close() = Unit
-        }
+    private var maySummarize = CompletableDeferred(Unit)
+    private val models = object : FakeLocalModels() {
+        override suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit) = "A summary".also { maySummarize.await() }
     }
-    private val processor = Processor(computer, engines, MutableStateFlow(false), scope)
+
+    /** The transcript says how long the audio was, to tell versions of a recording apart. */
+    private val processor = Processor(computer, MutableStateFlow(false), scope, { audio, _, _, _, _ ->
+        val seconds = OggOpusReader.durationMs(audio) / 1_000
+        Transcript(listOf(Segment(0, 1_000, "$seconds seconds", speaker = 0)), listOf(Speaker(0, voiceprint = listOf(1f, 0f))))
+    }) { models }
     private val receiver = Receiver(computer, processor)
     private val identity = ReceiverIdentity(computer.root)
     private val memory = Memory()
@@ -113,6 +111,30 @@ class RelayTest {
         assertEquals("A summary", phone.summary(id))
         assertFalse(phone.get(id)!!.sendToComputer)
         assertEquals(emptySet(), memory.files.keys, "nothing stays behind")
+    }
+
+    @Test
+    fun theTranscriptDoesNotWaitForTheSummary() {
+        maySummarize = CompletableDeferred()
+        val id = recordOnPhone(3)
+        val computerSide = RelayReceiver(sealed(), receiver)
+        send()
+        computerSide.poll()
+        runBlocking { withTimeout(5_000) { processor.jobs.first { jobs -> jobs.single().step == Step.Summarize } } }
+        computerSide.poll()
+        assertFalse(send(), "the summary is still missing")
+        assertEquals("3 seconds", phone.transcript(id)?.segments?.single()?.text)
+        assertNull(phone.summary(id))
+        computerSide.poll()
+        assertEquals(1, memory.files.size, "the transcript is not sent again: ${memory.files.keys}")
+        assertFalse(send(), "and the recording is not either")
+        assertEquals(1, memory.files.size)
+        maySummarize.complete(Unit)
+        finishWork()
+        computerSide.poll()
+        assertTrue(send())
+        assertEquals("A summary", phone.summary(id))
+        assertEquals(emptySet(), memory.files.keys)
     }
 
     @Test

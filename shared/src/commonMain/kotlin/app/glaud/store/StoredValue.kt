@@ -1,0 +1,39 @@
+package app.glaud.store
+
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.KSerializer
+
+/** A value that is kept in a JSON file. A missing or damaged file counts as [default]. */
+class StoredValue<T>(private val file: File, private val serializer: KSerializer<T>, default: T) {
+    private val _value = MutableStateFlow(file.readJson(serializer) ?: default)
+    val value: StateFlow<T> = _value.asStateFlow()
+
+    @Synchronized
+    fun update(change: (T) -> T) {
+        val changed = change(_value.value)
+        file.writeJson(serializer, changed)
+        _value.value = changed
+    }
+}
+
+/** Null if the file is missing or damaged. */
+internal fun <T> File.readJson(serializer: KSerializer<T>): T? =
+    if (exists()) runCatching { Library.JSON.decodeFromString(serializer, readText()) }.getOrNull() else null
+
+internal fun <T> File.writeJson(serializer: KSerializer<T>, value: T) = writeAtomically(Library.JSON.encodeToString(serializer, value))
+
+/** The file has either its old content or all of the new one, whatever happens in between. */
+internal fun File.writeAtomically(text: String) {
+    val temp = File(parentFile, "$name.tmp")
+    FileOutputStream(temp).use {
+        it.write(text.encodeToByteArray())
+        it.fd.sync() // otherwise a dead battery can leave an empty file under the final name
+    }
+    Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+}

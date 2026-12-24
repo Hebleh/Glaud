@@ -3,22 +3,16 @@ package app.glaud.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.glaud.Answer
 import app.glaud.Glaud
-import app.glaud.ai.Answer
-import app.glaud.ai.ModelPackage
-import app.glaud.ai.OwnServers
-import app.glaud.ai.PassageSearch
-import app.glaud.ai.buildQuestionPrompt
+import app.glaud.prompt.PassageSearch
+import app.glaud.prompt.buildQuestionPrompt
 import app.glaud.store.ChatApp
-import app.glaud.store.OwnServer
 import app.glaud.store.Recording
 import app.glaud.store.RecordingKind
 import app.glaud.sync.Pairing
 import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String) { Recordings("Recordings"), Ask("Ask"), Settings("Settings") }
@@ -81,11 +75,6 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
     /** How far converting audio for a chat app is. Null while there is nothing to convert. */
     var preparing by mutableStateOf<Float?>(null)
 
-    /** Models on the user's own servers to choose from. Null while not choosing. */
-    var serverModels by mutableStateOf<List<OwnServer>?>(null)
-
-    private val downloads = HashMap<String, Job>()
-
     fun open(id: String) {
         tab = Tab.Recordings
         openRecording = id
@@ -100,32 +89,6 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
         openRecording != null -> true.also { openRecording = null }
         tab != Tab.Recordings -> true.also { tab = Tab.Recordings }
         else -> false
-    }
-
-    fun download(model: ModelPackage) {
-        downloads[model.id] = glaud.scope.launch { glaud.models.download(model) }
-    }
-
-    fun stopDownload(model: ModelPackage) {
-        downloads.remove(model.id)?.cancel()
-    }
-
-    /** Looks on this computer, or at [address] if there is one. */
-    fun findServerModels(address: String? = null, key: String = "") {
-        glaud.scope.launch(Dispatchers.IO) {
-            try {
-                val found = if (address == null) OwnServers.onThisComputer() else OwnServers.modelsAt(address, key.trim())
-                serverModels = found.ifEmpty { null }
-                if (found.isEmpty()) message = "No model server is running there. In LM Studio, start the server on the Developer page."
-            } catch (e: IOException) {
-                message = e.message
-            }
-        }
-    }
-
-    fun useServerModel(server: OwnServer?) {
-        glaud.library.updateSettings { it.copy(ownServer = server) }
-        serverModels = null
     }
 
     fun ask() {

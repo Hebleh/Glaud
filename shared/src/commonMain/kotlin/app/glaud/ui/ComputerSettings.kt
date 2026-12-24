@@ -3,14 +3,11 @@ package app.glaud.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,70 +22,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.glaud.store.Settings
-
-/** The user's own bigger models. */
-@Composable
-internal fun OwnServerSection(model: AppModel, settings: Settings) {
-    Section("Your own models")
-    Hint("Bigger models can write the summaries instead, through LM Studio, Ollama or any other server with an OpenAI-compatible API. While it cannot be reached, Glaud uses its own model.")
-    var entering by remember { mutableStateOf(false) }
-    var editingContext by remember { mutableStateOf(false) }
-    val choices = model.serverModels
-    val server = settings.ownServer
-    if (choices != null) {
-        for (choice in choices) Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(choice.model)
-                Hint(choice.address)
-            }
-            OutlinedButton(onClick = { model.useServerModel(choice) }) { Text("Use") }
-        }
-        TextButton(onClick = { model.serverModels = null }) { Text("Cancel") }
-    } else if (server != null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("${server.model} writes the summaries")
-                Hint("At ${server.address}, reading up to ${server.contextTokens} tokens at once")
-            }
-            TextButton(onClick = { model.useServerModel(null) }) { Text("Stop using it") }
-        }
-        TextButton(onClick = { editingContext = true }) { Text("Change how much it reads") }
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { model.findServerModels() }) { Text("Find on this computer") }
-            TextButton(onClick = { entering = true }) { Text("Enter an address") }
-        }
-    }
-    if (entering) ServerDialog(onDismiss = { entering = false }, onSave = model::findServerModels)
-    if (editingContext && server != null) {
-        TextDialog(
-            "Context length", "${server.contextTokens}", "Tokens", onDismiss = { editingContext = false },
-            note = "Use what the server gives the model. One hour of class is about 13,000 tokens. Longer recordings are read in parts.",
-        ) { text ->
-            val tokens = text.trim().toIntOrNull()
-            if (tokens != null && tokens >= 4_096) model.useServerModel(server.copy(contextTokens = tokens)) else model.message = "Enter a number from 4096 up"
-        }
-    }
-}
-
-@Composable
-private fun ServerDialog(onDismiss: () -> Unit, onSave: (address: String, key: String) -> Unit) {
-    var address by remember { mutableStateOf("") }
-    var key by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Model server") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(address, { address = it }, label = { Text("Address, such as 192.168.1.5:1234") }, singleLine = true)
-                OutlinedTextField(key, { key = it }, label = { Text("Key, if it needs one") }, singleLine = true)
-                Hint("Your transcripts are sent to this address to be summarized.")
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(address, key); onDismiss() }) { Text("Show its models") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
-}
 
 /** On the stronger computer: takes in recordings from other devices. */
 @Composable

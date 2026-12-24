@@ -7,7 +7,6 @@ import app.glaud.audio.CaptureHelper
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.store.Mark
-import app.glaud.store.OwnServer
 import app.glaud.store.RecordingKind
 import app.glaud.sync.Pairing
 import app.glaud.ui.App
@@ -82,12 +81,9 @@ class ScreensTest {
         draw("phone-ask", 630, 1290)
         app.model.tab = Tab.Settings
         draw("computer-settings", 1680, 3000)
-        app.model.serverModels = listOf(OwnServer("http://127.0.0.1:1234/v1", "gemma-4-31b"), OwnServer("http://127.0.0.1:1234/v1", "qwen4-35b-a3b"))
         val home = Pairing("Home PC", listOf("192.168.1.5"), 47_800, "a".repeat(64), "b".repeat(43), relay = "c".repeat(40))
         app.glaud.library.updateSettings { it.copy(computer = home) }
-        draw("computer-settings-choosing", 1680, 3000)
-        app.model.useServerModel(OwnServer("http://127.0.0.1:1234/v1", "gemma-4-31b"))
-        draw("computer-settings-connected", 1680, 3000)
+        draw("computer-settings-paired", 1680, 3000)
         // As if other devices could connect, which a test must not really allow.
         val receiving = AppModel(app.glaud, object : Platform by app { override fun pairing() = home }).apply { tab = Tab.Settings }
         app.glaud.library.updateSettings { it.copy(computer = null) }

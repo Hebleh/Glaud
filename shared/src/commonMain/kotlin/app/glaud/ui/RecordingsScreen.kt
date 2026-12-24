@@ -44,15 +44,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.glaud.ai.Job
-import app.glaud.ai.ModelCatalog
-import app.glaud.ai.ModelState
-import app.glaud.ai.Step
+import app.glaud.Job
+import app.glaud.Step
 import app.glaud.audio.LiveRecording
 import app.glaud.audio.Signal
 import app.glaud.formatTimestamp
 import app.glaud.store.Library
 import app.glaud.store.LibraryItem
+import app.glaud.store.ModelState
 import app.glaud.store.Recording
 import app.glaud.store.RecordingKind
 import java.time.Instant
@@ -66,7 +65,7 @@ fun RecordingsScreen(model: AppModel) {
     val items by model.glaud.library.items.collectAsState()
     val jobs by model.glaud.processor.jobs.collectAsState()
     val live by model.glaud.recorder.live.collectAsState()
-    val models by model.glaud.models.states.collectAsState()
+    val speechModel by model.glaud.speechModel.state.collectAsState()
     val settings by model.glaud.library.settings.collectAsState()
     val trash by model.glaud.library.trash.collectAsState()
     var showTrash by remember { mutableStateOf(false) }
@@ -77,14 +76,14 @@ fun RecordingsScreen(model: AppModel) {
             if (current == null) StartPanel(model) else LivePanel(model, current)
             Spacer(Modifier.height(12.dp))
         }
-        if (models[ModelCatalog.speech.id] != ModelState.Ready && settings.computer == null) {
+        if (speechModel != ModelState.Ready && settings.computer == null) {
             item { SetupHint(model) }
         }
         val finished = items.filter { it.recording.id != live?.id }
         if (finished.isEmpty()) {
             item {
                 Text(
-                    "Recordings appear here, with a transcript and summary.",
+                    "Recordings appear here, with their transcripts.",
                     Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -237,15 +236,12 @@ internal fun dateOf(ms: Long): String =
     DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(ms))
 
 internal fun statusOf(item: LibraryItem, job: Job?): String = when {
-    job?.progress != null -> {
-        val summarizing = job.steps.last() == Step.Summarize && (job.steps.size == 1 || job.progress >= 0.5f)
-        if (summarizing) "Summarizing" else "Transcribing"
-    }
-    job != null -> "In the queue"
+    job?.progress != null -> if (job.step == Step.Transcribe) "Transcribing" else "Transcript ready, summarizing"
+    job?.step == Step.Transcribe -> "In the queue"
     item.recording.error != null -> "Needs attention"
-    item.recording.sendToComputer -> "Waiting for your computer"
     item.hasSummary -> "Summary ready"
     item.hasTranscript -> "Transcript ready"
+    item.recording.sendToComputer -> "Waiting for your computer"
     item.recording.durationMs == null -> "Receiving"
     else -> "Not transcribed"
 }

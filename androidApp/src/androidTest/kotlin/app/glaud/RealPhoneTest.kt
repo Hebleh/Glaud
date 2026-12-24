@@ -5,9 +5,6 @@ import android.net.Uri
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.glaud.ai.ModelCatalog
-import app.glaud.ai.Step
-import app.glaud.ai.local.LlamaServer
 import app.glaud.store.Library
 import app.glaud.store.RecordingKind
 import app.glaud.sync.Pairing
@@ -49,7 +46,7 @@ class RealPhoneTest {
 
     @Test
     fun transcribesOnThePhone() = runBlocking {
-        assumeTrue("no speech model", glaud.models.isReady(ModelCatalog.speech.id))
+        assumeTrue("no speech model", glaud.speechModel.isReady)
         glaud.library.updateSettings { it.copy(computer = null) }
         val id = importClip()
         val started = System.nanoTime()
@@ -59,20 +56,6 @@ class RealPhoneTest {
         val text = glaud.library.transcript(id)!!.toText()
         report("transcribed ${glaud.library.get(id)?.durationMs} ms in ${(System.nanoTime() - started) / 1_000_000} ms: $text")
         assertTrue(text, text.contains("Calvin cycle", ignoreCase = true))
-    }
-
-    /** With `-e model /data/local/tmp/some.gguf` it tries that one instead of the model for phones. */
-    @Test
-    fun runsTheLanguageModel() = runBlocking {
-        val given = InstrumentationRegistry.getArguments().getString("model")?.let(::File)
-        val model = glaud.device.localModel
-        assumeTrue("no language model", given != null || glaud.models.isReady(model.files.id))
-        val started = System.nanoTime()
-        LlamaServer(glaud.device.llama, glaud.device.threads).open(given ?: glaud.models.file(model.files), model, contextTokens = 1_024).use {
-            val answer = it.generate("What is the capital of France? Answer with one word.", 16)
-            report("answered in ${(System.nanoTime() - started) / 1_000_000} ms: $answer")
-            assertTrue(answer, answer.isNotBlank() && (given != null || "Paris" in answer))
-        }
     }
 
     /** The phone's half of the relay, with this test playing the computer. */

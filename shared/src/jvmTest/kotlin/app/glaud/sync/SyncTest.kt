@@ -1,15 +1,16 @@
 package app.glaud.sync
 
+import app.glaud.FakeLocalModels
+import app.glaud.Finished
+import app.glaud.Processor
 import app.glaud.Segment
+import app.glaud.Step
 import app.glaud.Transcript
-import app.glaud.speech.Checkpoint
-import app.glaud.ai.Engines
-import app.glaud.ai.LanguageModel
-import app.glaud.ai.Processor
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.speech.KnownVoice
 import app.glaud.store.Library
+import app.glaud.store.Recording
 import app.glaud.store.RecordingKind
 import java.io.File
 import java.net.InetAddress
@@ -23,12 +24,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
@@ -40,18 +44,13 @@ class SyncTest {
     private val computer = Library(File(root, "computer").apply { mkdirs() })
     private val loopback = InetAddress.getLoopbackAddress()
 
-    private val engines = object : Engines {
-        override fun transcribe(audio: File, labelSpeakers: Boolean, checkpoint: Checkpoint, onText: (Transcript) -> Unit, onProgress: (Float) -> Unit) = Transcript(listOf(Segment(0, 1_000, "Hello from the computer")))
-        override suspend fun openLanguageModel(textTokens: Int) = object : LanguageModel {
-            override val contextTokens = 16_384
-            override suspend fun generate(prompt: String, maxTokens: Int, onReading: (Float) -> Unit, onText: (String) -> Unit) = "A summary"
-            override fun close() = Unit
-        }
+    private var maySummarize = CompletableDeferred(Unit)
+    private val models = object : FakeLocalModels() {
+        override suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit) = "A summary".also { maySummarize.await() }
     }
-    private val processor = Processor(computer, engines, MutableStateFlow(false), scope)
+    private val processor = Processor(computer, MutableStateFlow(false), scope, { _, _, _, _, _ -> Transcript(listOf(Segment(0, 1_000, "Hello from the computer"))) }) { models }
     private val identity = ReceiverIdentity(computer.root)
-    private var hasLanguageModel = true
-    private val server = SyncServer(Receiver(computer, processor) { hasLanguageModel }, identity, bind = loopback, port = 0, announce = false)
+    private val server = SyncServer(Receiver(computer, processor), identity, bind = loopback, port = 0, announce = false)
     private val pairing = server.pairing().copy(hosts = listOf("127.0.0.1"))
 
     @AfterTest
@@ -96,7 +95,7 @@ class SyncTest {
 
     @Test
     fun aComputerWithoutASummaryModelStillReturnsTheTranscript() = runBlocking {
-        hasLanguageModel = false
+        models.ready.value = false
         val id = recordOnPhone(2)
         val client = SyncClient(pairing)
         client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
@@ -105,6 +104,27 @@ class SyncTest {
         assertTrue(result.done && result.transcript != null)
         assertNull(result.summary)
         assertNull(result.error)
+    }
+
+    @Test
+    fun theTranscriptDoesNotWaitForTheSummary() = runBlocking {
+        maySummarize = CompletableDeferred()
+        val id = recordOnPhone(2)
+        phone.update(id) { it.copy(sendToComputer = true) }
+        phone.updateSettings { it.copy(computer = pairing) }
+        SyncClient(pairing).send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
+        withTimeout(5.seconds) { processor.jobs.first { jobs -> jobs.single().step == Step.Summarize } }
+        val news = ArrayList<Finished>()
+        val sending = scope.launch { Sender(phone, onFinished = news::add).run() }
+        withTimeout(5.seconds) { phone.items.first { it.single().hasTranscript } }
+        assertEquals("Hello from the computer", phone.transcript(id)?.segments?.single()?.text)
+        assertTrue(phone.get(id)!!.sendToComputer, "still waiting for the summary")
+        sending.cancel()
+        maySummarize.complete(Unit)
+        withTimeout(5.seconds) { processor.jobs.first { it.isEmpty() } }
+        assertTrue(Sender(phone, onFinished = news::add).run())
+        assertEquals("A summary", phone.summary(id))
+        assertEquals(listOf(Step.Transcribe, Step.Summarize), news.map { it.step })
     }
 
     @Test

@@ -4,7 +4,7 @@ Plaud-style recorder. An Android phone, a Mac or a Windows PC records, transcrib
 
 Read `docs/PLAN.md` for decisions and status, and update it when one changes. Setup and tests are in `docs/DEVELOPING.md`.
 
-**On a Mac, switch to the branch `mac-testing`** and start with `docs/MAC.md` there. Nobody has run the Mac app yet, and it has a known bug that keeps it from recording.
+**On a Mac, start with `docs/MAC.md`.** Nobody has run the Mac app yet, and it has a known bug that keeps it from recording. That page lists everything that is left to do.
 
 ## What matters most
 

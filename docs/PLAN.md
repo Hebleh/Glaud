@@ -22,6 +22,8 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Recording and writing | Two threads with room for 10 minutes of sound between them. The microphone is opened again if it fails | A slow or stuck disk cannot cost any sound. |
 | A full disk | A reserve file is given up, so the recording can continue and close properly | Phones fill up during a class without anyone noticing. |
 | When the app dies | It starts again and continues the same recording. On computers a small helper watches over it | A crash costs about 2 seconds instead of the rest of the class. |
+| Quitting | Refused while recording. Stopping comes first | Cmd+Q, the Dock and logging out of a Mac would end a class by accident. |
+| A hidden window on a Mac | Glaud asks macOS not to slow it down, and keeps 20 seconds of sound in reserve | App Nap can delay a hidden app by seconds. |
 | When no sound comes in | It says so within 10 seconds and again every 3 minutes. The phone vibrates like an alarm, computers show it in the tray, and the transcript notes what is missing | In class the phone is on silent and nobody looks at it. |
 | Phone settings that could stop a recording | A red card on the first screen, and a warning within a second if it happens while recording | Android does not tell the app that it has been restricted. |
 | Which microphone | The phone's own, unless another one is plugged in before starting | Earphones connected later would record a pocket instead of the professor. |
@@ -40,7 +42,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Tasks and deadlines | Asked for separately from the summary | Models overlooked a deadline that was mentioned in passing. |
 | Own models | Any server with an OpenAI-compatible API. With LM Studio, Glaud also loads the model with enough context and unloads it afterwards | A PC with a big graphics card gives far better summaries. |
 | Model delivery | Download on first use, checked against a pinned hash | Too large to ship inside the app. |
-| Computer sound | Small Rust helper using cpal: WASAPI loopback on Windows, Core Audio tap on macOS 14.6+ | Java cannot reach either API. One program covers both. |
+| Computer sound | Small Rust helper using cpal: WASAPI loopback on Windows, Core Audio tap on macOS 14.6+ | Java cannot reach either API. One program covers both. The Mac uses a newer version of cpal, because the released one records a USB headset's microphone instead of the call. |
 | Nothing heard from the computer | Shown while recording, and one notification after a minute | A Mac that was refused the permission sends silence instead of an error, so half a call could be missing without anyone noticing. |
 | When to record it | On for meetings, off for classes, switchable per recording type | Otherwise a video or game running during a lecture would end up in it. |
 | Between devices | HTTPS with a pinned certificate and a token, both carried by the pairing code | Safe on networks nobody controls, such as school Wi-Fi. No account or server. |
@@ -55,7 +57,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 |---|---|
 | Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. **Not yet run on a real phone** |
 | Windows app | Continues within 2 seconds when killed while recording. **No live microphone or full call recorded yet** |
-| Mac app | **Nobody has run it yet**, and most likely it cannot use the microphone. What is left is in [MAC.md](https://github.com/Hebleh/Glaud/blob/mac-testing/docs/MAC.md) on the branch `mac-testing` |
+| Mac app | **Nobody has run it yet**, and most likely it cannot use the microphone. What is left is in [MAC.md](MAC.md) |
 | Transcripts and speakers | Work on Windows and on the emulator |
 | Export to chat apps | Text, file and audio are handed over correctly on the emulator. **Not tried with the real chat apps** |
 | Local summaries | Work on Windows. On the emulator the engine ran with a tiny model. **Not tried on a phone or a Mac** |
@@ -83,7 +85,7 @@ An earlier version of this page said that the first summaries covered the lectur
 ## Next
 
 1. Record a whole class on the OnePlus 15 while using other apps. Done when it has no gaps.
-2. Run the Mac app, including a call.
+2. Work through [MAC.md](MAC.md), including a call.
 3. Set up the relay with a real Google account, and send a recording from school Wi-Fi.
 4. Measure the summary models on the phone, then follow the list in [localModels](../localModels/README.md#what-to-try-next).
 5. Per-course word lists, so technical terms are recognized as they are spoken.

@@ -7,7 +7,7 @@
 - Rust, for the helper in `native/capture`. Without it everything still builds, but computers only record the microphone, and Glaud does not restart by itself after a crash.
 - Node 20 or later, only for the relay's tests.
 
-On a Mac:
+On a Mac, follow [MAC.md](MAC.md), which has a known bug to fix first. In short:
 
 ```bash
 xcode-select --install
@@ -28,6 +28,7 @@ macOS asks for microphone and system-audio access on the first recording. It tie
 | `gradlew :androidApp:connectedDebugAndroidTest` | Recording with the screen off, and how summaries look, on an emulator | 1 min |
 | `scripts/torture-recording.sh emulator-5554` | Kills, crashes, restarts and fills up an emulator while it records | 3 min |
 | `scripts/stress-recording.sh <serial> 10` | Records while the phone browses, plays videos, rotates, goes offline and more, then checks that nothing is missing. **Safe on a real phone** | 10 min, or what you ask for |
+| `scripts/check-mac.sh` | Builds the Mac app, then has it record silence while it is killed, asked to quit and opened twice. Only on a Mac, where it has not run yet | Not measured |
 
 `connectedDebugAndroidTest` uninstalls the app when it finishes, **which deletes its recordings**. The torture script wipes the app's data, and refuses to run on a real phone. Use an emulator for both.
 
@@ -76,7 +77,7 @@ For the relay, run `node relay/test/serve.mjs <secret>` with the secret that `Re
 | Recording that survives trouble | `RecordingEngine.kt`, `Recorder.kt` and `OggOpus.kt` in `shared/.../audio`. The phone's service is `GlaudService.kt`, with `Recovery.kt` and `SecondCopy.kt` next to it |
 | When to warn someone | `RecordingWatch.kt`. Phones show it with `Alerts.kt`, computers in the tray |
 | Microphones | `PhoneAudio.kt` and `DesktopAudio.kt` |
-| Computer sound, and restarting after a crash | `native/capture`, a small Rust program |
+| Computer sound, and restarting after a crash | `native/capture`, a small Rust program. On a Mac it is built from `native/capture/macos`, with a newer version of its library |
 | Speech and speakers | `shared/.../speech` |
 | What is done when, one thing at a time | `Processor.kt`. Recordings come first, then transcripts, then summaries |
 | What chat apps are asked, and finding passages for a question | `shared/.../prompt` |

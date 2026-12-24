@@ -30,7 +30,7 @@ There are no downloads yet, so you build it yourself. [Set up your computer](CON
 |---|---|---|
 | Phone | `.\gradlew.bat :androidApp:installRelease` | Installs on a phone connected with USB debugging on. Needs Android 14 |
 | Windows | `.\gradlew.bat :desktopApp:packageMsi` | Installer in `desktopApp/build/compose/binaries` |
-| Mac | `./gradlew :desktopApp:packageDmg` | Disk image in the same folder. Needs an Apple chip and macOS 14.6. **Not ready:** a known bug most likely keeps it from recording. The [`mac-testing` branch](https://github.com/Hebleh/Glaud/tree/mac-testing) has [a guide](https://github.com/Hebleh/Glaud/blob/mac-testing/docs/MAC.md) to finish it |
+| Mac | `./gradlew :desktopApp:packageDmg` | Disk image in the same folder. Has to be run on a Mac with an Apple chip and macOS 14.6. **Read [docs/MAC.md](docs/MAC.md) first** |
 
 ## First steps
 
@@ -71,6 +71,7 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to get started and how we work
 - [docs/PLAN.md](docs/PLAN.md): decisions, status and what comes next
 - [docs/DEVELOPING.md](docs/DEVELOPING.md): setup, tests and how the parts fit
+- [docs/MAC.md](docs/MAC.md): what is left to do on a Mac
 - [localModels](localModels/README.md): which models were tested, and how they did
 
 ## Built on

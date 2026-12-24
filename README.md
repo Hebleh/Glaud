@@ -24,7 +24,7 @@ A Plaud-style recorder for hardware you already own. Record a class or meeting o
 
 ## Install
 
-There are no downloads yet, so you build it yourself. You need the Android SDK (installing Android Studio is the easiest way), and [Rust](https://rustup.rs) if you want to record calls. Gradle downloads the rest.
+There are no downloads yet, so you build it yourself. [Set up your computer](CONTRIBUTING.md#get-it-running) for it first, which takes a few minutes.
 
 | Device | Command | Result |
 |---|---|---|

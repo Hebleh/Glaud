@@ -4,14 +4,15 @@ Welcome! This gets you from nothing to a first change.
 
 ## Get it running
 
-1. Install [Android Studio](https://developer.android.com/studio), which brings the Android SDK, and [Rust](https://rustup.rs). On a Mac, also run `xcode-select --install`.
-2. Set `JAVA_HOME` to a JDK from 17 up. The one inside Android Studio works.
-3. Clone the repository and switch to the branch we work on:
+1. Install a JDK from 17 up, such as [Temurin](https://adoptium.net), and [Rust](https://rustup.rs). On a Mac, also run `xcode-select --install`. This is all the computer app needs.
+2. For the phone app, install [Android Studio](https://developer.android.com/studio) and open it once, so that it sets up the Android SDK. Then save where the SDK is, and open a new terminal:
+   - Windows: `setx ANDROID_HOME "$env:LOCALAPPDATA\Android\Sdk"`
+   - Mac: `echo 'export ANDROID_HOME="$HOME/Library/Android/sdk"' >> ~/.zprofile`
+3. Clone the repository. You are then on `pre-release`, the branch we work on.
 
    ```
    git clone https://github.com/Hebleh/Glaud.git
    cd Glaud
-   git switch pre-release
    ```
 
 4. Run the tests. The first time takes a while, because Gradle downloads everything it needs.

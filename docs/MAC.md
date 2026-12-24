@@ -11,6 +11,24 @@ What could be checked on a Windows PC:
 
 None of this proves that it works on a Mac.
 
+**Working with an AI assistant?** Paste this to start it:
+
+```text
+Take over the Mac side of Glaud, a recorder app for classes and meetings. Nobody has run it on a Mac yet.
+
+1. Clone the mac-testing branch of https://github.com/Hebleh/Glaud into ~/glaud-code. Not into ~/Glaud, because the app keeps its recordings there.
+2. Read AGENTS.md and all of docs/MAC.md, starting with "Taking over as an AI assistant".
+3. Work through docs/MAC.md. Fix the microphone permission first (step 2), then run the automatic checks (step 3).
+
+How I want you to work:
+- Losing a recording, during a class or afterwards, is not acceptable. Recording and the raw transcript come before everything else.
+- First do everything you can without me. Then tell me in one go what you need me for: permissions, speaking, calls, AirPods, closing the lid.
+- Leave decisions for me until the rest is done. Say plainly what you tested and what you did not.
+- Commit to mac-testing and push as you go. When you are done, open a pull request into pre-release, but do not merge it.
+- The repository is public. Keep recordings, transcripts and my email address out of it.
+- Do not build or install the phone app on the Mac. The phone and Windows are looked after on my PC.
+```
+
 | Step | What | Who |
 |---|---|---|
 | [1](#1-set-up) | Set up | You or an AI assistant |
@@ -36,8 +54,6 @@ None of this proves that it works on a Mac.
 - **Quit Glaud before you install a new build**, and never do it while it records.
 - **Do not install the phone app from the Mac.** A phone only accepts updates from the computer that installed Glaud first. Removing the app to get around that deletes its recordings.
 - **Never commit recordings or transcripts.** This repository is public.
-
-**If you are an AI assistant:** read [AGENTS.md](../AGENTS.md) first. You can do steps 1 to 3 and most of 14 yourself, except for signing in and answering macOS's questions. For the others, tell the person what to do, such as speaking, joining a call, answering macOS or closing the lid. Then check the outcome yourself with [Where to look](#where-to-look). Never record anyone without saying so first.
 
 ## 1. Set up
 
@@ -108,7 +124,7 @@ You need a Mac with an Apple chip and macOS 14.6 or later. The models alone take
   runtimeEntitlementsFile.set(project.file("mac.entitlements"))
   ```
 
-- [ ] Build again, run the `codesign` command again, and check that the entry is there now. Commit.
+- [ ] Build again, run the `codesign` command again, and check that the entry is there now. Commit. Gradle accepts these lines on Windows, but nobody has signed an app with them yet.
 
 It is not known whether recording a call needs an entry of its own. Step 9 shows that.
 
@@ -366,6 +382,75 @@ These are known without testing. The most useful come first.
   git push origin mac-testing
   gh pr create --base pre-release
   ```
+
+## Taking over as an AI assistant
+
+You take over from an assistant on a Windows PC, which could do everything except what needs a Mac. Read [AGENTS.md](../AGENTS.md) for the rules, then this page to the end.
+
+**What matters to the owner, in this order**
+
+1. A class is never lost, although the Mac is used for other things at the same time. The professor is often far away and quiet.
+2. The transcript, and handing it to Gemini, ChatGPT or Claude with one paste or as one file. Most summaries will be made that way.
+3. Both sides of a Zoom or Meet call, without a bot in the meeting.
+4. Local summaries, and sending recordings to other devices. The local models are a separate job with [their own handover](../localModels/README.md), so only do step 11 here.
+
+**What you can do alone**
+
+Steps 1 to 3, then from step 14 the M4A import and the Mac shortcuts, and the computer's name from step 12. Then build the installer. Ask before you install software, and leave signing in and macOS's own questions to the person.
+
+**What needs the person**
+
+Prepare everything, then ask for one sitting at a time instead of interrupting for every step. macOS asks for its permissions again after each new build, so finish your changes first.
+
+1. Steps 4, 5, 7 and 8: permissions, speaking, AirPods and closing the lid.
+2. Step 9: calls, with headphones and a second device.
+3. Step 12: the phone and the PC.
+4. Steps 6, 10, 11 and 13 happen while they use the Mac as usual. Tell them what to watch for, and check the files afterwards.
+
+**Record without anyone clicking**
+
+Once the person has allowed the microphone and the Mac's sound, and has downloaded the speech model, you can test recording, calls and transcripts by yourself. This uses the real microphone, so tell them each time before you start.
+
+**First make sure that Glaud is not running.** The commands below would end a real recording. This must print nothing:
+
+```bash
+pgrep -f Glaud.app/Contents/MacOS/Glaud
+```
+
+Glaud goes on with a recording that was cut off. So it starts recording by itself when it finds something that looks like one. Starting, ending and transcribing this way each worked on Windows, but this exact block has never run. Use it in the folder with the code:
+
+```bash
+T=$(mktemp -d); ID=20260101-120000-test; mkdir -p "$T/recordings/$ID"
+cp -cR ~/Glaud/models "$T/models"
+sed -n '/^base64 --decode/,/^END/p' scripts/check-mac.sh | sed '1d;$d' | base64 --decode > "$T/recordings/$ID/audio.opus"
+echo "{\"id\": \"$ID\", \"title\": \"Test\", \"kind\": \"Meeting\", \"createdAtMs\": 0}" > "$T/recordings/$ID/recording.json"
+echo "$ID" > "$T/active"
+launchctl setenv JAVA_TOOL_OPTIONS "-Dglaud.home=$T"
+
+open /Applications/Glaud.app # records right away
+sleep 10; say "Photosynthesis takes place in the chloroplast"; sleep 3
+pkill -TERM -f Glaud.app/Contents/MacOS/Glaud; sleep 5 # ends the recording properly
+
+open /Applications/Glaud.app # transcribes it by itself
+```
+
+After a while, `transcript.json` in `$T/recordings/$ID` contains the sentence. `recording.json` next to it has the length and the gaps. A meeting records the Mac's sound too, and `"kind": "Class"` leaves it out. While headphones are connected, the sentence can only have come from the Mac's sound. Then put everything back:
+
+```bash
+pkill -TERM -f Glaud.app/Contents/MacOS/Glaud; launchctl unsetenv JAVA_TOOL_OPTIONS; rm -r "$T"
+```
+
+**Where your checks stop**
+
+- The phone app uses the same code in `shared/src/commonMain`, and is only built on the PC. If you change something there, say so in the pull request, so that the phone app is built and tested before merging.
+- The PC works on `pre-release`. Fetch before you push, and never force a push. Both sides may edit [PLAN.md](PLAN.md).
+
+**What already cost time**
+
+- A check only proves something if it can fail. Break the code once and see it fail. One check here kept passing because it looked at old results.
+- `open` gives Glaud its own permissions. The program inside the app, `./gradlew :desktopApp:run` and the call recorder by itself use the permissions of whatever started them, which is you.
+- Gradle can bring back a broken result from its cache, even after `clean`. Add `--rerun` to the task.
+- Early claims about how well things work turned out too good. Say what was measured, and on what.
 
 ## What this branch already changes
 

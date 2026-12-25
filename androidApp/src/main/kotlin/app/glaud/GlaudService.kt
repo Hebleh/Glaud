@@ -80,7 +80,7 @@ class GlaudService : Service() {
             }
             // Asked for from the screen, which lets Android give the microphone back if it had been muted.
             REFRESH -> if (recording) show(status(), starting = true)
-            PROCESS -> show(status(live = null), starting = true)
+            PROCESS -> show(status(), starting = true)
             STOP -> if (recording) Thread { glaud.recorder.stop() }.start() /* waits for the file to be complete */ else stoppedTooLate()
             MARK -> if (recording) glaud.recorder.mark() else restarted()
             PAUSE -> if (recording) glaud.recorder.setPaused(glaud.recorder.live.value?.paused != true) else restarted()

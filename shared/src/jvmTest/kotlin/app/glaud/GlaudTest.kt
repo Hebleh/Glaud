@@ -1,0 +1,81 @@
+package app.glaud
+
+import app.glaud.audio.PcmSink
+import app.glaud.audio.SilentSource
+import app.glaud.data.Pairing
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
+import app.glaud.work.Device
+import app.glaud.work.Step
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+/** One recording must survive every extra that can be broken at once. */
+class GlaudTest {
+    @Test
+    fun recordingSurvivesBrokenExtras() = runBlocking {
+        val root = Files.createTempDirectory("glaud").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var app: Glaud? = null
+        try {
+            val old = "20260101-090000-abcd"
+            val oldDir = File(root, "recordings/$old").apply { mkdirs() }
+            oldDir.resolve("recording.json").writeText("""{"id":"$old","title":"Old","kind":"Class","createdAtMs":1,"durationMs":1000}""")
+            oldDir.resolve("audio.opus").writeText("damaged")
+            oldDir.resolve("transcript.json").writeText("{ damaged")
+            File(root, "settings.json").mkdirs()
+            File(root, "voices.json").mkdirs()
+            app = Glaud(root, Device(false, 2, 0, root), scope) { NoSpeaker }
+            val glaud = app!!
+            assertEquals("Old", glaud.library.get(old)?.title)
+            assertTrue(glaud.library.voices.value.isEmpty())
+            File(root, "settings.json").deleteRecursively()
+            File(root, "voices.json").deleteRecursively()
+            val away = Pairing("Away", listOf("127.0.0.1"), 1, "0".repeat(64), "x".repeat(32))
+            glaud.library.updateSettings { it.copy(computer = away, transcribeAutomatically = false) }
+            glaud.recorder.start(RecordingKind.Class) { SilentSource() }
+            val id = glaud.recorder.live.value!!.id
+            withTimeout(5_000) { glaud.recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
+            glaud.recorder.mark("exam")
+            glaud.recorder.stop()
+            withTimeout(5_000) { glaud.recorder.isRecording.first { !it } }
+            val recording = assertNotNull(glaud.library.get(id))
+            assertTrue(recording.durationMs!! >= 1_200)
+            assertEquals(1, recording.marks.size)
+            assertTrue(glaud.library.items.value.any { it.recording.id == id && it.recording.durationMs != null })
+            assertEquals("Old", glaud.library.get(old)?.title)
+            glaud.processor.enqueue(id, Step.Transcribe)
+            withTimeout(5_000) { glaud.processor.jobs.first { it.isEmpty() } }
+            assertNotNull(glaud.library.get(id)?.error)
+            glaud.library.saveTranscript(id, Transcript(listOf(Segment(0, 1_000, "Hello"))))
+            glaud.processor.enqueue(id, Step.Summarize)
+            withTimeout(5_000) { glaud.processor.jobs.first { it.isEmpty() } }
+            assertNotNull(glaud.library.get(id)?.summaryError)
+            assertFalse(withTimeout(5_000) { glaud.sync { null } })
+            assertNotNull(glaud.library.get(id)?.durationMs)
+        } finally {
+            app?.recorder?.stop()
+            app?.player?.stop()
+            scope.cancel()
+            root.deleteRecursively()
+        }
+    }
+
+    private object NoSpeaker : PcmSink {
+        override fun write(samples: ShortArray) = Unit
+        override fun close() = Unit
+    }
+}

@@ -18,6 +18,9 @@ expect fun decodePicture(content: ByteArray, maxSize: Int): ImageBitmap?
 /** Makes a JPEG of a picture, which cannot be used after that. A large one takes 20 MB, which must not pile up while something is being recorded. */
 internal expect fun ImageBitmap.intoJpeg(): ByteArray
 
+/** Makes a PNG of a picture, which cannot be used after that. */
+internal expect fun ImageBitmap.intoPng(): ByteArray
+
 /** A white JPEG with [pictures] next to each other, [side] in a row. The place of one that could not be read stays empty. They cannot be used after that. */
 internal expect fun sheetOf(pictures: List<ImageBitmap?>, side: Int): ByteArray
 
@@ -28,13 +31,23 @@ internal const val MAX_SIZE = 2560
 private const val MAX_BYTES = 2 shl 20
 
 /** Makes a picture small enough to send anywhere, and removes everything hidden in it, such as where it was taken. */
-internal fun preparePicture(content: ByteArray): ReadyPicture? =
-    smallPng(content)?.let { ReadyPicture(it, "png") } ?: decodePicture(content, MAX_SIZE)?.let { ReadyPicture(it.intoJpeg(), "jpg") }
+internal fun preparePicture(content: ByteArray): ReadyPicture? {
+    val small = smallPng(content)
+    if (small == null) return decodePicture(content, MAX_SIZE)?.let { ReadyPicture(it.intoJpeg(), "jpg") }
+    if (!small.transparent) return ReadyPicture(small.content, "png")
+    val picture = decodePicture(small.content, MAX_SIZE) ?: return null
+    val png = picture.intoPng()
+    if (png.size <= MAX_BYTES) return ReadyPicture(png, "png")
+    return decodePicture(png, MAX_SIZE)?.let { ReadyPicture(it.intoJpeg(), "jpg") }
+}
+
+private class SmallPng(val content: ByteArray, val transparent: Boolean)
 
 /** A screenshot stays as sharp as it is, because JPEG would blur its text. Null if this is not one, or a damaged or large one. */
-private fun smallPng(content: ByteArray): ByteArray? {
+private fun smallPng(content: ByteArray): SmallPng? {
     if (content.size !in 24..MAX_BYTES || !String(content, 0, 8, Charsets.ISO_8859_1).startsWith("\u0089PNG")) return null
     val file = ByteBuffer.wrap(content)
+    var transparent = content.size > 25 && (content[25].toInt() == 4 || content[25].toInt() == 6)
     if (maxOf(file.getInt(16), file.getInt(20)) > MAX_SIZE) return null
     val kept = ByteArrayOutputStream(content.size)
     kept.write(content, 0, 8)
@@ -43,8 +56,9 @@ private fun smallPng(content: ByteArray): ByteArray? {
         val size = file.getInt(at) + 12
         if (size !in 12..content.size - at) return null
         val name = String(content, at + 4, 4, Charsets.ISO_8859_1)
+        if (name == "tRNS") transparent = true
         if (name[0].isUpperCase() || name in PNG_LOOKS) kept.write(content, at, size)
-        if (name == "IEND") return kept.toByteArray()
+        if (name == "IEND") return SmallPng(kept.toByteArray(), transparent)
         at += size
     }
     return null

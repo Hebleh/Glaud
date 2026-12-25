@@ -68,6 +68,10 @@ internal actual fun ImageBitmap.intoJpeg(): ByteArray = asSkiaBitmap().use { bit
     Image.makeFromBitmap(bitmap).use { image -> image.encodeToData(EncodedImageFormat.JPEG, 85)!!.use { it.bytes } }
 }
 
+internal actual fun ImageBitmap.intoPng(): ByteArray = asSkiaBitmap().use { bitmap ->
+    Image.makeFromBitmap(bitmap).use { image -> image.encodeToData(EncodedImageFormat.PNG, 100)!!.use { it.bytes } }
+}
+
 internal actual fun sheetOf(pictures: List<ImageBitmap?>, side: Int): ByteArray {
     val cell = MAX_SIZE / side
     return draw(MAX_SIZE, (pictures.size + side - 1) / side * cell) { sheet ->

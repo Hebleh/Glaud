@@ -32,6 +32,15 @@ private fun onWhite(picture: Bitmap): Bitmap {
 
 internal actual fun ImageBitmap.intoJpeg(): ByteArray = asAndroidBitmap().intoJpeg()
 
+internal actual fun ImageBitmap.intoPng(): ByteArray = asAndroidBitmap().intoPng()
+
+private fun Bitmap.intoPng(): ByteArray {
+    val png = ByteArrayOutputStream()
+    compress(Bitmap.CompressFormat.PNG, 100, png)
+    recycle()
+    return png.toByteArray()
+}
+
 private fun Bitmap.intoJpeg(): ByteArray {
     val jpeg = ByteArrayOutputStream()
     compress(Bitmap.CompressFormat.JPEG, 85, jpeg)

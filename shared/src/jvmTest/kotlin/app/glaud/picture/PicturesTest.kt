@@ -11,6 +11,7 @@ import app.glaud.store.Library
 import app.glaud.store.RecordingKind
 import java.awt.Color
 import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -57,6 +58,16 @@ class PicturesTest {
         val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
         for (x in 0 until width) for (y in 0 until height) image.setRGB(x, y, if (noisy) Random.nextInt() else (if (x < width / 2) Color.RED else right).rgb)
         return ByteArrayOutputStream().also { ImageIO.write(image, format, it) }.toByteArray()
+    }
+
+    private fun transparentPicture(opaque: Boolean = false): ByteArray {
+        val image = BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB)
+        for (x in 0 until 20) for (y in 0 until 20) {
+            val color = if (opaque) (if (x < 10) Color.RED else Color.BLUE) else Color(0, 0, 0, 0)
+            image.setRGB(x, y, color.rgb)
+        }
+        if (!opaque) image.setRGB(10, 10, Color.BLACK.rgb)
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
     }
 
     private fun lecture(title: String, start: Instant, minutes: Long): String {
@@ -109,6 +120,23 @@ class PicturesTest {
         assertNull(preparePicture(ByteArray(0)))
     }
 
+    @Test
+    fun transparentScreenshotsGoOnWhite() {
+        val ready = assertNotNull(preparePicture(transparentPicture()))
+        assertEquals("png", ready.extension)
+        val image = ImageIO.read(ByteArrayInputStream(ready.content))
+        assertEquals(Color.WHITE.rgb, image.getRGB(0, 0))
+        assertEquals(Color.BLACK.rgb, image.getRGB(10, 10))
+
+        val opaque = transparentPicture(opaque = true)
+        val opaqueReady = assertNotNull(preparePicture(opaque))
+        val before = ImageIO.read(ByteArrayInputStream(opaque))
+        val after = ImageIO.read(ByteArrayInputStream(opaqueReady.content))
+        for (x in 0 until before.width) for (y in 0 until before.height) {
+            assertEquals(before.getRGB(x, y), after.getRGB(x, y))
+        }
+    }
+
     /** Java does not see how much memory they take, so it would fill all of it before it cleans up. Skia keeps count. */
     @Test
     fun picturesAreFreedAtOnce() {
@@ -116,6 +144,7 @@ class PicturesTest {
         Stats.enabled = true
         try {
             assertNotNull(preparePicture(photo))
+            assertNotNull(preparePicture(transparentPicture()))
             sheetOf(List(4) { decodePicture(photo, 100) }, side = 2)
             assertEquals(emptyMap(), Stats.allocated.filterValues { it > 0 } - "ColorSpace") // which is tiny
         } finally {

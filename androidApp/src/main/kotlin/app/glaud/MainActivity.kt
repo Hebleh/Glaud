@@ -410,7 +410,9 @@ class Phone(private val context: Context) : Platform {
         send.putExtra(Intent.EXTRA_TEXT, message).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // The share sheet passes the permission on through this.
         send.clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-        val target = if (app != null && isInstalled(app)) send.setPackage(app.packageName) else Intent.createChooser(send, title)
+        // In a window of its own. Otherwise the chat would cover Glaud in the list of recent apps, just when someone wants
+        // to record, and opening Glaud again would close the chat.
+        val target = if (app != null && isInstalled(app)) send.setPackage(app.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else Intent.createChooser(send, title)
         withContext(Dispatchers.Main) { start(target) }
     }
 

@@ -194,7 +194,7 @@ class Phone(private val context: Context) : Platform {
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
 
     /** Lends files to other apps, see the manifest. */
-    private fun addressOf(file: File): Uri = FileProvider.getUriForFile(context, "app.glaud.files", file)
+    private fun addressOf(file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
     /** Where the camera app puts a photo until it is in a recording. Not in the cache, because Android empties that when the storage is full. */
     private val photos = File(context.filesDir, "camera")

@@ -18,6 +18,8 @@ import java.io.IOException
 class SecondCopy(private val context: Context, private val library: Library) {
     private val files = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     private val resolver = context.contentResolver
+    private val name = context.applicationInfo.loadLabel(context.packageManager)
+    private val folder = "${Environment.DIRECTORY_RECORDINGS}/$name/"
 
     /** Copies whatever is missing or has changed, such as a recording that was continued. */
     @Synchronized
@@ -38,7 +40,7 @@ class SecondCopy(private val context: Context, private val library: Library) {
             ContentValues().apply {
                 put(MediaStore.Audio.Media.DISPLAY_NAME, "$id.ogg")
                 put(MediaStore.Audio.Media.MIME_TYPE, "audio/ogg")
-                put(MediaStore.Audio.Media.RELATIVE_PATH, FOLDER)
+                put(MediaStore.Audio.Media.RELATIVE_PATH, folder)
             },
         ) ?: throw IOException("Could not create the copy")
         resolver.openFileDescriptor(target, "rwt")!!.use { descriptor ->
@@ -57,7 +59,7 @@ class SecondCopy(private val context: Context, private val library: Library) {
                 ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, photo.name)
                     put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Glaud/")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$name/")
                 },
             )
         } catch (_: Exception) {
@@ -75,13 +77,9 @@ class SecondCopy(private val context: Context, private val library: Library) {
     /** The copy of recording [id] and its size. */
     fun find(id: String): Pair<Uri, Long>? = resolver.query(
         files, arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.SIZE),
-        "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} = ?", arrayOf("$id.ogg", FOLDER), null,
+        "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} = ?", arrayOf("$id.ogg", folder), null,
     )?.use { if (it.moveToFirst()) ContentUris.withAppendedId(files, it.getLong(0)) to it.getLong(1) else null }
 
     /** Only when the recording itself is deleted for good. */
     fun delete(id: String) = attempt { find(id)?.let { resolver.delete(it.first, null, null) } }
-
-    companion object {
-        val FOLDER = "${Environment.DIRECTORY_RECORDINGS}/Glaud/"
-    }
 }

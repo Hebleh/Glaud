@@ -29,7 +29,7 @@
         android:name=".GlaudApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${name}"
         android:theme="@style/Theme.Glaud">
 
         <activity
@@ -91,7 +91,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="app.glaud.files"
+            android:authorities="${applicationId}.files"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />

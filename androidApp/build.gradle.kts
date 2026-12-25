@@ -12,7 +12,10 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.glaud"
+        // With -Ptrial, a second app that keeps its own recordings, to try things on a phone that has real ones on it.
+        val trial = providers.gradleProperty("trial").isPresent
+        applicationId = if (trial) "app.glaud.trial" else "app.glaud"
+        manifestPlaceholders["name"] = if (trial) "Glaud Trial" else "Glaud"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1

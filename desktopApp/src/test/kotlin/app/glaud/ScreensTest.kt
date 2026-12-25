@@ -142,6 +142,17 @@ class ScreensTest {
     }
 
     @Test
+    fun firefoxPictureAddressStillAddsPicture() {
+        val id = addLecture()
+        app.model.open(id)
+        assertTrue(app.addPictures(Copied(board("Firefox"), DataFlavor.imageFlavor, " https://example.com/board.png ")))
+        assertTrue(app.addPictures(Copied(board("Firefox HTTP"), DataFlavor.imageFlavor, "http://example.com/board.png")))
+        waitForPictures(id, 2)
+        assertFalse(app.addPictures(Copied(board("A1"), DataFlavor.imageFlavor, "copied cells")))
+        assertFalse(app.addPictures(Copied(board("A1"), DataFlavor.imageFlavor, "https://example.com/a b")))
+    }
+
+    @Test
     fun picturesShowWhereTheyBelong() {
         val id = addLecture() // from 9:00 to 10:23 UTC
         app.model.open(id)

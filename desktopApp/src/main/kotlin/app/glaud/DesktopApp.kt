@@ -280,8 +280,12 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         if (has(DataFlavor.javaFileListFlavor)) {
             return addPictures((from!!.getTransferData(DataFlavor.javaFileListFlavor) as List<*>).filterIsInstance<File>().filter { isPicture(it.name) })
         }
-        // Text that comes with a picture of itself, such as from a spreadsheet, is meant as text.
-        if (!has(DataFlavor.imageFlavor) || has(DataFlavor.stringFlavor)) return false
+        if (!has(DataFlavor.imageFlavor)) return false
+        if (has(DataFlavor.stringFlavor)) {
+            val text = from!!.getTransferData(DataFlavor.stringFlavor) as? String ?: return false
+            // A web address beside an image is a link, not spreadsheet text.
+            if (!Regex("https?://\\S+", RegexOption.IGNORE_CASE).matches(text.trim())) return false
+        }
         val image = from!!.getTransferData(DataFlavor.imageFlavor) as Image
         model.addPictures(listOf { NewPicture("", null, pngOf(image)) })
         return true

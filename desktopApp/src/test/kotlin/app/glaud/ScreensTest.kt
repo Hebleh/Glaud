@@ -19,6 +19,7 @@ import java.awt.Color
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
+import java.text.Normalizer
 import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -152,14 +153,15 @@ class ScreensTest {
     @Test
     fun copiesFilesLikeTheFinder() {
         assumeTrue(CaptureHelper.isMac)
-        val files = listOf("Biology 101.txt", "你好 & #1 100%.wav").map { File(root, it).apply { writeText("x") } }
+        val files = listOf("Biology 101.txt", "你好 & #1 100%.wav", "Café 한국어.png").map { File(root, it).apply { writeText("x") } }
         assertTrue(copyOnMac(files, clipboard = "glaud-test"))
         val read = $$"""
             ObjC.import('AppKit')
             const files = $.NSPasteboard.pasteboardWithName('glaud-test').readObjectsForClassesOptions($([$.NSURL]), $())
             ObjC.deepUnwrap(files.valueForKey('path')).join('\n')
         """
-        assertEquals(files.map { it.path }, ProcessBuilder("osascript", "-l", "JavaScript", "-e", read).start().inputStream.reader().readLines())
+        val copied = ProcessBuilder("osascript", "-l", "JavaScript", "-e", read).start().inputStream.reader().readLines()
+        assertEquals(files.map { it.path }, copied.map { Normalizer.normalize(it, Normalizer.Form.NFC) })
     }
 
     @Test

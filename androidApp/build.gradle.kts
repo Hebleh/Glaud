@@ -27,6 +27,11 @@ android {
     // Android only starts programs that were unpacked at installation, and the localModels module comes with one.
     packaging.jniLibs.useLegacyPackaging = true
 
+    // The phone only takes updates with the key of the first installation. A computer that has it in this file can update the
+    // app, see docs/DEVELOPING.md. All others use a key of their own.
+    val sharedKey = File(providers.systemProperty("user.home").get(), ".glaud-signing/android.keystore")
+    if (sharedKey.exists()) signingConfigs.getByName("debug").storeFile = sharedKey
+
     buildTypes {
         debug {
             ndk { abiFilters += "x86_64" } // for the emulator

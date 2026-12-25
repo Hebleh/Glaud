@@ -28,7 +28,7 @@ You need no accounts, keys or models for this. The speech model downloads from t
 ## Two things that delete recordings
 
 - **Do not run `connectedDebugAndroidTest` on a phone with real recordings.** It uninstalls the app when it is done. Use an emulator.
-- **Every computer signs the phone app with its own key.** If Android refuses to install your build over somebody else's, do not uninstall Glaud to get around it. Install from the computer that installed it first.
+- **Every computer signs the phone app with its own key.** If Android refuses to install your build over somebody else's, do not uninstall Glaud to get around it. Install from the computer that installed it first, or use [its key](docs/DEVELOPING.md#the-phones-key).
 
 To try your build next to somebody's real recordings, add `-Ptrial` to the Gradle command. That makes a second app, **Glaud Trial**, which keeps its own.
 

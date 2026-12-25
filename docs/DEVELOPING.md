@@ -17,6 +17,13 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 Started like this, Glaud uses the permissions of your terminal. To test recording, install it with `scripts/install-mac.sh`, which also keeps the permissions after a rebuild. The checks for a Mac are in [MAC.md](MAC.md#testing-without-a-person).
 
+### The phone's key
+
+Android only replaces an app with one that has the same key. Every computer makes its own, unless it has the shared one in `~/.glaud-signing/android.keystore` (on Windows `%USERPROFILE%\.glaud-signing\android.keystore`). With that file, everything it builds can update the Glaud on the phone, and no recordings are lost.
+
+- Pass the file on privately, and **never through the repository**, which is public. Whoever has it can make an app that the phone takes for Glaud.
+- An emulator or phone with a build from before that needs the old app removed once. **Never do that where real recordings are.**
+
 ## Tests
 
 | Command | What it covers | Time |
@@ -58,6 +65,10 @@ sleep 6; echo "says" >> "$H/commands"; sleep 2; cat "$H/driver.log"
 ```
 
 On Windows, start `Glaud.exe` with the same `JAVA_TOOL_OPTIONS`, without the second option and with Windows paths. Nobody has tried that yet. The commands are at the top of the helper. Quit this Glaud afterwards, or opening the real one only brings this one to the front. **Pasting uses the real clipboard**, so ask whoever is at the computer first, and empty it when you are done.
+
+### A call without a second person
+
+[`scripts/drive/call.html`](../scripts/drive/call.html) is a page that calls itself. The sound goes through WebRTC, as in Google Meet, and the other person reads out whatever you give it. Record a meeting while it runs. All of that voice then has to be in the recording, and the page shows whether the browser still hears the microphone. How to start it is at the top of the file.
 
 ### Files for the model tests
 

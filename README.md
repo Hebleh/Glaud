@@ -84,7 +84,7 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [llama.cpp](https://github.com/ggml-org/llama.cpp) run the models. Glaud downloads these when you ask for them:
 
 - Speech: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC BY 4.0), and [Silero VAD](https://github.com/snakers4/silero-vad) (MIT)
-- Speakers: [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT), and [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) (CC BY 4.0)
+- Speakers: [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) (CC BY 4.0)
 - Summaries: [Gemma 4](https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF) by Google and [Ternary Bonsai 27B](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF) by PrismML (both Apache 2.0)
 
 Glaud is not connected to Plaud or to any of the companies named here.

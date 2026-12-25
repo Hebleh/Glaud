@@ -37,7 +37,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | A recording on two devices | The one that made it can continue it. The other never replaces a longer version with a shorter one | Otherwise both could go on separately, and one would overwrite the other. |
 | Quiet voices | Up to 36 dB of boost before transcription. The saved audio is left as recorded | The original can always be processed again. |
 | Speech to text | Parakeet TDT 0.6B v3 int8 through sherpa-onnx, in chunks of 24 s at most, saved as it goes | On longer chunks the model dropped the opening words. After an interruption it carries on where it was. |
-| Speakers | pyannote segmentation and WeSpeaker voiceprints. Voices heard for under 20 s join the closest main speaker unless clearly different | Runs in the same library, and voiceprints let Glaud recognize people later. Without the 20 s rule, one real meeting came out with 16 speakers instead of 4. |
+| Speakers | Pause-based stretches and WeSpeaker voiceprints, linked directly; short scraps join the closest main voice | No pyannote segmentation model or voice checkpoint. `transcript.partial` keeps only words, and known voices restore names later. |
 | Export | Phones hand the text, files or the sound straight to the chat app. Computers copy them and open its website | On a phone, the keyboard's paste button cut off long texts, and with them the instructions. The sound still works when transcription does not. Needs no API keys. |
 | What each chat app gets | A text file with the pictures next to it. The Gemini app gets one PDF with everything in place | Gemini drops every file but the pictures, without a word. What each app really does is in [PICTURES.md](PICTURES.md#what-each-chat-app-gets). |
 | Pictures | They go to the moment when they were taken, in whichever recording was running then. Glaud says so when it has to guess, and they can be moved | Nobody has time to sort pictures during a class. |
@@ -47,7 +47,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Names | Asked for when something is shared without one. Earlier names are offered, those from the same time of the week first | Files are called after the recording, and the same class comes back every week. |
 | Local summaries | One model per device: Gemma 4 E4B on the phone, Ternary Bonsai 27B on computers | Tested against ten others, see [localModels](../localModels/README.md). |
 | Local models are optional | A module of their own, which the app finds when it is first needed. The app also builds and works without it | Whatever goes wrong there cannot reach a recording or a transcript, and someone else can work on it separately. |
-| Order of work | Recordings, then the text, then speakers, then summaries. A phone gets its text back before the computer goes on with the rest | Telling speakers apart takes three to four times as long as the text, and a slow or stuck summary must never hold it up. |
+| Order of work | Recording pauses everything else. The text is saved before speakers are added; computers summarize automatically when enabled, phones only after a tap | A slow or stuck summary must never hold up the text. |
 | Engine | The official llama.cpp server, packaged and pinned, run as a separate program | Works out of the box on all three, and a crash cannot reach the recording. |
 | Tasks and deadlines | Asked for separately from the summary | Models overlooked a deadline that was mentioned in passing. |
 | Pictures in a local summary | Glaud adds those that the model did not mention, with what was being said | The model is asked to mention them, and left out all three in the first try. |
@@ -60,9 +60,9 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Finding the computer | Every address known at pairing, then local discovery, then the relay | Works on any network. |
 | Relay | A script in the user's own Google account, with files encrypted on the device | Free, no server to run, and school Wi-Fi does not block Google. See [RELAY.md](RELAY.md). |
 | If the computer stays away | The phone makes its own transcript after a while. The computer still gets its turn | There is always a transcript to work with. |
-| Processing | Pauses while recording | Recording always gets the device's full attention. |
-| In the background | Two threads at a low priority, unless someone has Glaud in front of them. A phone on battery only writes the text, and a laptop keeps speakers and summaries for the charger too. They also wait while the phone's battery has 38 °C, and everything waits at 42 °C, with a low battery or with power saving. A tap on "Do it now" does not wait | It has to be light, or the phone gets warm, the battery does not last the day, and OxygenOS suggests to restrict Glaud. |
-| Work that has to wait | Android wakes Glaud up on the charger, 15 minutes later at the earliest, and it goes on where it was | By then Android has put the app to sleep or closed it. |
+| Processing | Pauses while recording. Speech uses two threads at low priority on every device; the phone language model uses all of `Device.threads`, and a computer uses two | Recording comes first, and background work does not depend on power or the screen. |
+| In the background | Two speech threads at a low priority, whether Glaud is in front or not. There are no charger, battery, temperature or screen checks for processing | The same work happens on every device without a power-dependent state machine. |
+| Work that has to wait | Only a recording, or a model that is not ready yet. After a crash, `transcript.partial` supplies the words again and the speaker pass starts over; there is no `speakers.partial` or voice checkpoint | There is no charger-triggered worker and no second partial file. |
 
 ## Status
 
@@ -71,7 +71,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone nearly two hours in seven recordings, an hour of them in one go. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. **Never more than half an hour with the screen off yet, and the lighter version has only recorded for a minute at a time on it** |
 | Windows app | Recorded ten minutes as a class and ten as a meeting with a real microphone, to the second. In a minute of a meeting, every sample of the computer's own sound that could be traced was in place. Continues within 2 seconds when killed, and finishes the recording when Windows shuts down. `scripts/check-windows.py` checks most of it without a person. Recording in the tray takes about 1% of one processor core. **No real class or call yet** |
 | Mac app | Earlier version: recorded nearly three hours with nothing missing, and an hour of a pretend call. Continues within 2 seconds when killed. **No real class or call yet**, and nobody has listened to a recording. The new background rules have not been measured on a Mac. What is left is in [MAC.md](MAC.md) |
-| Transcripts and speakers | Work on Windows, on a Mac and on a real phone. Old version on a real phone: 29 minutes became text in 2 minutes, and had speaker labels after 11 |
+| Transcripts and speakers | Word resume and the new stretch labelling have PC tests and PC measurements. The new labelling has not been tried on a real phone; the earlier phone result was for the old diarizer |
 | Pictures and names | Work on a real phone, on a Mac and on Windows, during a recording and afterwards |
 | Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On Windows, Chrome and Edge get every file byte for byte, on a page made for that. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
 | Local summaries | Work on Windows. On the emulator the engine ran with a tiny model. On a Mac with 16 GB, a 29-minute lecture takes 6 minutes, but the memory gets tight. **Not tried on a phone** |
@@ -92,23 +92,15 @@ Taken on the Windows PC at the lowest priority, with other work running, so an i
 
 About half of the lecture "errors" are repeats and false starts that the captions leave out. The rest are mostly rare technical words, such as "exergonic" heard as "hexagonic". Summaries often correct these, and search looks for similar spellings. Misheard names are not corrected: "Cima" became "SEMA" in a summary. In meetings, most errors are words lost when people talk over each other.
 
-Transcribing the lecture with speaker labels took 16 minutes on the processor. Summaries are covered in [localModels](../localModels/README.md).
+The earlier 16-minute diarizer figure is superseded: with words reused, the PC speaker pass took 29.1, 23.4 and 46.0 seconds on the three meetings, and 30.3 seconds on the lecture. These are two-thread PC measurements, not a phone load test. Summaries are covered in [localModels](../localModels/README.md).
 
-On a MacBook Air with an M3, only computer voices have been measured, which are easier than real ones: at most 2.9% of the words wrong. An hour of speech became text in 3 minutes, and had speaker labels after 12. Recording a call takes about 3% of one processor core. The other results from that Mac are in [MAC.md](MAC.md#results).
+On a MacBook Air with an M3, only computer voices have been measured with the earlier diarizer, which are easier than real ones: at most 2.9% of the words wrong. An hour of speech became text in 3 minutes, and had speaker labels after 12. Recording a call takes about 3% of one processor core. The other results from that Mac are in [MAC.md](MAC.md#results).
 
 An earlier version of this page said that the first summaries covered the lecture's main points. They had missed the homework: both said that no assignments were mentioned, although the professor had set two. That is why tasks are now asked for separately.
 
 ### Light in the background
 
-| | Before | Now |
-|---|---|---|
-| Real phone, writing the text | 3.7 of 8 cores, together with speakers for 27 minutes. 38 °C, and a warning from OxygenOS | 1.9 cores at a low priority. 20 minutes of a lecture take a minute and a half, and the phone stays at 36 °C |
-| Emulated phone, writing the text | Not measured | 1 core, and nothing at all once it is done |
-| Real phone on the charger, adding speakers | See above | 2 cores, 40 seconds for two and a half minutes |
-| Windows PC, transcribing | 6 cores | 6 while the window is in use, and 2 after closing it |
-| Windows PC, recording | Not measured | 1% of one core |
-
-Recording alone took 2.5% of one core on the real phone. By Android's own estimate an hour of it needs 53 mAh, or 0.7% of the battery. 75 to 80% of the rest was telling speakers apart, because the model looks at every moment ten times. How long the battery really lasts can only be measured on a phone that is not plugged in, and nobody has done that yet.
+The charger, battery, temperature and foreground rules are gone. Speech always uses two threads at low priority; recording still pauses other work. The old load figures described the removed design, not this one. No phone load measurement has been made for the simplified version yet.
 
 ## Next
 

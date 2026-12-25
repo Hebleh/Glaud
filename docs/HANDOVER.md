@@ -29,7 +29,7 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 ### Without anybody
 
-- [ ] **Update the Mac:** `scripts/install-mac.sh`, then `scripts/check-mac.sh`. The fixes below touch what all three apps share, and have not run there. Then see whether it is light: macOS ignores Java's thread priorities, and whether Glaud notices that a MacBook is not plugged in was never tried (`Power.kt`).
+- [ ] **Update the Mac:** `scripts/install-mac.sh`, then `scripts/check-mac.sh`. The fixes below touch what all three apps share, and have not run there. Then see whether it is light with `scripts/measure-load.sh`; the simplified version has not been measured on a phone yet.
 
 ### With the owner
 

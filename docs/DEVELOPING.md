@@ -109,7 +109,7 @@ These tests are skipped when the files are missing. They all go in `models/`, wh
 
 ### Scoring a real recording
 
-This transcribes any audio or video file and saves the result. With a text of what was really said, it also counts the wrong words. Files other than WAV need ffmpeg.
+This transcribes any audio or video file and saves the result beside it. With a text of what was really said, it also counts the wrong words. Files other than WAV need ffmpeg. Add `-Pmodels=/path/to/models` when the models are not in the default folder; `transcript.partial` keeps only the words between runs.
 
 ```powershell
 .\gradlew.bat :shared:evaluate --args="C:/audio/lecture.mp4 C:/audio/out C:/audio/captions.txt"
@@ -145,9 +145,9 @@ What only concerns Macs is in [MAC.md](MAC.md#testing-without-a-person).
 | Microphones | `PhoneAudio.kt` and `DesktopAudio.kt` |
 | Computer sound, and restarting after a crash | `native/capture`, a small Rust program. On a Mac it is built from `native/capture/macos`, with a newer version of its library |
 | Pictures, names and what each chat app gets | `shared/.../picture` and more, all listed in [PICTURES.md](PICTURES.md#in-the-code) |
-| Speech and speakers | `shared/.../speech` |
-| What is done when, one thing at a time | `Processor.kt`. Recordings come first, then the text, then speakers, then summaries |
-| How much may run in the background | `Capacity.kt` has the rules, `PhoneCapacity.kt` watches the phone, `DesktopApp.kt` and `Power.kt` the computer |
+| Speech and speakers | `shared/.../speech`: word recognition, pause-based stretches and WeSpeaker voiceprints. There is no segmentation model or voice checkpoint |
+| What is done when, one thing at a time | `Processor.kt`. Recording pauses other work; the text is saved before speakers, and `transcript.partial` is removed only when they are done |
+| What runs and when | `Processor.kt`: two speech threads at low priority on every device, with recording first. Computers summarize automatically when enabled; phones summarize only on a tap |
 | What chat apps are asked, and finding passages for a question | `shared/.../prompt` |
 | Summaries on the device | [`localModels/`](../localModels/README.md). The app finds it through `LocalModels.kt` |
 | Sending to another device | `shared/.../sync`: `Sender.kt` and `Mailbox.kt` for both, `Receiver.kt` and `SyncServer.kt` on computers. The script is in `relay/`, see [RELAY.md](RELAY.md) |

@@ -140,4 +140,19 @@ class PictureTest {
         assertEquals("Biology 101, 8 Sep 2026", all[1].fileName)
         assertEquals("Class, Tue 15 Sep, 09:02", now.fileName, "says when it was already")
     }
+
+    @Test
+    fun fileNamesKeepWholeShortTitles() {
+        val longTitle = "a".repeat(70)
+        val long = recording(null).copy(title = longTitle)
+        assertEquals(longTitle, long.title)
+        assertTrue(long.fileName.startsWith("a".repeat(60)))
+        assertFalse(long.fileName.startsWith("a".repeat(61)))
+
+        val emoji = recording(null).copy(title = "a".repeat(59) + "😀")
+        val short = emoji.fileName.substringBefore(", ")
+        assertTrue(short.length <= 60)
+        assertFalse(short.last().code in 0xD800..0xDBFF)
+        assertFalse(short.endsWith(' '))
+    }
 }

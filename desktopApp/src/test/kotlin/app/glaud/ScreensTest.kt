@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.jetbrains.skia.EncodedImageFormat
+import org.junit.Assume.assumeTrue
 
 /** Draws every screen without opening a window and saves them to build/screens for a look. */
 class ScreensTest {
@@ -145,6 +146,20 @@ class ScreensTest {
         val script = app.relayScript()
         assertTrue(Regex("const SECRET = '[0-9a-f]{64}';").containsMatchIn(script), script.take(600))
         assertTrue("function doPost(" in script)
+    }
+
+    /** Uses a clipboard of its own, so that a test never replaces what someone has just copied. */
+    @Test
+    fun copiesFilesLikeTheFinder() {
+        assumeTrue(CaptureHelper.isMac)
+        val files = listOf("Biology 101.txt", "你好 & #1 100%.wav").map { File(root, it).apply { writeText("x") } }
+        assertTrue(copyOnMac(files, clipboard = "glaud-test"))
+        val read = $$"""
+            ObjC.import('AppKit')
+            const files = $.NSPasteboard.pasteboardWithName('glaud-test').readObjectsForClassesOptions($([$.NSURL]), $())
+            ObjC.deepUnwrap(files.valueForKey('path')).join('\n')
+        """
+        assertEquals(files.map { it.path }, ProcessBuilder("osascript", "-l", "JavaScript", "-e", read).start().inputStream.reader().readLines())
     }
 
     @Test

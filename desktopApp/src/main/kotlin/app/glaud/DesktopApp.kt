@@ -275,7 +275,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
                 exports.deleteRecursively() // the previous ones, which can be large
                 exports.mkdirs()
                 val files = prepare(exports)
-                Toolkit.getDefaultToolkit().systemClipboard.setContents(CopiedFiles(files), null)
+                if (!CaptureHelper.isMac || !copyOnMac(files)) Toolkit.getDefaultToolkit().systemClipboard.setContents(CopiedFiles(files), null)
                 Desktop.getDesktop().browse(URI(app.url))
                 val what = if (files.size == 1) "one file" else "${files.size} files"
                 model.message = "Copied as $what. Paste into ${app.label} and send."
@@ -325,3 +325,22 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
 }
 
 private fun memoryBytes(): Long = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize
+
+/**
+ * Puts files on the clipboard like the Finder does. What Java puts there works in Safari, but Chrome finds no file with a
+ * space in its name, and never more than one.
+ */
+internal fun copyOnMac(files: List<File>, clipboard: String = "Apple CFPasteboard general"): Boolean = try {
+    val script = $$"""
+        ObjC.import('AppKit')
+        function run([name, ...paths]) {
+            const clipboard = $.NSPasteboard.pasteboardWithName(name)
+            clipboard.clearContents
+            return clipboard.writeObjects($(paths.map(path => $.NSURL.fileURLWithPath(path))))
+        }
+    """
+    val process = ProcessBuilder(listOf("osascript", "-l", "JavaScript", "-e", script, clipboard) + files.map { it.path }).start()
+    process.inputReader().readText().trim() == "true"
+} catch (_: IOException) {
+    false
+}

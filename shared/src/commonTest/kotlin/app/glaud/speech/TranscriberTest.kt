@@ -7,6 +7,7 @@ import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -224,12 +225,73 @@ class TranscriberTest {
         val file = File.createTempFile("glaud", ".opus")
         try {
             OggOpusWriter(file).use { it.write(ShortArray(SAMPLE_RATE * 60) { i -> ((i % 50) * 100).toShort() }) }
-            var early: Transcript? = null
-            val transcript = Transcriber(CountingModels(speakersFail = true)).transcribe(file, labelSpeakers = true, onText = { early = it })
+            val transcript = Transcriber(CountingModels(speakersFail = true)).transcribe(file, labelSpeakers = true)
             assertTrue(transcript.segments.isNotEmpty())
-            assertEquals(early, transcript)
+            assertEquals(Transcriber(CountingModels()).transcribe(file, labelSpeakers = false), transcript)
         } finally {
             file.delete()
+        }
+    }
+
+    /** Hears another person in every block, however often it is opened. */
+    private inner class BlockModels : SpeechModels by CountingModels() {
+        var blocks = 0
+        var opened = 0
+        override fun recognizer() = CountingModels().recognizer().also { opened++ }
+        override fun turnDetector() = object : TurnDetector {
+            override fun turns(samples: FloatArray) = listOf(Turn(0, samples.size * 1000L / SAMPLE_RATE, 0)).also { blocks++ }
+            override fun close() = Unit
+        }
+        override fun voiceprintReader() = object : VoiceprintReader {
+            override fun read(samples: FloatArray) = FloatArray(8) { if (it == blocks) 1f else 0f }
+            override fun close() = Unit
+        }
+    }
+
+    @Test
+    fun nothingIsDoneTwiceForTheSpeakers() {
+        val file = File.createTempFile("glaud", ".opus")
+        val saved = File.createTempFile("glaud", ".partial")
+        try {
+            OggOpusWriter(file).use { it.write(ShortArray(SAMPLE_RATE * 65) { i -> ((i % 50) * 100).toShort() }) }
+            fun transcriber(models: SpeechModels) = Transcriber(models, blockSamples = SAMPLE_RATE * 20)
+            val checkpoint = Checkpoint(saved).apply { clear() }
+            val whole = transcriber(BlockModels()).transcribe(file, labelSpeakers = true)
+            assertEquals(4, whole.speakers.size)
+
+            val models = BlockModels()
+            val text = transcriber(models).transcribe(file, labelSpeakers = false, checkpoint)
+            assertEquals(text, transcriber(models).transcribe(file, labelSpeakers = false, checkpoint))
+            assertFailsWith<CancellationException> {
+                transcriber(models).transcribe(file, labelSpeakers = true, checkpoint) { if (models.blocks == 2) throw CancellationException("off the charger") }
+            }
+            assertEquals(whole, transcriber(models).transcribe(file, labelSpeakers = true, checkpoint))
+            assertEquals(4, models.blocks)
+            assertEquals(1, models.opened, "the words were complete")
+        } finally {
+            file.delete()
+            saved.delete()
+        }
+    }
+
+    @Test
+    fun aContinuedRecordingKeepsItsWords() {
+        val file = File.createTempFile("glaud", ".opus")
+        val saved = File.createTempFile("glaud", ".partial")
+        try {
+            val sound = ShortArray(SAMPLE_RATE * 60) { i -> ((i % 50) * 100).toShort() }
+            OggOpusWriter(file).use { it.write(sound) }
+            val checkpoint = Checkpoint(saved).apply { clear() }
+            val first = CountingModels().also { Transcriber(it).transcribe(file, labelSpeakers = false, checkpoint) }
+            OggOpusWriter.append(file).use { it.write(sound) }
+            val second = CountingModels()
+            val transcript = Transcriber(second).transcribe(file, labelSpeakers = false, checkpoint)
+            assertTrue(second.chunks <= first.chunks + 1, "${second.chunks} chunks for the second minute, ${first.chunks} for the first")
+            assertTrue(transcript.segments.sumOf { it.text.split(" ").size } in 110..120)
+            assertTrue(transcript.segments.last().endMs in 115_000..121_000)
+        } finally {
+            file.delete()
+            saved.delete()
         }
     }
 }

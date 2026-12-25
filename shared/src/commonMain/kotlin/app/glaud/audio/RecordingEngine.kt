@@ -8,6 +8,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.sqrt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,6 +75,8 @@ class RecordingEngine(
     private val timing: Timing = Timing(),
     private val onGap: (atMs: Long, lostMs: Long) -> Unit = { _, _ -> },
     private val onClock: (atMs: Long, timeMs: Long) -> Unit = { _, _ -> },
+    /** Whether someone is looking, so that the level has to move with the voice. */
+    private val watched: () -> Boolean = { true },
     private val onFinished: (durationMs: Long, error: Throwable?) -> Unit,
 ) {
     /** Shortened in tests. */
@@ -98,6 +101,7 @@ class RecordingEngine(
     @Volatile private var capture = Capture { source }
     @Volatile private var stopping = false
     @Volatile private var storageFull = false
+    @Volatile private var savedMs = 0L
     private val thread = Thread(::run, "glaud-recorder").apply { priority = Thread.MAX_PRIORITY }
 
     fun start() {
@@ -110,7 +114,7 @@ class RecordingEngine(
     /** Counts a mark and returns its position in the recording. */
     fun mark(): Long {
         _state.update { it.copy(markCount = it.markCount + 1) }
-        return _state.value.elapsedMs
+        return savedMs
     }
 
     /** Stops and waits until the file is complete. */
@@ -217,7 +221,8 @@ class RecordingEngine(
         val meter = SignalMeter()
         var nextOpen = 0L
         var stopBy = Long.MAX_VALUE
-        _state.update { it.copy(elapsedMs = writer.lengthMs) }
+        savedMs = writer.lengthMs
+        _state.update { it.copy(elapsedMs = savedMs) }
         while (true) {
             val complete = capture.done // checked first, so that nothing can slip in between this and an empty queue
             val block = queue.poll(100, TimeUnit.MILLISECONDS)
@@ -258,13 +263,15 @@ class RecordingEngine(
         if (block.lostMs > GAP_MS) attempt { onGap(at, block.lostMs) }
         noteClock(at, block.timeMs)
         noteMuted(block.muted, at)
-        val (level, signal) = meter.measure(block.samples, block.samples.size)
-        _state.update {
-            it.copy(
-                elapsedMs = writer.lengthMs, level = level, signal = if (block.muted) Signal.Silent else signal,
-                problem = it.problem.takeIf { p -> p != Problem.Microphone }, computerHeard = block.computerHeard, microphoneName = block.microphoneName,
-            )
-        }
+        savedMs = writer.lengthMs
+        val (level, signal) = meter.measure(block.samples)
+        fun LiveRecording.now() = copy(
+            elapsedMs = savedMs, level = level, signal = if (block.muted) Signal.Silent else signal,
+            problem = problem.takeIf { it != Problem.Microphone }, computerHeard = block.computerHeard, microphoneName = block.microphoneName,
+        )
+        // Each change wakes up everything that shows it. In the background once a second is enough, except for news.
+        val shown = _state.value
+        if (watched() || savedMs - shown.elapsedMs >= 1_000 || shown.now() != shown.copy(elapsedMs = savedMs, level = level)) _state.update { it.now() }
     }
 
     /** Even running out of memory must not end a recording. */
@@ -345,11 +352,16 @@ internal class SignalMeter {
     private val leveler = SpeechLeveler()
     private var silentSamples = 0L
 
-    fun measure(buffer: ShortArray, count: Int): Pair<Float, Signal> {
-        val floats = buffer.toFloats(count)
-        leveler.observe(floats)
-        val peak = floats.fold(0f) { m, x -> max(m, abs(x)) }
-        silentSamples = if (peak < 2f / 32768f) silentSamples + count else 0
+    fun measure(samples: ShortArray): Pair<Float, Signal> {
+        var sum = 0f
+        var peak = 0f
+        for (sample in samples) {
+            val x = sample / 32768f
+            sum += x * x
+            peak = max(peak, abs(x))
+        }
+        if (samples.isNotEmpty()) leveler.observe(sqrt(sum / samples.size))
+        silentSamples = if (peak < 2f / 32768f) silentSamples + samples.size else 0
         val speech = leveler.speechLevelDb
         val signal = when {
             silentSamples > SAMPLE_RATE * 3 -> Signal.Silent

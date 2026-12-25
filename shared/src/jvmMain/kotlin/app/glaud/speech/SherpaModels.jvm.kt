@@ -124,3 +124,14 @@ actual fun sherpaModels(modelsDir: File, threads: Int): SpeechModels = object : 
         override fun close() = extractor.release()
     }
 }
+
+internal actual fun <T> quietly(work: () -> T): T {
+    val thread = Thread.currentThread()
+    val usual = thread.priority
+    thread.priority = Thread.MIN_PRIORITY
+    try {
+        return work()
+    } finally {
+        thread.priority = usual
+    }
+}

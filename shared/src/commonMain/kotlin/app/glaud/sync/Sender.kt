@@ -2,6 +2,7 @@ package app.glaud.sync
 
 import app.glaud.Finished
 import app.glaud.Step
+import app.glaud.Transcript
 import app.glaud.speech.withNamesFrom
 import app.glaud.store.Library
 import app.glaud.store.Recording
@@ -31,6 +32,8 @@ class Sender(
     private val openRelay: (Pairing) -> Mailbox? = { pairing -> pairing.relay?.let { Relay.open(it, pairing.token) } },
     private val onFinished: (Finished) -> Unit = {},
     private val onRefused: (Recording) -> Unit = {},
+    /** How often it asks whether the computer is done. */
+    private val pause: Duration = 10.seconds,
 ) {
     private fun finished() = library.items.value.map { it.recording }.filter { it.durationMs != null }
     private fun waiting(): List<Recording> = finished().filter { it.sendToComputer }
@@ -87,8 +90,8 @@ class Sender(
 
     private suspend fun sendDirectly(client: SyncClient, host: String, limit: Duration) {
         val sent = HashSet<String>()
-        val refused = HashSet<String>() // they get another chance next time, and must not hold up the others
-        fun left() = waiting().filter { it.id !in refused }
+        val later = HashSet<String>() // they get another chance next time, and must not hold up the others or keep the phone awake
+        fun left() = waiting().filter { it.id !in later }
         val started = TimeSource.Monotonic.markNow()
         while (left().isNotEmpty() && started.elapsedNow() < limit) {
             for (recording in left()) {
@@ -99,14 +102,16 @@ class Sender(
                             // With any other number, changed() sends what is missing the next time.
                             library.update(recording.id) { it.copy(sentDetails = if (picturesSent) recording.details else recording.details - 1) }
                         }
-                        save(recording, client.result(host, recording.id))
+                        val result = client.result(host, recording.id)
+                        save(recording, result)
+                        if (result.paused) later += recording.id
                     }
                 } catch (e: Refused) {
                     // That answer is final. Others, such as for a full disk over there, are not.
-                    if (e.code == 400) save(recording, RemoteResult(done = true, error = "The recording could not be read there")) else refused += recording.id
+                    if (e.code == 400) save(recording, RemoteResult(done = true, error = "The recording could not be read there")) else later += recording.id
                 }
             }
-            if (left().isNotEmpty()) delay(10.seconds)
+            if (left().isNotEmpty()) delay(pause)
         }
     }
 
@@ -150,8 +155,9 @@ class Sender(
     private fun save(recording: Recording, result: RemoteResult) {
         val known = library.transcript(recording.id)
         val transcript = result.transcript?.withNamesFrom(known)
-        val isNew = transcript != null && transcript != known
-        if (isNew) library.saveTranscript(recording.id, transcript)
+        if (transcript != null && transcript != known) library.saveTranscript(recording.id, transcript)
+        fun words(transcript: Transcript?) = transcript?.segments?.joinToString(" ") { it.text }
+        val isNew = transcript != null && words(transcript) != words(known) // it comes again with the speakers in it
         if (result.done) {
             result.summary?.let { library.saveSummary(recording.id, it) }
             val computer = library.settings.value.computer?.name ?: "Your computer"

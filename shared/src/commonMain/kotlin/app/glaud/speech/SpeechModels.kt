@@ -2,9 +2,13 @@ package app.glaud.speech
 
 import java.io.Closeable
 import java.io.File
+import kotlinx.serialization.Serializable
 
+@Serializable
 class Word(val text: String, val startMs: Long, val endMs: Long)
 class SpeechChunk(val startSample: Long, val samples: FloatArray)
+
+@Serializable
 data class Turn(val startMs: Long, val endMs: Long, val speaker: Int)
 
 /** A piece of recognized text with its start time, as the model returns it. */
@@ -38,6 +42,9 @@ interface SpeechModels {
 }
 
 expect fun sherpaModels(modelsDir: File, threads: Int): SpeechModels
+
+/** Runs [work] with a low priority, so that it never gets in the way of what the device is used for. */
+internal expect fun <T> quietly(work: () -> T): T
 
 internal object ModelFiles {
     const val ENCODER = "parakeet/encoder.int8.onnx"

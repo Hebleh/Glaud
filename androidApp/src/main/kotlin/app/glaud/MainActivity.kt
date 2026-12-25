@@ -97,6 +97,16 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        app.capacity.onScreen.value = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        app.capacity.onScreen.value = false
+    }
+
     override fun onResume() {
         super.onResume()
         state.phone.onScreen(this)

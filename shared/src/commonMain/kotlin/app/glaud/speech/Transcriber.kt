@@ -14,23 +14,26 @@ import kotlin.coroutines.cancellation.CancellationException
  * Turns a recording into a transcript. Audio is streamed, so memory use does not grow with its length,
  * and each model is closed before the next one opens.
  */
-class Transcriber(private val models: SpeechModels, private val knownVoices: List<KnownVoice> = emptyList()) {
+class Transcriber(
+    private val models: SpeechModels, private val knownVoices: List<KnownVoice> = emptyList(),
+    /** How much is searched for speakers at once. */
+    private val blockSamples: Int = SAMPLE_RATE * 600,
+) {
 
     /**
-     * [onText] gets the plain text as soon as it is complete, before the speakers are worked out. If working them out
-     * fails, that text is the result. [onProgress] gets values from 0 to 1 and may throw a [CancellationException] to stop.
+     * With [labelSpeakers] it also says who said what, which takes several times as long. If that cannot be worked out,
+     * the plain text is the result. What [checkpoint] has already is not done again. [onProgress] gets values from 0 to 1
+     * and may throw a [CancellationException] to stop.
      */
-    fun transcribe(
-        file: File, labelSpeakers: Boolean, checkpoint: Checkpoint? = null, onText: (Transcript) -> Unit = {}, onProgress: (Float) -> Unit = {},
-    ): Transcript {
+    fun transcribe(file: File, labelSpeakers: Boolean, checkpoint: Checkpoint? = null, onProgress: (Float) -> Unit = {}): Transcript {
         val totalSamples = (OggOpusReader.durationMs(file) * SAMPLE_RATE / 1000).coerceAtLeast(1)
-        val share = if (labelSpeakers) 0.6f else 1f
-        val words = recognizeWords(file, checkpoint) { onProgress(share * it / totalSamples) }
+        val saved = checkpoint?.words()
+        val share = if (!labelSpeakers) 1f else if (saved != null && saved.nextSample >= totalSamples) 0f else 0.3f
+        val words = recognizeWords(file, totalSamples, saved, checkpoint) { onProgress(share * it / totalSamples) }
         val text = Transcript(buildSegments(words.map { it to null }))
         if (!labelSpeakers || words.isEmpty()) return text
-        onText(text)
         return try {
-            val (turns, speakers) = findSpeakers(file) { onProgress(share + (1 - share) * it / totalSamples) }
+            val (turns, speakers) = findSpeakers(file, checkpoint) { onProgress(share + (1 - share) * it / totalSamples) }
             val labelled = finishSentences(smooth(assignSpeakers(words, turns)))
             numberByFirstAppearance(Transcript(buildSegments(labelled), speakers))
         } catch (e: CancellationException) {
@@ -40,12 +43,14 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
         }
     }
 
-    private fun recognizeWords(file: File, checkpoint: Checkpoint?, onSamples: (Long) -> Unit): List<Word> {
-        val saved = checkpoint?.load()
-        val words = ArrayList<Word>(saved?.words.orEmpty())
+    private fun recognizeWords(
+        file: File, totalSamples: Long, saved: Checkpoint.Progress<Word>?, checkpoint: Checkpoint?, onSamples: (Long) -> Unit,
+    ): List<Word> {
+        val words = ArrayList<Word>(saved?.found.orEmpty())
+        val from = saved?.nextSample ?: 0
+        if (from >= totalSamples) return words
         // Start a little early, so the volume is already right when the new part begins.
         val warmUp = SAMPLE_RATE * WARM_UP_SECONDS.toLong()
-        val from = saved?.nextSample ?: 0
         val readFrom = (from - warmUp).coerceAtLeast(0) / SAMPLE_RATE * SAMPLE_RATE
         models.speechDetector().use { detector ->
             models.recognizer().use { recognizer ->
@@ -53,7 +58,7 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
                 fun recognize(chunk: SpeechChunk) {
                     val found = recognizer.words(chunk, from)
                     words += found
-                    checkpoint?.add(from + chunk.startSample + chunk.samples.size, found)
+                    checkpoint?.addWords(from + chunk.startSample + chunk.samples.size, found)
                 }
                 var position = readFrom
                 levelledBlocks(file, SAMPLE_RATE, readFrom * 1000 / SAMPLE_RATE) { block ->
@@ -65,6 +70,7 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
                 chunker.finish().forEach(::recognize)
             }
         }
+        checkpoint?.addWords(totalSamples, emptyList()) // nothing is left, even if the recording ends in silence
         return words
     }
 
@@ -74,23 +80,29 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
         return joinTokens(recognize(chunk.samples), offsetMs, chunkEndMs)
     }
 
-    private fun findSpeakers(file: File, onSamples: (Long) -> Unit): Pair<List<Turn>, List<Speaker>> {
-        val linker = SpeakerLinker(knownVoices)
-        val turns = ArrayList<Turn>()
+    private fun findSpeakers(file: File, checkpoint: Checkpoint?, onSamples: (Long) -> Unit): Pair<List<Turn>, List<Speaker>> {
+        val saved = checkpoint?.voices()
+        val voices = ArrayList<Checkpoint.Voice>(saved?.found.orEmpty())
+        var position = saved?.nextSample ?: 0
         models.turnDetector().use { detector ->
             models.voiceprintReader().use { reader ->
-                var position = 0L
-                levelledBlocks(file, SAMPLE_RATE * BLOCK_SECONDS) { block ->
+                levelledBlocks(file, blockSamples, position * 1000 / SAMPLE_RATE) { block ->
                     val offsetMs = position * 1000 / SAMPLE_RATE
-                    for ((_, own) in detector.turns(block).groupBy { it.speaker }) {
-                        val print = reader.read(sampleOf(block, own)) ?: continue
-                        val sample = linker.add(print, own.sumOf { it.endMs - it.startMs })
-                        turns += own.map { Turn(it.startMs + offsetMs, it.endMs + offsetMs, sample) }
+                    val found = detector.turns(block).groupBy { it.speaker }.values.mapNotNull { own ->
+                        val print = reader.read(sampleOf(block, own)) ?: return@mapNotNull null
+                        Checkpoint.Voice(print.toList(), own.map { it.copy(startMs = it.startMs + offsetMs, endMs = it.endMs + offsetMs) })
                     }
+                    voices += found
                     position += block.size
+                    if (block.size == blockSamples) checkpoint?.addVoices(position, found) // a shorter one is the end, which can still grow
                     onSamples(position)
                 }
             }
+        }
+        val linker = SpeakerLinker(knownVoices)
+        val turns = voices.flatMap { voice ->
+            val sample = linker.add(voice.print.toFloatArray(), voice.turns.sumOf { it.endMs - it.startMs })
+            voice.turns.map { it.copy(speaker = sample) }
         }
         val linked = linker.link()
         val labelled = turns.mapNotNull { turn -> linked.speakerOf[turn.speaker]?.let { turn.copy(speaker = it) } }
@@ -137,7 +149,6 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
     }
 
     private companion object {
-        const val BLOCK_SECONDS = 600
         const val VOICEPRINT_SECONDS = 30
         const val WARM_UP_SECONDS = 30
     }

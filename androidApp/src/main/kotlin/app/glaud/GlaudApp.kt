@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -22,13 +23,18 @@ class GlaudApp : Application() {
     lateinit var secondCopy: SecondCopy
         private set
 
+    lateinit var capacity: PhoneCapacity
+        private set
+
     lateinit var glaud: Glaud
         private set
 
     override fun onCreate() {
         super.onCreate()
         val memory = ActivityManager.MemoryInfo().also(getSystemService(ActivityManager::class.java)::getMemoryInfo).totalMem
-        glaud = Glaud(filesDir, Device(isPhone = true, threads = 4, memory, File(applicationInfo.nativeLibraryDir)), scope, ::SpeakerSink)
+        capacity = PhoneCapacity(this, scope)
+        glaud = Glaud(filesDir, Device(isPhone = true, threads = 4, memory, File(applicationInfo.nativeLibraryDir), capacity.now), scope, ::SpeakerSink)
+        glaud.recorder.watched = { capacity.now.value.inFront }
         secondCopy = SecondCopy(this, glaud.library)
         glaud.onSendToComputer = { SyncWorker.start(this) }
         glaud.onRecorded = { recording ->
@@ -58,9 +64,11 @@ class GlaudApp : Application() {
         scope.launch { glaud.speechModel.state.map { it == ModelState.Ready }.distinctUntilChanged().collect { glaud.resumeWork() } }
         scope.launch { glaud.library.settings.map { it.keepSecondCopy }.distinctUntilChanged().collect { secondCopy.update() } }
         scope.launch { glaud.finished.collect { notifyFinished(this@GlaudApp, it) } }
-        // Keeps the phone from killing the app halfway through a transcript.
+        // Keeps the phone from killing the app halfway through a transcript. While recording, the service is there already.
+        scope.launch { glaud.processor.isBusy.collect { busy -> if (busy && !glaud.recorder.isRecording.value) GlaudService.keepProcessing(this@GlaudApp) } }
         scope.launch {
-            glaud.processor.jobs.map { it.isNotEmpty() }.distinctUntilChanged().collect { busy -> if (busy) GlaudService.keepProcessing(this@GlaudApp) }
+            combine(glaud.processor.jobs, capacity.now) { jobs, now -> jobs.filterNot(now::allows).minOfOrNull { it.step } }
+                .distinctUntilChanged().collect { first -> if (first != null) WaitingWorker.waitFor(this@GlaudApp, first) }
         }
     }
 

@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /** Everything here breaks something on purpose and checks that the lecture is still there. */
@@ -211,6 +212,22 @@ class RecordingEngineTest {
         outcome.await()
         // However early it is stopped, everything that was read is in the file.
         assertEquals(outcome.durationMs, if (outcome.durationMs == 0L) 0 else OggOpusReader.durationMs(file))
+    }
+
+    /** Each change wakes up the app, which adds up during a class. */
+    @Test
+    fun saysLittleWhileNobodyIsLooking() {
+        for (looking in listOf(false, true)) {
+            val changes = AtomicInteger()
+            val engine = RecordingEngine("test", file, Tone(105, Tone.Then.Wait), { throw IOException() }, timing = quick, watched = { looking }) { _, _ -> }
+            scope.launch(Dispatchers.Unconfined) { engine.state.collect { changes.incrementAndGet() } }
+            engine.start()
+            waitUntil("the sound") { engine.state.value.elapsedMs >= 10_000 && file.length() > 0 }
+            Thread.sleep(50)
+            if (looking) assertTrue(changes.get() > 100) else assertTrue(changes.get() <= 12, "$changes changes in ten seconds")
+            assertEquals(10_500, engine.mark(), "a mark is exact all the same")
+            engine.stop()
+        }
     }
 
     @Test

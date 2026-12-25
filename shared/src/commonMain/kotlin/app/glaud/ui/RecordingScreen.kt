@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.glaud.Job
 import app.glaud.Segment
 import app.glaud.Speaker
 import app.glaud.Step
@@ -65,6 +66,8 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
     val item = items.find { it.recording.id == id } ?: return EmptyHint("This recording was deleted.")
     val jobs by model.glaud.processor.jobs.collectAsState()
     val job = jobs.find { it.recordingId == id }
+    val capacity by model.glaud.processor.capacity.collectAsState()
+    val waiting = job != null && !capacity.allows(job)
     var changes by remember(id) { mutableStateOf(0) } // re-reads the transcript after a speaker is named
     val transcript = remember(id, item, changes) { model.glaud.library.transcript(id) }
     val summary = remember(id, item) { model.glaud.library.summary(id) }
@@ -96,13 +99,15 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
                 }
             }
         }
-        job?.let { item { JobProgress(it.progress) { model.glaud.processor.cancel(id) } } }
+        if (job != null) item {
+            if (waiting) WaitingFor(job, if (model.platform.isPhone) "phone" else "computer") { model.glaud.processor.enqueue(id, job.step, asked = true) } else JobProgress(job.progress) { model.glaud.processor.cancel(id) }
+        }
         if (job == null) {
             item.recording.error?.let { error -> item { ErrorCard(error) } }
             item.recording.summaryError?.let { error -> item { Hint("The summary did not work out: $error") } }
         }
         missingFrom(item.recording)?.let { missing -> item { Hint("Could not be recorded: $missing") } }
-        if (!running) item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
+        if (!running) item { Actions(model, item, transcript != null, busy = job != null && !waiting, onDelete = { dialog = Dialog.Delete }) }
 
         if (summary != null && transcript != null) {
             item {
@@ -157,15 +162,15 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
             if (!hasTranscript) {
                 if (busy) return@FlowRow
                 if (item.recording.sendToComputer) {
-                    OutlinedButton(onClick = { model.change { model.glaud.processHere(id) } }) { Text(if (model.platform.isPhone) "Transcribe on this phone instead" else "Transcribe on this computer instead") }
+                    OutlinedButton(onClick = { model.change { model.glaud.processHere(id, asked = true) } }) { Text(if (model.platform.isPhone) "Transcribe on this phone instead" else "Transcribe on this computer instead") }
                 } else {
-                    Button(onClick = { model.change { model.glaud.processHere(id) } }) { Text("Transcribe") }
+                    Button(onClick = { model.change { model.glaud.processHere(id, asked = true) } }) { Text("Transcribe") }
                     settings.computer?.let { OutlinedButton(onClick = { model.change { model.glaud.sendToComputer(id) } }) { Text("Send to ${it.name}") } }
                 }
             } else {
                 Button(onClick = { model.sendToChat(id) }) { Text("Summarize in ${settings.chatApp.label}") }
                 OutlinedButton(onClick = { model.sendFileToChat(id) }) { Text(if (model.platform.isPhone) "Share as one file" else "Copy as one file") }
-                if (localModel && !busy) OutlinedButton(onClick = { model.glaud.processor.enqueue(id, Step.Summarize) }) {
+                if (localModel && !busy) OutlinedButton(onClick = { model.glaud.processor.enqueue(id, Step.Summarize, asked = true) }) {
                     Text(if (item.hasSummary) "Summarize again" else "Summarize on this device")
                 }
                 OutlinedButton(onClick = { model.exportNotes(id) }) { Text("Export notes") }
@@ -192,6 +197,20 @@ private fun JobProgress(progress: Float?, onCancel: () -> Unit) = Row(verticalAl
         LinearProgressIndicator({ progress }, Modifier.weight(1f))
     }
     TextButton(onCancel) { Text("Cancel") }
+}
+
+/** Shown while the [device] saves power. */
+@Composable
+private fun WaitingFor(job: Job, device: String, onNow: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(
+        when (job.step) {
+            Step.Transcribe -> "The transcript waits, because the battery is low or the $device is hot."
+            Step.LabelSpeakers -> "Who said what is added while the $device charges and stays cool. It takes a lot of power."
+            Step.Summarize -> "The summary is written while the $device charges and stays cool. It takes a lot of power."
+        },
+        Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    TextButton(onNow) { Text("Do it now") }
 }
 
 @Composable

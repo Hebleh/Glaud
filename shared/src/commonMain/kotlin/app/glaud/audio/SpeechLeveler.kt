@@ -28,7 +28,11 @@ class SpeechLeveler {
         if (to <= from) return
         var sum = 0f
         for (i in from until to) sum += samples[i] * samples[i]
-        val rms = sqrt(sum / (to - from))
+        observe(sqrt(sum / (to - from)))
+    }
+
+    /** The same, for about a tenth of a second whose average loudness is [rms]. */
+    fun observe(rms: Float) {
         if (rms < SILENCE) return
         // The noise floor drops at once and climbs slowly, so it settles on the quiet gaps between words.
         noise = if (noise == 0f) rms else min(rms, noise * 1.02f)

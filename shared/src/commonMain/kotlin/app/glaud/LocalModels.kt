@@ -7,17 +7,26 @@ import app.glaud.ui.AppModel
 import java.io.File
 import java.util.ServiceLoader
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** What Glaud is running on. */
 class Device(
     val isPhone: Boolean,
-    /** Processor cores to use for heavy work. */
-    val threads: Int,
+    /** Processor cores for work that someone is waiting for. */
+    private val threads: Int,
     val memoryBytes: Long,
     /** The folder with the programs that are packaged with the app. */
     val programs: File,
-)
+    val capacity: StateFlow<Capacity> = MutableStateFlow(Capacity()),
+) {
+    /** Processor cores to use for heavy work that starts now. */
+    fun threads(fast: Boolean = capacity.value.inFront) = if (fast) threads else minOf(threads, FEW_THREADS)
+
+    private companion object {
+        const val FEW_THREADS = 2
+    }
+}
 
 /**
  * Summaries and answers written on this device, or on a server of the user's own. They are an extra: Glaud records,

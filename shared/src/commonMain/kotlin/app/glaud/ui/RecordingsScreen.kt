@@ -273,7 +273,11 @@ internal fun dateOf(ms: Long): String =
     DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(ms))
 
 internal fun statusOf(item: LibraryItem, job: Job?): String = when {
-    job?.progress != null -> if (job.step == Step.Transcribe) "Transcribing" else "Transcript ready, summarizing"
+    job?.progress != null -> when (job.step) {
+        Step.Transcribe -> "Transcribing"
+        Step.LabelSpeakers -> "Transcript ready, adding speakers"
+        Step.Summarize -> "Transcript ready, summarizing"
+    }
     job?.step == Step.Transcribe -> "In the queue"
     item.recording.error != null -> "Needs attention"
     item.hasSummary -> "Summary ready"

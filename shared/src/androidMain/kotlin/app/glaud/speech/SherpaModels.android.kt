@@ -1,5 +1,6 @@
 package app.glaud.speech
 
+import android.os.Process
 import app.glaud.audio.SAMPLE_RATE
 import com.k2fsa.sherpa.onnx.FastClusteringConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
@@ -101,5 +102,16 @@ actual fun sherpaModels(modelsDir: File, threads: Int): SpeechModels = object : 
         }
 
         override fun close() = extractor.release()
+    }
+}
+
+/** Android then gives it only what other apps leave over. The threads that a model starts inherit this. */
+internal actual fun <T> quietly(work: () -> T): T {
+    val usual = Process.getThreadPriority(Process.myTid())
+    Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+    try {
+        return work()
+    } finally {
+        Process.setThreadPriority(usual)
     }
 }

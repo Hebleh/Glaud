@@ -49,6 +49,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.text.Normalizer
 import javax.imageio.ImageIO
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -58,12 +59,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
@@ -73,7 +76,11 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     // A failure in one job must not take down the app, which may be recording.
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> model.message = e.message ?: "$e" })
     private val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
-    val glaud: Glaud = Glaud(root, Device(isPhone = false, threads, memoryBytes(), CaptureHelper.programs), scope, ::SpeakerSink)
+    private val capacity = MutableStateFlow(Capacity(inFront = false))
+    val glaud: Glaud = Glaud(root, Device(isPhone = false, threads, memoryBytes(), CaptureHelper.programs, capacity), scope, ::SpeakerSink)
+
+    /** Whether Glaud's window is the one in use. Set by the window. */
+    val isInUse = MutableStateFlow(false)
     val model: AppModel = AppModel(glaud, this)
     private val identity by lazy { ReceiverIdentity(root) }
     private val receiver = Receiver(glaud.library, glaud.processor)
@@ -95,6 +102,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
 
     init {
         glaud.recorder.onProblem = { alert("Check your recording", it) }
+        glaud.recorder.watched = isInUse::value
         scope.launch {
             val silence = "No sound is coming in. Check the microphone, and whether this computer lets Glaud use it."
             val permission = if (CaptureHelper.isMac) " Also check that Glaud is on under System Settings, Privacy & Security, Screen & System Audio Recording." else ""
@@ -102,9 +110,27 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
             val watch = RecordingWatch(silenceMs = 20_000, silence, computerSilence, freeBytes = { root.usableSpace }) { title, text ->
                 alert(title, text, urgent = text != computerSilence) // which is normal in a meeting without a call
             }
-            while (true) {
+            glaud.recorder.isRecording.collectLatest { recording ->
                 watch.check(glaud.recorder.live.value)
-                delay(1_000)
+                while (recording) {
+                    delay(1_000)
+                    watch.check(glaud.recorder.live.value)
+                }
+            }
+        }
+        scope.launch {
+            isInUse.collectLatest { inUse ->
+                if (!inUse) delay(30.seconds) // it may only have been a look at something else
+                capacity.update { it.copy(inFront = inUse) }
+            }
+        }
+        scope.launch {
+            glaud.processor.jobs.map { it.isNotEmpty() }.distinctUntilChanged().collectLatest { hasWork ->
+                while (hasWork) {
+                    val onBattery = runInterruptible(Dispatchers.IO) { isOnBattery() }
+                    capacity.update { it.copy(extras = !onBattery) }
+                    delay(1.minutes)
+                }
             }
         }
         glaud.onSendToComputer = { sendNow.trySend(Unit) }
@@ -140,7 +166,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         }
         scope.launch {
             var awake: AutoCloseable? = null
-            combine(glaud.recorder.isRecording, glaud.processor.jobs) { recording, jobs -> recording || jobs.isNotEmpty() }
+            combine(glaud.recorder.isRecording, glaud.processor.isBusy) { recording, working -> recording || working }
                 .distinctUntilChanged().collect { busy ->
                     awake?.close()
                     awake = if (busy) keepAwake() else null

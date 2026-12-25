@@ -104,10 +104,11 @@ class Receiver(private val library: Library, private val processor: Processor) {
     fun result(id: String): RemoteResult? {
         val job = processor.jobs.value.find { it.recordingId == id }
         val recording = library.get(id) ?: return null
-        if (recording.durationMs == null || job?.step == Step.Transcribe) return RemoteResult(done = false)
+        val paused = job != null && processor.isWaiting(job)
+        if (recording.durationMs == null || job?.step == Step.Transcribe) return RemoteResult(done = false, paused = paused)
         val transcript = library.transcript(id)
         val done = job == null && (transcript != null || recording.error != null)
-        return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError) else RemoteResult(done, transcript)
+        return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError) else RemoteResult(done, transcript, paused = paused)
     }
 
     private companion object {

@@ -4,7 +4,7 @@ import app.glaud.data.Transcript
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.glaud.Answer
+import app.glaud.work.Answer
 import app.glaud.Glaud
 import app.glaud.picture.NewPicture
 import app.glaud.picture.PicturesForChat

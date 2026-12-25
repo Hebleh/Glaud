@@ -1,7 +1,7 @@
 package app.glaud.sync
 
-import app.glaud.Processor
-import app.glaud.Step
+import app.glaud.work.Processor
+import app.glaud.work.Step
 import app.glaud.data.attempt
 import app.glaud.audio.OggOpusReader
 import app.glaud.store.Library

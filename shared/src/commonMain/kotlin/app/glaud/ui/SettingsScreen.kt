@@ -45,7 +45,7 @@ fun SettingsScreen(model: AppModel) = Column(
         for (app in ChatApp.entries) FilterChip(settings.chatApp == app, onClick = { change { it.copy(chatApp = app) } }, label = { Text(app.label) })
     }
 
-    model.glaud.localModels?.Settings(model)
+    model.glaud.localModels?.Settings(library) { model.message = it }
 
     if (!model.platform.isPhone) {
         ReceivingSection(model, settings, change)

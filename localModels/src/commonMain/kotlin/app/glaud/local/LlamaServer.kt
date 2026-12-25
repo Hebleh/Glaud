@@ -1,6 +1,6 @@
 package app.glaud.local
 
-import app.glaud.Device
+import app.glaud.work.Device
 import java.io.File
 import java.io.IOException
 import java.security.SecureRandom

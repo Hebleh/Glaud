@@ -1,5 +1,6 @@
 package app.glaud
 
+import app.glaud.work.Finished
 import app.glaud.data.attempt
 import app.glaud.data.formatTimestamp
 import android.app.Notification

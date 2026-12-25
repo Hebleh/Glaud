@@ -1,5 +1,6 @@
 package app.glaud.local
 
+import app.glaud.work.Answer
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException

@@ -1,4 +1,4 @@
-package app.glaud
+package app.glaud.work
 
 import java.io.File
 import java.nio.file.Files

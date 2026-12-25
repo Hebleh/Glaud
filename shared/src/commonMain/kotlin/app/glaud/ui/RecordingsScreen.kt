@@ -51,8 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.glaud.Job
-import app.glaud.Step
+import app.glaud.work.Job
+import app.glaud.work.Step
 import app.glaud.recording.LiveRecording
 import app.glaud.audio.Signal
 import app.glaud.data.formatTimestamp

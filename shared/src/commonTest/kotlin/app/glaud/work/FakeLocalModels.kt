@@ -1,10 +1,10 @@
-package app.glaud
+package app.glaud.work
 
-import app.glaud.data.Transcript
 import androidx.compose.runtime.Composable
-import app.glaud.prompt.Passage
 import app.glaud.data.Recording
-import app.glaud.ui.AppModel
+import app.glaud.data.Transcript
+import app.glaud.prompt.Passage
+import app.glaud.store.Library
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Stands in for the localModels module. Overridden by tests in which it misbehaves. */
@@ -19,5 +19,5 @@ open class FakeLocalModels(ready: Boolean = true) : LocalModels {
     override suspend fun answer(question: String, sources: List<Passage>, onText: (String) -> Unit) = "An answer [1]"
 
     @Composable
-    override fun Settings(model: AppModel) = Unit
+    override fun Settings(library: Library, onMessage: (String) -> Unit) = Unit
 }

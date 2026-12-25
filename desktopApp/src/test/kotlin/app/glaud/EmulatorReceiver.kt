@@ -1,5 +1,6 @@
 package app.glaud
 
+import app.glaud.work.Device
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.SpeakerSink
 import app.glaud.sync.Receiver

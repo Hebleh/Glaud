@@ -1,5 +1,7 @@
 package app.glaud
 
+import app.glaud.work.Job
+import app.glaud.work.Step
 import app.glaud.data.formatTimestamp
 import app.glaud.data.Mark
 import android.Manifest

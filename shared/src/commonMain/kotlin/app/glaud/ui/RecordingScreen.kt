@@ -42,7 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.glaud.data.Segment
 import app.glaud.data.Speaker
-import app.glaud.Step
+import app.glaud.work.Step
 import app.glaud.data.Transcript
 import app.glaud.data.formatTimestamp
 import app.glaud.prompt.missingFrom

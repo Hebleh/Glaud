@@ -18,7 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.glaud.ui.AppModel
+import app.glaud.store.Library
 import app.glaud.ui.Hint
 import app.glaud.ui.ModelRow
 import app.glaud.ui.Section
@@ -27,24 +27,24 @@ import app.glaud.ui.Toggle
 
 /** What this module adds to the settings screen. */
 @Composable
-internal fun LocalModelSettings(models: OnDeviceModels, app: AppModel) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    val settings by app.glaud.library.settings.collectAsState()
+internal fun LocalModelSettings(models: OnDeviceModels, library: Library, isPhone: Boolean, onMessage: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val settings by library.settings.collectAsState()
     Section("Summaries on this device")
     ModelRow(models.download)
-    if (!app.platform.isPhone) Toggle("Summarize automatically after transcribing", settings.summarizeAutomatically) { on ->
-        app.glaud.library.updateSettings { it.copy(summarizeAutomatically = on) }
+    if (!isPhone) Toggle("Summarize automatically after transcribing", settings.summarizeAutomatically) { on ->
+        library.updateSettings { it.copy(summarizeAutomatically = on) }
     }
-    if (!app.platform.isPhone) OwnServerSection(models, app)
+    if (!isPhone) OwnServerSection(models, onMessage)
 }
 
 /** The user's own bigger models. */
 @Composable
-private fun OwnServerSection(models: OnDeviceModels, app: AppModel) {
+private fun OwnServerSection(models: OnDeviceModels, onMessage: (String) -> Unit) {
     Section("Your own models")
     Hint("Bigger models can write the summaries instead, through LM Studio, Ollama or any other server with an OpenAI-compatible API. While it cannot be reached, Glaud uses its own model.")
     var entering by remember { mutableStateOf(false) }
     var editingContext by remember { mutableStateOf(false) }
-    val find = { address: String?, key: String -> models.findServers(address, key) { app.message = it } }
+    val find = { address: String?, key: String -> models.findServers(address, key, onMessage) }
     val choices = models.offered
     val server = models.server.collectAsState().value
     if (choices != null) {
@@ -78,7 +78,7 @@ private fun OwnServerSection(models: OnDeviceModels, app: AppModel) {
             note = "Use what the server gives the model. One hour of class is about 13,000 tokens. Longer recordings are read in parts.",
         ) { text ->
             val tokens = text.trim().toIntOrNull()
-            if (tokens != null && tokens >= 4_096) models.use(server.copy(contextTokens = tokens)) else app.message = "Enter a number from 4096 up"
+            if (tokens != null && tokens >= 4_096) models.use(server.copy(contextTokens = tokens)) else onMessage("Enter a number from 4096 up")
         }
     }
 }

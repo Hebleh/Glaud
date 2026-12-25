@@ -1,10 +1,10 @@
-package app.glaud
+package app.glaud.work
 
-import app.glaud.data.Transcript
 import androidx.compose.runtime.Composable
-import app.glaud.prompt.Passage
 import app.glaud.data.Recording
-import app.glaud.ui.AppModel
+import app.glaud.data.Transcript
+import app.glaud.prompt.Passage
+import app.glaud.store.Library
 import java.io.File
 import java.util.ServiceLoader
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +38,7 @@ interface LocalModels {
 
     /** Their part of the settings screen. */
     @Composable
-    fun Settings(model: AppModel)
+    fun Settings(library: Library, onMessage: (String) -> Unit)
 
     /** Whoever offers local models lists one of these in `META-INF/services`. */
     interface Provider {

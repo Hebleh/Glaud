@@ -3,9 +3,9 @@ package app.glaud.local
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
-import app.glaud.Device
+import app.glaud.work.Device
 import app.glaud.Glaud
-import app.glaud.LocalModels
+import app.glaud.work.LocalModels
 import app.glaud.data.Segment
 import app.glaud.data.Transcript
 import app.glaud.audio.PcmSink

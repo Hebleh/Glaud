@@ -1,8 +1,8 @@
 package app.glaud.sync
 
 import app.glaud.data.Pairing
-import app.glaud.Finished
-import app.glaud.Step
+import app.glaud.work.Finished
+import app.glaud.work.Step
 import app.glaud.data.Transcript
 import app.glaud.speech.withNamesFrom
 import app.glaud.store.Library

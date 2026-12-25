@@ -2,11 +2,11 @@ package app.glaud.sync
 
 import app.glaud.data.Pairing
 import app.glaud.data.Picture
-import app.glaud.FakeLocalModels
-import app.glaud.Finished
-import app.glaud.Processor
+import app.glaud.work.FakeLocalModels
+import app.glaud.work.Finished
+import app.glaud.work.Processor
 import app.glaud.data.Segment
-import app.glaud.Step
+import app.glaud.work.Step
 import app.glaud.data.Transcript
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE

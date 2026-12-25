@@ -1,5 +1,6 @@
 package app.glaud.prompt
 
+import app.glaud.work.Answer
 import app.glaud.data.Transcript
 import app.glaud.store.Library
 import app.glaud.data.Recording

@@ -1,4 +1,4 @@
-package app.glaud
+package app.glaud.work
 
 import app.glaud.data.Transcript
 import app.glaud.prompt.Passage

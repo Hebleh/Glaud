@@ -3,6 +3,7 @@ package app.glaud.store
 import app.glaud.attempt
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,5 +38,16 @@ internal fun File.writeAtomically(text: String) {
         it.write(text.encodeToByteArray())
         it.fd.sync() // otherwise a dead battery can leave an empty file under the final name
     }
-    Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    // Windows refuses while anything has the file open, such as a virus scanner or Glaud itself. That passes within moments.
+    for (attempt in 1..MOVE_ATTEMPTS) {
+        try {
+            Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            return
+        } catch (e: FileSystemException) {
+            if (attempt == MOVE_ATTEMPTS) throw e
+            Thread.sleep(50)
+        }
+    }
 }
+
+private const val MOVE_ATTEMPTS = 20 // one second

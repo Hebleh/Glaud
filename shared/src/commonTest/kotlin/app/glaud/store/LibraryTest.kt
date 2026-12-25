@@ -7,6 +7,7 @@ import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import java.io.File
 import java.nio.file.Files
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,6 +51,25 @@ class LibraryTest {
         library.updateSettings { it.copy(chatApp = ChatApp.Claude) }
         assertEquals(ChatApp.Claude, library.settings.value.chatApp)
         assertEquals(false, Library(root).settings.value.labelSpeakers, "what was saved before is still there")
+    }
+
+    /** Windows refuses to replace a file that something has open. A folder that cannot be changed does the same elsewhere. */
+    @Test
+    fun savesAsSoonAsNothingIsInTheWay() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        val folder = library.audioFile(id).parentFile
+        File(folder, "recording.json.tmp").createNewFile() // so that only the last step fails
+        val open = File(folder, "recording.json").inputStream()
+        folder.setWritable(false)
+        val release = thread {
+            Thread.sleep(300)
+            open.close()
+            folder.setWritable(true)
+        }
+        library.update(id) { it.copy(title = "Biology 101") }
+        release.join()
+        assertEquals("Biology 101", Library(root).get(id)?.title)
     }
 
     @Test

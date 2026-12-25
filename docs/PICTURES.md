@@ -80,7 +80,7 @@ Tried on a OnePlus with Android 17 on 25 December 2026, with a made-up lecture, 
 ## Known limits
 
 - **Removing a picture** on the phone does not remove it from the paired computer.
-- **Through the relay**, a picture that does not get through is only sent again when the name or the pictures change. The transcript never waits for it.
+- **Through the relay**, a picture that does not get through is only sent again when the name or the pictures change. The transcript never waits for it, and what is exported there goes without it.
 - **HEIC**, the format of iPhones, cannot be read on Windows.
 - **A picture that is copied without its file**, such as from a web page, has no time. It goes to the current moment of a running recording, or to where the player is.
 - **A wrong clock** on a camera puts its pictures in the wrong place. They can be moved.

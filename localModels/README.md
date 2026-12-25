@@ -153,7 +153,47 @@ End-to-end `llama-server` on OnePlus 15 via `adb shell` (`ctx = 16,384`, 1,853-t
 
 Inside Android's `untrusted_app` sandbox (`PhoneTest`, `app.glaud.local.test`, `Qwen3.5 9B Q4_0`), `fastrpc_apps_user` automatically routed through the `dsp-manager` HAL (`domain 3`): `probeHardware` reported `hasHtp=true, hasOpenCl=true`, the default chain loaded in `9,320 ms` and answered in `848 ms`, and explicit `HTP0` loaded in `7,194 ms` and answered in `839 ms`.
 
-*Not yet measured on a real MacBook Air M3 for Qwen3.5 9B (the earlier `b13368` Bonsai 27B measurement was 46 t/s read / 10 t/s write, 5m46s for a 29-min lecture).*
+**MacBook Air M3 (16 GB, macOS 26.6.2, `llama.cpp` `b13712`, Metal `MTL0`):**
+
+`llama-server --list-devices` reports `MTL0: Apple M3 (12124 MiB, 12123 MiB free)` and `BLAS: Accelerate (0 MiB, 0 MiB free)`. `LlamaServer.parseDevices` detects `hasMetal=true` and `LocalModel.choose` selects **Qwen3.5 9B**.
+
+Verified via `:localModels:evaluate` on the same three public recordings (3 runs each, 0 anti-facts, `h1=0` and `inMeet=0` across all 18 runs; MIT 7.016 Bio `49m 19s`, MIT 14.01 Econ `50m 33s`, AMI ES2004a Meet `17m 29s`, freshly transcribed on M3 via `:shared:evaluate`):
+
+| Model | Bio (20) | Econ (19) | Meet (14) | 3-run mean | Mean wall (Bio / Econ / Meet) |
+|---|---|---|---:|---:|---|
+| **Qwen3.5 9B, Q4_0** | 17, 18, 18 (17.7) | 15, 16, 15 (15.3) | 11, 13, 12 (12.0) | **45.0 / 53 (84.9%)** | **189 s / 231 s / 76 s** |
+| **Qwen3.5 4B, Q4_0** | 14, 18, 17 (16.3) | 17, 17, 17 (17.0) | 10, 11, 12 (11.0) | **44.3 / 53 (83.6%)** | **96 s / 124 s / 39 s** |
+
+*(1 of 9 Qwen3.5 9B runs left `$|E| < 1$`; 2 of 9 Qwen3.5 4B Econ runs left `$|E| > 1$`/`$|E| < 1$`/`$= -1 / |E|$`, while the 2 matches on Econ run 3 were actual dollar prices like `$4`/`$16`. Spot-reading Qwen3.5 9B found accurate biology/meeting summaries; 4B missed "problem set due at three" in one Bio run and "next meeting in half an hour" in all three Meet runs.)*
+
+Direct `llama-server` throughput and memory telemetry on the 49m 19s Biology prompt (`10,358` tokens, `ctx = 24,576`, `-fa on -ctk q8_0 -ctv q8_0`, idle Gradle daemon, 72% system RAM free before launch, `95.0%` KV cache reuse on call #2 for all three):
+
+| Model | Startup | Reads (t/s) | Writes (t/s) | Bio wall | `MTL0` / Host | Peak RSS | Pressure | Swap delta |
+|---|---:|---:|---:|---:|---|---:|---|---:|
+| **Qwen3.5 9B, Q4_0** | **0.89 s** *(warm)* | **154.5** | **14.93** | **173.5 s (2m 54s)** | 5.47 GB / 0.64 GB | **5.91 GB** | **`green`** | **0 MB** *(−8 MB)* |
+| **Qwen3.5 4B, Q4_0** | **2.12 s** | **268.0** | **24.66** | **110.7 s (1m 51s)** | — | **3.16 GB** | **`green`** | **0 MB** *(−8 MB)* |
+| Ternary Bonsai 2.5 27B, Q2_0 | 6.17 s | 38.7 | 7.39 | 485.3 s (8m 05s) | — | 7.85 GB | `yellow` | +111.6 MB |
+
+*(When Safari, Claude, Antigravity, and a Gradle daemon were simultaneously using memory against a `1.47 GB` swap baseline, a cold Qwen3.5 9B load took `9.49 s` and briefly spiked to `red` pressure / `+2.2 GB` swap; Qwen3.5 4B stayed `green` with `+0.2 MB`. Killing `llama-server` mid-generation stopped it in `75.4 ms` with zero orphan processes.)*
+
+### Late-2026 Model Exploration on M3 (`llama.cpp` `b13712`, Metal `MTL0`)
+
+Beyond Qwen3.5, seven newer/ultra-quantized/MoE candidates were probed and evaluated (1 pass each across the same Bio/Econ/Meet prompts, `ctx = 24,576`, `-fa on -ctk q8_0 -ctv q8_0`). `b13712` macOS ARM64 includes Metal kernels for `Q1_0`, `TQ1_0`, `IQ1_S/M`, `IQ2_XXS/XS/S`, `IQ3_XXS`, `Q2_0`, `Q4_0` (not `PQ2_0`), and architectures including `qwen4exp`, `inkling2_loop`, `lfm2moe`, `granite_hybrid`, `glm4_moe`, and `muse_glimmer`.
+
+| Model | License | File | Bio / Econ / Meet | Total (53) | Bio pp / tg (t/s) | Bio wall | Peak RSS | Pressure / Swap Δ | Notes |
+|---|---|---:|---|---:|---:|---:|---:|---|---|
+| **Qwen3.8 27B, `UD-IQ2_XS`** | Apache 2.0 | 7.63 GB | 19 / 16 / 13 | **48 (90.6%)** | 27.8 / 4.00 | 732 s | 9.23 GB | `green` / 0 MB | Cleanest Bio summary read; **4.2× slower** than Qwen3.5 9B on M3 and fell back to CPU on Vulkan `b13712`. |
+| Granite 4.2 8B, `Q4_K_M` | Apache 2.0 | 5.35 GB | 18 / 17 / 14 | 49 (92.5%)* | 101.6 / 10.16 | 301 s | 7.26 GB | `yellow` / +1.40 GB | *Inflated by task spam (13–16 items, hit 500-tok cap on Bio & Meet); factual error ("A/B/AB cannot receive O blood"); 4.4× larger KV cache (`2.14 GB` vs `0.48 GB`). |
+| **Gemma 4 26B-A4B, `UD-IQ2_XXS`** | Apache 2.0 | 9.92 GB | 17 / 15 / 13 | **45 (84.9%)** | **227.5 / 9.95** *(16.8 Econ, 21.4 Meet)* | **125 s** | 8.41 GB | `yellow` / +1.26 GB | Fastest clean 2-bit MoE (1.4–2.2× faster than Qwen3.5 9B), accurate and concise (527–553 words), but `MTL0` takes `10.56 GB` (only `2.16 GB` free). |
+| Bonsai 27B, `Q1_0` | Apache 2.0 | 3.80 GB | 11 / 14 / 12 | 37 (69.8%) | 45.2 / 11.14 | 312 s | 5.62 GB | `green` / 0 MB | Full Metal offload (`4.87 GB` GPU), but terse (448–543 words) and far less accurate than Qwen3.5 9B. |
+| GLM-4.7-Flash, `UD-TQ1_0` | MIT | 8.33 GB | 10 / 9 / 5 | 24 (45.3%) | 74.0 / 7.31 | 286 s | 9.37 GB | `green` / 0 MB | `TQ1_0` runs on Metal, but 1.56 bpw collapses quality and hits the 500-token task cap on all 3 calls. |
+| LFM2.5 24B-A2B, `UD-IQ3_XXS` | `lfm1.0` | 8.96 GB | 0 / 0 / 0 | 0 | **385.3 / 29.42** | 128 s | 9.17 GB | `green` / 0 MB | Fastest overall (`0.27 GB` KV), **but ignored both `enable_thinking: false` and `--reasoning off`**, writing 100% into `reasoning_content` (`content=""`). |
+| Inkling-2-Mini, `UD-IQ2_XXS` | Apache 2.0 | 8.49 GB | timeout | — | — | >600 s | 9.76 GB | `green` / 0 MB | BLAS outer-product fallback warning; timed out on Bio and Meet even with `--reasoning off`. |
+| Ternary Bonsai 2.5 27B, `PTQ1_0` | Apache 2.0 | 5.99 GB | probe fail | — | 0.27 / 0.07 | — | 5.93 GB | `green` / 0 MB | Put `5.88 GB` on Host CPU (`83.5 s` for `"ready"`). |
+
+Also checked as non-fits on 16 GB unified memory: **Qwen4-35B-A3B** (`≥ 21.27 GB` even at `UD-IQ1_S` due to a fixed `11.52 GB` Engram shard), **NVIDIA Nemotron 3.5 Lightning 30B-A3B** (`≥ 18.90 GB`), and **Muse Glimmer 1.5 30B** (`≥ 10.74 GB` dense before KV cache).
+
+**Takeaway:** `LocalModel.kt` remains on **Qwen3.5 9B / 4B** for now because it is the best cross-platform balance of accuracy, speed, memory headroom (`green` / 0 MB swap), KV cache efficiency (`0.48 GB`), Apache 2.0 licensing, and Vulkan/Metal/Hexagon parity. **Gemma 4 26B-A4B `UD-IQ2_XXS`** (fast MoE, tight RAM) and **Qwen3.8 27B `UD-IQ2_XS`** (top quality, slow / Vulkan CPU fallback) are the two candidates worth revisiting for an optional desktop/Mac-only tier.
 
 ### BigMoeOnEdge
 
@@ -166,9 +206,9 @@ It is not used as the default because `Qwen3.5 9B` (5.4 GB) comes within ~1% of 
 
 ## What to try next
 
-1. **Measure Qwen3.5 9B on the MacBook Air M3 (16 GB)** to confirm memory headroom and wall-clock time on a 50-minute class.
-2. **Test `GPUOpenCL` fallback on a non-Hexagon phone** (or an Android device where the FastRPC HAL is restricted).
-3. **Per-course word lists** to fix misheard proper nouns (like "Cima" heard as "SEMA") where text context alone gives no clue.
+1. **Test `GPUOpenCL` fallback on a non-Hexagon phone** (or an Android device where the FastRPC HAL is restricted).
+2. **Per-course word lists** to fix misheard proper nouns (like "Cima" heard as "SEMA") where text context alone gives no clue.
+3. **Optional desktop/Mac-only tier evaluation:** consider Gemma 4 26B-A4B `UD-IQ2_XXS` (fast MoE, tight on 16 GB) or Qwen3.8 27B `UD-IQ2_XS` (90.6% quality once Vulkan/Metal speed improves).
 4. **Optional overnight MoE mode** (BigMoeOnEdge) only if users ask for a plugged-in, >20 GB tier.
 
 ### Measuring on a phone

@@ -137,13 +137,13 @@ The code is in `native/capture`, and in `ComputerAudio.kt`.
 
 This is a convenience, because the chat apps can summarize too. Do not spend long here.
 
-- [ ] **Memory.** Download the summary model in the settings (7.7 GB) and record a class with your usual apps open. The summary starts by itself after the transcript, and needs 9.7 GB. On a Mac with 16 GB that works, but it is tight. If the Mac gets slow, turn off **Summarize automatically after transcribing**, or switch Macs like this to the smaller Ternary Bonsai 9B, which needs 3.7 GB. The choice is made by `forComputer` in `LocalModel.kt`, and [localModels](../localModels/README.md) has the results of both.
+- [ ] **Memory.** Download the summary model in the settings (5.4 GB on >12 GB Macs, 2.6 GB otherwise). The summary starts by itself after the transcript. On a MacBook Air M3 (16 GB) with `llama.cpp` `b13712`, Qwen3.5 9B uses `5.47 GB` on `MTL0` (`6.11 GB` total incl. host), stayed at `green` memory pressure with zero swap added when idle, and summarized a 49-minute lecture in `2m 54s` (earlier Bonsai 27B took `8m 05s` on `b13712` and turned `yellow`). If the Mac is tight on memory with many apps open, turn off **Summarize automatically after transcribing**. The choice is made by `LocalModel.choose` in `LocalModel.kt`, and [localModels](../localModels/README.md) has the full results.
 - [ ] **Your own models**, if LM Studio or Ollama runs on the Mac: **Find on this computer** lists them.
 
 If the model does not start, run the engine by hand to see why:
 
 ```bash
-"$(find /Applications/Glaud.app -name llama-server)" -m ~/Glaud/models/summary/ternary-bonsai-2.5-27b.gguf -c 16384 --port 8123
+"$(find /Applications/Glaud.app -name llama-server)" -m ~/Glaud/models/summary/qwen3.5-9b-q4_0.gguf -c 16384 -fa on -ctk q8_0 -ctv q8_0 --port 8123
 ```
 
 ## 9. Phone, PC and other networks
@@ -305,4 +305,4 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2, on 25 December 2026. Write
 | **Installer** for other Macs | Contains the tested app. Nobody has installed it by hand yet |
 | **Icon in the menu bar** | There, to the right of the notch, with 13 icons in the menu bar |
 | **Menus** | **Settings** and **Window**, **Close** work while recording. Nobody has pressed the shortcut keys yet |
-| **Summaries** | The 29-minute lecture took under 6 minutes, and the summary has 19 of the 20 points on a checklist. Misheard names are still wrong in it, such as "steric acid". Meanwhile the memory was tight: macOS showed the yellow level all the time and moved 3 GB of other programs to the disk. A recording that starts stops the model within 10 ms, and it leaves nothing behind when Glaud is quit or killed. Afterwards the summary starts over by itself |
+| **Summaries** | On `local-model` (`llama.cpp` `b13712`, Metal `MTL0`, 26 December 2026): **Qwen3.5 9B Q4_0** summarized a 49-minute MIT biology lecture in `2m 54s` (`154.5 t/s` read, `14.93 t/s` write, `95.0%` KV reuse, `5.91 GB` peak RSS, `green` pressure, `0 MB` swap added; `75.4 ms` stop latency on kill with zero orphans). Across 9 `:localModels:evaluate` runs it averaged **`45.0/53 (84.9%)`** with 0 anti-facts (`bio` 17/18/18, `econ` 15/16/15, `meet` 11/13/12; mean `189 s / 231 s / 76 s`). Under identical `b13712` flags, **Qwen3.5 4B Q4_0** took `1m 51s` (`3.16 GB` RSS, `green`, `44.3/53`), while earlier **Ternary Bonsai 2.5 27B Q2_0** took `8m 05s` (`7.85 GB` RSS, `yellow`, `+111.6 MB` swap). When Safari, Claude, Antigravity, and a Gradle daemon were all open against a `1.47 GB` swap baseline, a cold 9B load briefly spiked to `red` (`+2.2 GB` swap) |

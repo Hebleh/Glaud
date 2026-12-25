@@ -75,7 +75,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Transcripts and speakers | Work on Windows, on a Mac and on a real phone, where 20 minutes became text in a minute and a half. The new way to tell speakers apart has only run on Windows |
 | Pictures and names | Work on a real phone, on a Mac and on Windows, during a recording and afterwards |
 | Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On Windows, Chrome and Edge get every file byte for byte, on a page made for that. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
-| Local summaries | Work on Windows and on the OnePlus 15 (Hexagon `HTP0` via FastRPC HAL inside `untrusted_app`: `Qwen3.5 9B` loads in 7–9 s and answers in 0.85 s). **MacBook Air M3 has not been measured yet for Qwen3.5 9B** (earlier Bonsai 27B took 6 min for a 29-min lecture) |
+| Local summaries | Work on Windows, on the OnePlus 15 (Hexagon `HTP0` via FastRPC HAL inside `untrusted_app`: `Qwen3.5 9B` loads in 7–9 s and answers in 0.85 s), and on a MacBook Air M3 (16 GB, `llama.cpp` `b13712` Metal `MTL0`: `Qwen3.5 9B` summarizes a 49-min lecture in 2m 54s at `154.5 / 14.9 t/s`, 5.91 GB peak RSS, `green` pressure, 0 MB swap added; 9-run eval `45.0/53`) |
 | Own models | Works with LM Studio on the PC, including loading and unloading |
 | Phone to computer | Works between a real phone and a Mac over a cable, also when the connection breaks in the middle, and between the emulator and the PC. **Not tried on real Wi-Fi or Tailscale** |
 | Relay | Works against a stand-in for Google, from the PC and the emulator, also when the connection keeps failing. **Not tried on Google itself** |

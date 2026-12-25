@@ -4,6 +4,8 @@ Plaud-style recorder. An Android phone, a Mac or a Windows PC records, transcrib
 
 Read `docs/PLAN.md` for decisions and status, and update it when one changes. Setup and tests are in `docs/DEVELOPING.md`.
 
+**To go on where the last person stopped, start with `docs/HANDOVER.md`.** It has the state of every branch and device, what was tested and what was not. How pictures, names and the chat apps work is in `docs/PICTURES.md`.
+
 **On a Mac, start with `docs/MAC.md`.** It has the automatic checks, how to test without a person, and what still needs one.
 
 ## What matters most
@@ -25,6 +27,7 @@ On Windows. On a Mac, use `./gradlew`.
 - Build everything: `.\gradlew.bat jvmTest :desktopApp:test :androidApp:assembleRelease :desktopApp:createDistributable`
 - Run the desktop app: `.\gradlew.bat :desktopApp:run`
 - Install on a phone: `.\gradlew.bat :androidApp:installRelease`
+- Try something on a phone that has recordings on it: add `-Ptrial`, which makes a second app with recordings of its own
 - Check the Mac app: `scripts/check-mac.sh`
 - Install on a Mac, or update: `scripts/install-mac.sh`
 

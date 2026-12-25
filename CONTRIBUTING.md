@@ -30,6 +30,8 @@ You need no accounts, keys or models for this. The speech model downloads from t
 - **Do not run `connectedDebugAndroidTest` on a phone with real recordings.** It uninstalls the app when it is done. Use an emulator.
 - **Every computer signs the phone app with its own key.** If Android refuses to install your build over somebody else's, do not uninstall Glaud to get around it. Install from the computer that installed it first.
 
+To try your build next to somebody's real recordings, add `-Ptrial` to the Gradle command. That makes a second app, **Glaud Trial**, which keeps its own.
+
 ## How we work
 
 - `pre-release` is the branch we work towards. `main` only gets what has been tried on real devices.

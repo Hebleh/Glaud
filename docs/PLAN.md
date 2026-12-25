@@ -9,6 +9,8 @@ Record → transcribe on the device → label speakers → summarize, in one of 
 - **With your own bigger model**, on a server such as LM Studio.
 - **On another computer**, which gets the recording directly or through a relay.
 
+Photos and screenshots taken meanwhile go to the moment where they belong, and along to wherever the summary is made.
+
 Classes come first and meetings second. That means quiet, distant voices, long recordings, and devices that are busy with other things.
 
 **The baseline is the recording and its transcript.** Losing a recording is not acceptable, neither during a class nor afterwards. Everything else may fail without touching them.
@@ -35,12 +37,19 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Quiet voices | Up to 36 dB of boost before transcription. The saved audio is left as recorded | The original can always be processed again. |
 | Speech to text | Parakeet TDT 0.6B v3 int8 through sherpa-onnx, in chunks of 24 s at most, saved as it goes | On longer chunks the model dropped the opening words. After an interruption it carries on where it was. |
 | Speakers | pyannote segmentation and WeSpeaker voiceprints. Voices heard for under 20 s join the closest main speaker unless clearly different | Runs in the same library, and voiceprints let Glaud recognize people later. Without the 20 s rule, one real meeting came out with 16 speakers instead of 4. |
-| Export | Copy the text and open the chat app, share one file, or convert and share the audio | Share menus can cut off long text. The audio still works when transcription does not. Needs no API keys. |
+| Export | Phones hand the text, files or the sound straight to the chat app. Computers copy them and open its website | On a phone, the keyboard's paste button cut off long texts, and with them the instructions. The sound still works when transcription does not. Needs no API keys. |
+| What each chat app gets | A text file with the pictures next to it. The Gemini app gets one PDF with everything in place | Gemini drops every file but the pictures, without a word. What each app really does is in [PICTURES.md](PICTURES.md#what-each-chat-app-gets). |
+| Pictures | They go to the moment when they were taken, in whichever recording was running then. Glaud says so when it has to guess, and they can be moved | Nobody has time to sort pictures during a class. |
+| Clock times | A recording notes what the clock said at the start, and after each pause and gap | Otherwise every picture after a pause would be in the wrong place. |
+| Taking photos | The phone's own camera app | The best pictures of a distant board, and a crash in it cannot reach the recording. |
+| What is kept of a picture | At most 2,560 points wide or high, without anything hidden in it, such as the place | Small enough to send anywhere, and still readable. |
+| Names | Asked for when something is shared without one. Earlier names are offered, those from the same time of the week first | Files are called after the recording, and the same class comes back every week. |
 | Local summaries | One model per device: Gemma 4 E4B on the phone, Ternary Bonsai 27B on computers | Tested against ten others, see [localModels](../localModels/README.md). |
 | Local models are optional | A module of their own, which the app finds when it starts. The app also builds and works without it | Whatever goes wrong there cannot reach a recording or a transcript, and someone else can work on it separately. |
 | Order of work | Recordings, then transcripts, then summaries. A phone gets its transcript back before the computer starts on the summary | A slow or stuck summary never holds up a transcript. |
 | Engine | The official llama.cpp server, packaged and pinned, run as a separate program | Works out of the box on all three, and a crash cannot reach the recording. |
 | Tasks and deadlines | Asked for separately from the summary | Models overlooked a deadline that was mentioned in passing. |
+| Pictures in a local summary | Glaud adds those that the model did not mention, with what was being said | The model is asked to mention them, and left out all three in the first try. |
 | Own models | Any server with an OpenAI-compatible API. With LM Studio, Glaud also loads the model with enough context and unloads it afterwards | A PC with a big graphics card gives far better summaries. |
 | Model delivery | Download on first use, checked against a pinned hash | Too large to ship inside the app. |
 | Computer sound | Small Rust helper using cpal: WASAPI loopback on Windows, Core Audio tap on macOS 14.6+ | Java cannot reach either API. One program covers both. The Mac uses a newer version of cpal, because the released one records a USB headset's microphone instead of the call. |
@@ -56,11 +65,12 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 
 | Part | State |
 |---|---|
-| Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. **On a real phone only 10 minutes so far**, with nothing missing, not even after a force stop |
+| Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. **On a real phone only 23 minutes so far**, in four recordings. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed |
 | Windows app | Continues within 2 seconds when killed while recording. **No live microphone or full call recorded yet** |
 | Mac app | Recorded nearly three hours with nothing missing, and an hour of a pretend call. Continues within 2 seconds when killed. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
 | Transcripts and speakers | Work on Windows, on a Mac and on the emulator |
-| Export to chat apps | Text, file and audio are handed over correctly on the emulator and on a Mac. **Not tried with the real chat apps** |
+| Pictures and names | Work on a real phone and on a Mac, during a recording and afterwards. **Never ran on Windows** |
+| Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. **Nothing has been sent yet**, and nobody has pasted several files into their websites |
 | Local summaries | Work on Windows. On the emulator the engine ran with a tiny model. On a Mac with 16 GB, a 29-minute lecture takes 6 minutes, but the memory gets tight. **Not tried on a phone** |
 | Own models | Works with LM Studio on the PC, including loading and unloading |
 | Phone to computer | Works between the emulator and both the PC and a Mac. **Not tried on real Wi-Fi or Tailscale** |
@@ -87,12 +97,15 @@ An earlier version of this page said that the first summaries covered the lectur
 
 ## Next
 
-1. Record a whole class on the OnePlus 15 while using other apps. Done when it has no gaps.
-2. Do what is left in [MAC.md](MAC.md), including a call.
-3. Set up the relay with a real Google account, and send a recording from school Wi-Fi.
-4. Measure the summary models on the phone, then follow the list in [localModels](../localModels/README.md#what-to-try-next).
-5. Per-course word lists, so technical terms are recognized as they are spoken.
-6. Sign the phone app with one shared key, so that builds from different computers can replace each other.
+The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big ones:
+
+1. Record a whole class on the OnePlus 15 while using other apps, with a few photos of the board. Done when it has no gaps, and a chat app has put every picture in the right place.
+2. Try everything from the Mac on Windows, above all pasting pictures.
+3. Do what is left in [MAC.md](MAC.md), including a call.
+4. Set up the relay with a real Google account, and send a recording from school Wi-Fi.
+5. Measure the summary models on the phone, then follow the list in [localModels](../localModels/README.md#what-to-try-next).
+6. Per-course word lists, so technical terms are recognized as they are spoken.
+7. Sign the phone app with one shared key, so that builds from different computers can replace each other.
 
 ## Known limits
 
@@ -105,4 +118,5 @@ An earlier version of this page said that the first summaries covered the lectur
 - **Calls through loudspeakers.** The microphone hears the other side as well, slightly late. Headphones avoid this.
 - **Six-hour limit.** Android allows background processing for six hours a day. Unfinished work continues when the app is opened.
 - **A PC without a graphics card** gets the same 27B model as other computers, which is slow there.
+- **Pictures** that were removed stay on a paired computer. The rest is in [PICTURES.md](PICTURES.md#known-limits).
 - **Consent.** Recording laws and school rules vary, and some places need everyone's agreement.

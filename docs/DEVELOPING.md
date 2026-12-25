@@ -34,7 +34,9 @@ Started like this, Glaud uses the permissions of your terminal. To test recordin
 
 An emulator records silence. To have something to check, start it with a steady tone as its microphone: add `-append-userspace-opt androidboot.audio.tinyalsa.simulate_input=true` to the `emulator` command. With `-no-window -no-audio` as well, it stays out of sight and makes no sound.
 
-To test on a phone that you record with, install both APKs over the existing app and start the tests by hand. That keeps the recordings:
+To look at a change on a phone that you record with, add `-Ptrial` to `installDebug` or `installRelease`. That makes a second app, **Glaud Trial**, with its own recordings and its own folders for copies. It also works from a computer that did not install the real one. How to fill it with something is in [HANDOVER.md](HANDOVER.md#on-a-phone).
+
+To run the tests on such a phone, install both APKs over the existing app and start them by hand. That keeps the recordings:
 
 ```powershell
 .\gradlew.bat :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest
@@ -42,6 +44,20 @@ adb install -r -t androidApp/build/outputs/apk/debug/androidApp-debug.apk
 adb install -r -t androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk
 adb shell am instrument -w app.glaud.test/androidx.test.runner.AndroidJUnitRunner
 ```
+
+### Trying the installed app without a person
+
+Tests cannot tell whether the installed app gets along with the real clipboard, the signature or the browser. For that, Java can load [a helper](../scripts/drive/Driver.java) into it, which presses buttons, types, pastes and reads the window. The mouse stays free, and the window can be behind others. On a Mac:
+
+```bash
+D=$(mktemp -d); printf 'Premain-Class: Driver\nCan-Redefine-Classes: true\n' > "$D/manifest"
+javac -d "$D/classes" scripts/drive/Driver.java && jar cfm "$D/driver.jar" "$D/manifest" -C "$D/classes" .
+H=$(mktemp -d) # a folder of its own, so your recordings are left alone
+open -n -g --env "JAVA_TOOL_OPTIONS=-Dglaud.home=$H -Dapple.awt.UIElement=true -javaagent:$D/driver.jar=$H" /Applications/Glaud.app
+sleep 6; echo "says" >> "$H/commands"; sleep 2; cat "$H/driver.log"
+```
+
+On Windows, start `Glaud.exe` with the same `JAVA_TOOL_OPTIONS`, without the second option and with Windows paths. Nobody has tried that yet. The commands are at the top of the helper. Quit this Glaud afterwards, or opening the real one only brings this one to the front. **Pasting uses the real clipboard**, so ask whoever is at the computer first, and empty it when you are done.
 
 ### Files for the model tests
 
@@ -78,6 +94,7 @@ For the relay, run `node relay/test/serve.mjs <secret>` with the secret that `Re
 | When to warn someone | `RecordingWatch.kt`. Phones show it with `Alerts.kt`, computers in the tray |
 | Microphones | `PhoneAudio.kt` and `DesktopAudio.kt` |
 | Computer sound, and restarting after a crash | `native/capture`, a small Rust program. On a Mac it is built from `native/capture/macos`, with a newer version of its library |
+| Pictures, names and what each chat app gets | `shared/.../picture` and more, all listed in [PICTURES.md](PICTURES.md#in-the-code) |
 | Speech and speakers | `shared/.../speech` |
 | What is done when, one thing at a time | `Processor.kt`. Recordings come first, then transcripts, then summaries |
 | What chat apps are asked, and finding passages for a question | `shared/.../prompt` |

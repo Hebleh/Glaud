@@ -124,9 +124,10 @@ The code is in `native/capture`, and in `ComputerAudio` and `MixedSource` in `De
 
 ## 7. Transcripts and chat apps
 
-- [ ] **Summarize in Gemini, ChatGPT or Claude.** The browser opens, and Cmd+V pastes the instructions with the whole transcript.
+- [ ] **Pictures.** While it records, take a screenshot with Cmd+Shift+4, copy the file and press Cmd+V in Glaud. Also drop a photo on the window. Both land where they belong. All of it worked when a program did it, see [PICTURES.md](PICTURES.md).
+- [ ] **Summarize in Gemini, ChatGPT or Claude.** The browser opens, and Cmd+V pastes the instructions with the whole transcript. If there are pictures, it attaches a text file and the pictures instead.
 - [ ] **Copy as one file**, and **Send audio.** Cmd+V attaches the files in the chat. Pasting them works in Chrome and in the engine of Safari, but nobody has tried the chat apps themselves.
-- [ ] **Export notes** saves a file.
+- [ ] **Export notes** saves a file, or a folder if there are pictures.
 - [ ] **Import a voice memo** (M4A).
 - [ ] **Record while it transcribes.** Transcribing pauses at once, and goes on after you stop.
 - [ ] **Name a voice**, record it again, and see whether Glaud recognizes it.
@@ -235,6 +236,8 @@ pkill -TERM -f Glaud.app/Contents/MacOS/Glaud; rm -r "$T"
 
 Add `-Dglaud.fakeMicrophone=1` after the folder to record silence instead of the room.
 
+**Press buttons in the installed app.** A helper can do that from the inside, see [DEVELOPING.md](DEVELOPING.md#trying-the-installed-app-without-a-person).
+
 **Where your checks stop**
 
 - The phone app uses the same code in `shared/src/commonMain`. If you change something there, say so in the pull request, so that the phone app is tested before merging.
@@ -293,6 +296,7 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2, on 25 December 2026. Write
 | **Transcripts** | Computer voices only, so real ones will be worse. 65 s: 1.0% of the words wrong up close and 2.9% from far away. 13 minutes: 1.9%. An hour, made of the same 65 seconds 55 times: 0.4%, with nothing missing, and the text was there after 3 minutes. 29 minutes of an old lecture, 34 dB quieter, with echo and noise: 2.4%, one speaker found, as it should be. Speaker labels take longer than the text: 9 more minutes for the hour |
 | **Interrupted transcripts** | A recording comes first, and the transcript goes on afterwards. Killed halfway, it continued where it was and came out the same |
 | **Files for chat apps** | What Java puts on the clipboard, Chrome found only in part: no file with a space in its name, and only one of two. Now Chrome and Safari's engine both get all of them, and a transcript of 30,000 characters as text. Later it turned out that macOS often lost all but the first one or two, because the program that copied them had ended too early. Now it waits until all are there: seven files, six times out of six. **Not tried in the chat apps themselves** |
+| **Pictures** | In the installed app, with the real clipboard: a screenshot file, a HEIC photo and two dropped files went to the right moments. Without a file, a picture goes to the current moment of a running recording. A helper pressed the keys, **not a person** |
 | **Importing** | M4A, MP3, FLAC, MP4 and MOV work |
 | **Updates** | After `scripts/install-mac.sh` had replaced the version in Applications, the microphone and the Mac's sound still worked without a question. When something goes wrong halfway, the old version stays in place |
 | **Installer** for other Macs | Contains the tested app. Nobody has installed it by hand yet |

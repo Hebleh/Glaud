@@ -15,6 +15,8 @@ Read `docs/PLAN.md` for decisions and status, and update it when one changes. Se
 3. **It is light in the background.** It must not warm up a phone, drain its battery or slow down a computer. Heavy work goes through `Processor`, which asks `Capacity` first. Measure a change before and after, on a phone with `scripts/measure-load.sh`.
 4. Everything else. When local models, syncing or the relay fail, the first two must still work.
 
+**Glaud is robust because it is simple.** When something keeps needing fixes, take it out or let it happen on a tap, instead of adding another rule.
+
 ## Commands
 
 On Windows. On a Mac, use `./gradlew`.

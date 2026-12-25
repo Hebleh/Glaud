@@ -19,7 +19,7 @@ Neither is merged, because the owner wants to decide that. Both change `shared/s
 
 | Device | What is on it |
 |---|---|
-| Phone | The version from before the light background work, and **Glaud Trial**, which can go. Only test recordings, which can go too |
+| Phone | The light version, from the evening of 25 December. No speech model yet. Only test recordings, which can go |
 | Mac | The version from before the fixes below. `scripts/install-mac.sh` updates it. No recordings |
 | PC | Nothing installed. `.\gradlew.bat :desktopApp:packageMsi` makes the installer |
 
@@ -33,7 +33,8 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 ### With the owner
 
-- [ ] **The light version on the real phone**, as soon as it is back on the cable: install it, record, and look at `scripts/measure-load.sh` while it writes the text. Then one recording without the cable, for the battery. Tell the owner before anything that warms it up.
+- [ ] **Take out what makes the light background work complicated.** The owner wants Glaud to be robust because it is simple. A phone shall only record and write the text by itself, and add speakers or a summary on a tap. Then nothing has to wait for a charger, and nothing has to be remembered.
+- [ ] **One long recording on the phone without the cable**, for the battery. Tell the owner before anything that warms it up. OxygenOS warns about every app that works hard, also about a test.
 - [ ] **A real class**, with a few photos of the board, on the phone and a computer at the same time.
 - [ ] **A real call** in Zoom or Google Meet, on the PC and on the Mac. [A pretend one](DEVELOPING.md#a-call-without-a-second-person) works on the Mac.
 - [ ] **Press Send once in each chat app**, with a recording that has pictures. Does the answer mention each picture at the right place? Does Gemini follow the instructions inside the PDF? If not, `shareForChat` in `MainActivity.kt` is the place to change.
@@ -88,7 +89,7 @@ Earlier recording tests used recordings of a made-up lecture, computer voices, n
 | | The three chat apps, up to the Send button, also with 45 photos | Everything arrives, see the [table](PICTURES.md#what-each-chat-app-gets) |
 | | To the Mac and back, over a cable, also cut off in the middle | Complete to the last byte, with pictures and names |
 | **Emulated phone**, with the light background work | Text on battery with the screen off, then speakers on the charger, unplugged halfway and plugged in again | Goes on where it was, and uses nothing in between. Android woke it only because the test told it to |
-| | Plugged in while it recorded behind another app, with work waiting | Keeps the microphone, and transcribes afterwards |
+| | Plugged in while it recorded behind another app, with work waiting. Also on the real phone | Keeps the microphone, and goes on with the work afterwards |
 | | `scripts/torture-recording.sh`, and five minutes of `scripts/stress-recording.sh` with calls, videos, flight mode and power saving | All good. 304 seconds went by and 307 are saved. Never muted |
 | **Mac** (M3, macOS 26.6.2) | `scripts/check-mac.sh`, adding pictures and handing over in the installed app, and nearly three hours of recording | See [MAC.md](MAC.md#results) |
 | **Relay** | Automatic tests, with a stand-in for Google | Pictures and names arrive, and a picture that fails holds up nothing |
@@ -96,7 +97,7 @@ Earlier recording tests used recordings of a made-up lecture, computer voices, n
 ## What was not tested
 
 - **A whole class with the screen off on a real phone.** The longest stretch was half an hour.
-- **The light background work on a real phone and on a Mac**, and how long the battery lasts.
+- **The light background work on a Mac**, and how long the battery of a phone lasts.
 - **Sending** in a chat app, and what the answer looks like.
 - **Real voices, a real class and a real call**, on any device.
 - **Real Wi-Fi, Tailscale and the relay with Google** itself.

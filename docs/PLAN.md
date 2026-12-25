@@ -68,7 +68,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 
 | Part | State |
 |---|---|
-| Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone nearly two hours in seven recordings, an hour of them in one go. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. **Never more than half an hour with the screen off yet, and the lighter version has only run on an emulator** |
+| Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone nearly two hours in seven recordings, an hour of them in one go. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. **Never more than half an hour with the screen off yet, and the lighter version has only recorded for a minute at a time on it** |
 | Windows app | Recorded ten minutes as a class and ten as a meeting with a real microphone, to the second. In a minute of a meeting, every sample of the computer's own sound that could be traced was in place. Continues within 2 seconds when killed, and finishes the recording when Windows shuts down. `scripts/check-windows.py` checks most of it without a person. Recording in the tray takes about 1% of one processor core. **No real class or call yet** |
 | Mac app | Earlier version: recorded nearly three hours with nothing missing, and an hour of a pretend call. Continues within 2 seconds when killed. **No real class or call yet**, and nobody has listened to a recording. The new background rules have not been measured on a Mac. What is left is in [MAC.md](MAC.md) |
 | Transcripts and speakers | Work on Windows, on a Mac and on a real phone. Old version on a real phone: 29 minutes became text in 2 minutes, and had speaker labels after 11 |
@@ -102,13 +102,13 @@ An earlier version of this page said that the first summaries covered the lectur
 
 | | Before | Now |
 |---|---|---|
-| Real phone, transcribing | 3.7 of 8 cores, 27 minutes long. 38 °C, and a warning from OxygenOS | Not measured |
+| Real phone, writing the text | 3.7 of 8 cores, together with speakers for 27 minutes. 38 °C, and a warning from OxygenOS | 1.9 cores at a low priority. 20 minutes of a lecture take a minute and a half, and the phone stays at 36 °C |
 | Emulated phone, writing the text | Not measured | 1 core, and nothing at all once it is done |
-| Emulated phone on the charger, adding speakers | Not measured | 2 cores |
+| Real phone on the charger, adding speakers | See above | 2 cores, 40 seconds for two and a half minutes |
 | Windows PC, transcribing | 6 cores | 6 while the window is in use, and 2 after closing it |
 | Windows PC, recording | Not measured | 1% of one core |
 
-Recording alone took 2.5% of one core on the real phone. 75 to 80% of the rest was telling speakers apart, because the model looks at every moment ten times. How long the battery lasts can only be measured on a phone that is not plugged in, and nobody has done that yet.
+Recording alone took 2.5% of one core on the real phone. By Android's own estimate an hour of it needs 53 mAh, or 0.7% of the battery. 75 to 80% of the rest was telling speakers apart, because the model looks at every moment ten times. How long the battery really lasts can only be measured on a phone that is not plugged in, and nobody has done that yet.
 
 ## Next
 

@@ -31,13 +31,13 @@ Glaud finds the recording and the moment by itself, during a recording and long 
 
 The same picture is never added twice.
 
-**What is kept.** Pictures get smaller, to at most 2,560 points on the longer side, which is enough to read a whiteboard from the last row. Small PNG files are not converted, because screenshots of text would get blurry. Everything hidden in a picture is removed, such as the place where it was taken. The phone also puts photos taken with Glaud into the gallery in full size, under `Pictures/Glaud`, unless the copies are turned off in the settings.
+**What is kept.** Pictures get smaller, to at most 2,560 points on the longer side, which is enough to read a whiteboard from the last row. Small PNG files stay PNG, because screenshots of text would get blurry. Transparent pictures, such as a copied formula, are put on white, or a chat app with a dark background would show black on black. Everything hidden in a picture is removed, such as the place where it was taken. The phone also puts photos taken with Glaud into the gallery in full size, under `Pictures/Glaud`, unless the copies are turned off in the settings.
 
 ## Names
 
 A new recording is called `Class, Fri 25 Dec, 13:50`. The pencil next to it changes that, also while it records. Whoever shares it without a name is asked **Which class is this?** first, and can skip that. Names used before are one tap away, starting with those from the same time of the week, because the same class usually comes back then.
 
-Files are called after the recording, with its date: `Biology 101, 25 Dec 2026.txt`. Pictures say where they belong: `Picture 2 at 08.18.jpg`.
+Files are called after the recording, with its date: `Biology 101, 25 Dec 2026.txt`. A longer name than 60 characters is cut there, because Windows refuses paths that are too long. Pictures say where they belong: `Picture 2 at 08.18.jpg`.
 
 ## What a chat app is told
 
@@ -60,7 +60,7 @@ Models on the device get the same lines, but cannot see the pictures. They tend 
 | **Send audio** | The sound. The instructions are on the clipboard | Sound, pictures and instructions | Sound, pictures and instructions |
 | **Share as one file** | A text file, or a PDF if there are pictures. The phone asks for the app | | |
 
-On a computer the chat apps are websites, so everything goes through the clipboard: text without pictures, or else a text file with the pictures, or the sound with `Instructions.txt` and the pictures. **Copy as one file** has no pictures there, because the library that draws the computer app cannot make PDFs.
+On a computer the chat apps are websites, so everything goes through the clipboard: text without pictures, or else a text file with the pictures, or the sound with `Instructions.txt` and the pictures. Copied files stay for at least an hour, because the browser may still be uploading them. **Copy as one file** has no pictures there, because the library that draws the computer app cannot make PDFs.
 
 With more than 9 pictures (5 next to sound), several share a file, and the name of the file says which.
 

@@ -127,12 +127,6 @@ def answer_dialog(title: str, path: str):
     until(lambda: not user32.IsWindow(dialog), "the dialog to close")
 
 
-def close():
-    """Presses the X of Glaud's window."""
-    for window in windows("SunAwtFrame", "Glaud"):
-        user32.PostMessageW(window, 0x10, None, None)
-
-
 def shut_down():
     """Tells every Java program on this desktop what Windows says before it shuts down."""
     for window in windows("SunAwtToolkit"):
@@ -218,17 +212,6 @@ class Program:
                 found.add(number)
             kernel32.CloseHandle(process)
         return found
-
-    def load(self, seconds: float) -> float:
-        """How much of one processor core all of it uses."""
-        def used():
-            times = (ctypes.c_uint64 * 6)()
-            kernel32.QueryInformationJobObject(self.job, 1, times, ctypes.sizeof(times), None)
-            return (times[0] + times[1]) / 10**7
-
-        before = used()
-        time.sleep(seconds)
-        return (used() - before) / seconds
 
     def crash(self, name: str):
         """Without any warning, and only the programs with this name."""
@@ -382,10 +365,6 @@ def recording(glaud: Glaud):
         before = sound.stat().st_size
         return until(lambda: sound.stat().st_size > before + 400, "more sound in the file", seconds)
 
-    def closes():
-        glaud.desktop.inside("close")
-        return until(lambda: not glaud.is_open(), "the window to close")
-
     def shuts_down():
         glaud.desktop.inside("shut down")
         return until(lambda: not glaud.program.running("Glaud.exe"), "the end", 15)
@@ -399,9 +378,6 @@ def recording(glaud: Glaud):
     running = glaud.program.running("Glaud.exe")
     with contextlib.closing(glaud.launch()) as second:
         check("opening it twice leaves only one", lambda: until(lambda: not second.running(), "the second one to end", 20) and glaud.program.running("Glaud.exe") == running and grows(10))
-    check("closes its window, which that opened", closes)
-    load = min(glaud.program.load(5) for _ in range(3))  # it takes more until Java has warmed up
-    check(f"is light in the background, with {load:.1%} of one processor core", lambda: load < 0.05)
     if check("ends when Windows shuts down", shuts_down):
         check("finishes the recording first", lambda: not marker.exists() and glaud.details(name)["durationMs"] > 5000)
         time.sleep(2)
@@ -646,6 +622,6 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--inside"]:
-        {"clipboard": set_clipboard, "dialog": answer_dialog, "close": close, "shut down": shut_down}[sys.argv[2]](*sys.argv[3:])
+        {"clipboard": set_clipboard, "dialog": answer_dialog, "shut down": shut_down}[sys.argv[2]](*sys.argv[3:])
     else:
         main()

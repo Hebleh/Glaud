@@ -4,7 +4,6 @@ import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -50,8 +49,6 @@ import java.awt.Desktop
 import java.awt.RenderingHints
 import java.awt.Taskbar
 import java.awt.desktop.AppReopenedListener
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
 import java.awt.geom.Ellipse2D
 import java.awt.image.BufferedImage
 import java.io.File
@@ -60,9 +57,7 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
 
 fun main() {
     if (CaptureHelper.isMac) keepFullSpeedWhileHidden()
@@ -109,7 +104,6 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
     private val recordingIcon = iconWithDot(Color(0xE5322D)).toPainter()
     private val troubleIcon = iconWithDot(Color(0xFFB300)).toPainter()
     private var visible by mutableStateOf(!continued)
-    private var focused by mutableStateOf(false)
     private var crashes by mutableStateOf(0)
 
     /** Returns true when the user has quit, and false after a crash. */
@@ -149,14 +143,10 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
     private fun ApplicationScope.Contents(onQuit: () -> Unit) {
         val tray = rememberTrayState()
         val recording by app.glaud.recorder.isRecording.collectAsState()
-        // Not the whole state, which changes all the time while recording and would keep the computer busy.
-        val paused by remember { app.glaud.recorder.live.map { it?.paused == true }.distinctUntilChanged() }.collectAsState(false)
-        val trouble by remember {
-            app.glaud.recorder.live.map { it != null && (it.paused || it.problem != null || it.signal == Signal.Silent) }.distinctUntilChanged()
-        }.collectAsState(false)
+        val live by app.glaud.recorder.live.collectAsState()
+        val trouble = live.let { it != null && (it.paused || it.problem != null || it.signal == Signal.Silent) }
         val status = if (trouble) troubleIcon else if (recording) recordingIcon else icon
-        val inUse = visible && focused // closing the window does not always take the focus away
-        SideEffect { app.isInUse.value = inUse }
+        SideEffect { app.isInUse = visible }
 
         LaunchedEffect(Unit) {
             if (CaptureHelper.isMac) {
@@ -193,7 +183,7 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
             if (recording) {
                 Item("Stop recording") { app.glaud.recorder.stop() }
                 Item("Mark this moment") { app.glaud.recorder.mark() }
-                Item(if (paused) "Resume" else "Pause") { app.glaud.recorder.setPaused(!paused) }
+                Item(if (live?.paused == true) "Resume" else "Pause") { app.glaud.recorder.setPaused(live?.paused != true) }
             } else {
                 for (kind in RecordingKind.entries) Item("Record ${kind.label.lowercase()}") { app.startRecording(kind) }
             }
@@ -225,14 +215,6 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                         pasting && app.pastePictures()
                     },
                 ) {
-                    DisposableEffect(Unit) {
-                        val focus = object : WindowAdapter() {
-                            override fun windowGainedFocus(e: WindowEvent) { focused = true }
-                            override fun windowLostFocus(e: WindowEvent) { focused = false }
-                        }
-                        window.addWindowFocusListener(focus)
-                        onDispose { window.removeWindowFocusListener(focus) }
-                    }
                     if (CaptureHelper.isMac) {
                         MenuBar { Menu("Window") { Item("Close", onClick = { visible = false }, shortcut = KeyShortcut(Key.W, meta = true)) } }
                     }

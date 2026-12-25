@@ -37,7 +37,7 @@ class RealPhoneTest {
     private fun importClip(): String {
         assumeTrue("no test clip", clip.exists())
         val before = glaud.library.items.value.map { it.recording.id }.toSet()
-        glaud.library.updateSettings { it.copy(defaultKind = RecordingKind.Class, transcribeAutomatically = false) }
+        glaud.library.updateSettings { it.copy(defaultKind = RecordingKind.Class) }
         glaud.import("Test clip") { importAudio(context, Uri.fromFile(clip), it) }
         return glaud.library.items.value.map { it.recording.id }.first { it !in before }
     }

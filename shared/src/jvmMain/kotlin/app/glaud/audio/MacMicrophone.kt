@@ -9,6 +9,8 @@ import kotlinx.serialization.json.jsonPrimitive
 /** A microphone as macOS describes it. [connection] is a word such as `builtin`, `usb`, `bluetooth` or `virtual`. */
 internal data class MacMicrophone(val name: String, val connection: String, val isChosen: Boolean)
 
+private val notPluggedIn = setOf("bluetooth", "virtual", "unknown") // macOS says "unknown" for Bluetooth LE, among others
+
 /**
  * What to use for a class instead of the microphone that is chosen in macOS, or null if that one is fine. AirPods hear
  * whoever wears them and not the professor, and a virtual microphone belongs to an app and hears no room at all. The phone
@@ -16,7 +18,7 @@ internal data class MacMicrophone(val name: String, val connection: String, val 
  */
 internal fun List<MacMicrophone>.betterForClass(): MacMicrophone? {
     val chosen = find { it.isChosen } ?: return null
-    return if (chosen.connection == "bluetooth" || chosen.connection == "virtual") find { it.connection == "builtin" } else null
+    return if (chosen.connection in notPluggedIn) find { it.connection == "builtin" } else null
 }
 
 /** Takes about 0.2 seconds. Empty if macOS does not answer soon, because a recording must not wait for this. */

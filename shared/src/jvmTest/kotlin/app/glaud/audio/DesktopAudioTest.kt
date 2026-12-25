@@ -239,6 +239,7 @@ class DesktopAudioTest {
     fun aClassIsNotRecordedWithAirPods() {
         startClass("bluetooth", "builtin", opens = listOf("builtin"), shows = "builtin")
         startClass("virtual", "bluetooth", "builtin", opens = listOf("builtin"), shows = "builtin")
+        startClass("unknown", "builtin", opens = listOf("builtin"), shows = "builtin")
         startClass("builtin", "bluetooth", opens = listOf(null), shows = "builtin")
         startClass("usb", "builtin", opens = listOf(null), shows = "usb") // it is plugged in on purpose
         startClass("bluetooth", opens = listOf(null), shows = "bluetooth") // there is no other

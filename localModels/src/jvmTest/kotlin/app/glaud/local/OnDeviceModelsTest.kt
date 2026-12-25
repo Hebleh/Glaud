@@ -80,7 +80,14 @@ class OnDeviceModelsTest {
     @Test
     fun removesModelsThatWereReplaced() {
         val current = LocalModel.computer.file
-        for (name in listOf("models/gemma/old.litertlm", "models/summary/old.gguf", "models/${current.path}.part", "models/parakeet/tokens.txt")) {
+        for (name in listOf(
+            "models/gemma/old.litertlm",
+            "models/summary/old.gguf",
+            "models/summary/gemma-4-e4b-q4.gguf",
+            "models/summary/ternary-bonsai-2.5-27b.gguf",
+            "models/${current.path}.part",
+            "models/parakeet/tokens.txt",
+        )) {
             File(root, name).apply { parentFile.mkdirs() }.writeText("x")
         }
         find()

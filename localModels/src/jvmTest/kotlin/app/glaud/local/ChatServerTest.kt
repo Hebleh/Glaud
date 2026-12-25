@@ -52,6 +52,8 @@ class ChatServerTest {
     fun leavesOutWhatTheModelThought() {
         replies = { stream("<think>Hmm.", " Let me see.", "</think>\\n\\n", "Forty-two") }
         assertEquals("Forty-two", ask())
+        replies = { stream("<think>Still thinking about this") }
+        assertTrue("while thinking" in assertFailsWith<IOException> { ask() }.message!!)
     }
 
     @Test

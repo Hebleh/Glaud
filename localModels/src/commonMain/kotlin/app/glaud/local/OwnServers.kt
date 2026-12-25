@@ -18,22 +18,22 @@ data class OwnServer(val address: String, val model: String, val key: String = "
 
 /** Finds the user's own model servers, and gets their models ready. */
 object OwnServers {
-    /** Where the usual programs listen: LM Studio, Ollama and llama.cpp. */
-    private val USUAL_PORTS = listOf(1234, 11434, 8080)
+    /** Where the usual programs listen: LM Studio, Ollama, llama.cpp and vLLM. */
+    private val USUAL_PORTS = listOf(1234, 11434, 8080, 8000)
 
     /** Every model offered on this computer. */
     fun onThisComputer(): List<OwnServer> = USUAL_PORTS.flatMap { port ->
         try {
-            modelsAt("http://127.0.0.1:$port/v1", key = "")
+            modelsAt("http://127.0.0.1:$port/v1", key = "", connectTimeoutMs = 600)
         } catch (_: IOException) {
             emptyList()
         }
     }
 
     /** Every model offered at an address the user typed in. */
-    fun modelsAt(address: String, key: String): List<OwnServer> {
+    fun modelsAt(address: String, key: String, connectTimeoutMs: Int = 5_000): List<OwnServer> {
         val complete = complete(address)
-        return ChatServer(complete, key, model = "", contextTokens = 0).models()
+        return ChatServer(complete, key, model = "", contextTokens = 0, connectTimeoutMs = connectTimeoutMs).models()
             .filterNot { "embed" in it.lowercase() } // these cannot write
             .map { OwnServer(complete, it, key) }
     }

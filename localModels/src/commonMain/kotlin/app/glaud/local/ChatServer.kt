@@ -36,6 +36,7 @@ class ChatServer(
     override val contextTokens: Int,
     private val options: Map<String, JsonElement> = emptyMap(),
     private val limitAnswers: Boolean = false,
+    private val connectTimeoutMs: Int = 5_000,
     private val onClose: () -> Unit = {},
 ) : LanguageModel {
     private val address = address.trim().trimEnd('/')
@@ -68,7 +69,7 @@ class ChatServer(
 
     /** The models this server offers. */
     fun models(): List<String> = try {
-        val connection = connect("models").apply { connectTimeout = 3_000; readTimeout = 10_000 }
+        val connection = connect("models").apply { connectTimeout = minOf(connectTimeoutMs, 3_000); readTimeout = 10_000 }
         val reply = Json.parseToJsonElement(body(connection))
         (reply["data"] as? JsonArray).orEmpty().mapNotNull { it["id"].text }
     } catch (e: Exception) {
@@ -79,7 +80,7 @@ class ChatServer(
 
     private fun connect(path: String): HttpURLConnection {
         val connection = URI("$address/$path").toURL().openConnection() as HttpURLConnection
-        connection.connectTimeout = 5_000
+        connection.connectTimeout = connectTimeoutMs
         connection.readTimeout = 15 * 60_000 // a phone can take minutes to read a long lecture
         if (key.isNotEmpty()) connection.setRequestProperty("Authorization", "Bearer $key")
         return connection
@@ -137,7 +138,11 @@ class ChatServer(
             promptTokens?.let {
                 if (it > 0 && it < prompt.length / 6) throw IOException("The model server only read part of the text. Give the model a longer context there.")
             }
-            return withoutThinking(text.toString()).trim().ifEmpty { throw IOException("The model gave no answer") }
+            val raw = text.toString()
+            if (raw.trimStart().startsWith("<think>") && "</think>" !in raw) {
+                throw IOException("The model stopped while thinking before writing an answer. Turn off thinking mode or give it a larger output limit.")
+            }
+            return withoutThinking(raw).trim().ifEmpty { throw IOException("The model gave no answer") }
         }
 
         /** Some servers leave the model's thinking in the answer. */

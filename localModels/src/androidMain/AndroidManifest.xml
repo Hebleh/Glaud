@@ -4,5 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Merged into the app. Without this module, Glaud sends nothing in the clear at all, which is Android's default. -->
-    <application android:networkSecurityConfig="@xml/network" />
+    <application android:networkSecurityConfig="@xml/network">
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+    </application>
 </manifest>

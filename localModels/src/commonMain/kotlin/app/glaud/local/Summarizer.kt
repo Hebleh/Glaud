@@ -47,7 +47,7 @@ class Summarizer(private val model: LanguageModel) {
         if (round == 0) tasks += tasksIn(ask(buildTasksPrompt(recording, text), TASK_TOKENS))
         val summary = ask(if (round == 0) buildSummaryPrompt(recording, text) else buildCombinePrompt(recording, text), ANSWER_TOKENS)
         onProgress(1f)
-        return plainFormulas(withPictures(withTasks(summary, tasks, tasksHeading(recording.kind)), recording, transcript))
+        return plainFormulas(withPictures(withTasks(normalizeHeadings(summary), tasks, tasksHeading(recording.kind)), recording, transcript))
     }
 
     internal companion object {
@@ -57,14 +57,43 @@ class Summarizer(private val model: LanguageModel) {
         const val TASK_TOKENS = 500
         const val QUOTE_LENGTH = 160
 
-        /** The list items in an answer to [buildTasksPrompt]. */
+        /** The list items in an answer to [buildTasksPrompt], filtered and deduplicated. */
         fun tasksIn(answer: String): List<String> = answer.lines().map { it.trim() }
             .filter { Regex("(?:[-*]|\\d+[.)]) .+").matches(it) }
             .map { "- [ ] " + it.replace(Regex("^(?:[-*]|\\d+[.)])\\s+(?:\\[[ xX]?]\\s*)?"), "") }
-            .filterNot { NOTHING.matches(it.removePrefix("- [ ] ")) }
+            .filterNot { line ->
+                val body = line.removePrefix("- [ ] ")
+                NOTHING.matches(body) || IN_MEETING.containsMatchIn(body) || NOT_ASSIGNED.containsMatchIn(body)
+            }
+            .distinctBy(::taskKey)
 
         /** How models say that there is nothing to list, although they were asked not to list that. */
         private val NOTHING = Regex("\\W*(?:none|nothing|n/a|no (?:\\w+ ){0,8}(?:mentioned|assigned|given|stated|discussed)\\b.*)\\W*", RegexOption.IGNORE_CASE)
+        private val IN_MEETING = Regex("\\(during (?:the )?(?:\\w+ ){0,2}meeting\\)", RegexOption.IGNORE_CASE)
+        private val NOT_ASSIGNED = Regex("\\((?:(?:suggested|discussed|mentioned),?(?: but)? )?not assigned\\)", RegexOption.IGNORE_CASE)
+        private val TRAILING_TIMESTAMP = Regex("\\s*\\(\\d{1,2}:\\d{2}(?::\\d{2})?\\)\\s*$")
+
+        private fun taskKey(task: String): String = task
+            .removePrefix("- [ ] ")
+            .replace(TRAILING_TIMESTAMP, "")
+            .lowercase()
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
+
+        /** Promotes top-level H1 headings (`# `) to H2 (`## `) outside fenced code blocks. */
+        fun normalizeHeadings(summary: String): String {
+            var inCode = false
+            return summary.lines().joinToString("\n") { line ->
+                if (line.trimStart().startsWith("```")) {
+                    inCode = !inCode
+                    line
+                } else if (!inCode && line.startsWith("# ") && line.length > 2) {
+                    "#$line"
+                } else {
+                    line
+                }
+            }
+        }
 
         /** Puts [tasks] under [heading], in place of whatever the summary said there. */
         fun withTasks(summary: String, tasks: List<String>, heading: String): String {
@@ -89,7 +118,7 @@ class Summarizer(private val model: LanguageModel) {
         }
 
         /** Deliberately pessimistic: English averages four characters per token, timestamps and other languages fewer. */
-        fun estimateTokens(text: String) = (text.length * 10 + text.count { it.code >= 0x2E80 } * 20) / 30 + 1
+        fun estimateTokens(text: String) = (text.length * 10 + text.count { it.code >= 0x2E80 } * 20) / 34 + 1
 
         /** Packs whole lines into evenly sized pieces, so the last one is not a tiny leftover. */
         fun split(lines: List<String>, maxTokens: Int): List<String> {

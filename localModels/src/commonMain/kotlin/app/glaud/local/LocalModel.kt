@@ -29,34 +29,47 @@ class LocalModel(
         private const val HF = "https://huggingface.co"
 
         /** Low temperatures keep a summary close to what was said. */
-        private fun request(topP: Double, topK: Int) = mapOf(
-            "temperature" to JsonPrimitive(0.3), "top_p" to JsonPrimitive(topP), "top_k" to JsonPrimitive(topK), "min_p" to JsonPrimitive(0),
+        private val REQUEST = mapOf(
+            "temperature" to JsonPrimitive(0.3),
+            "top_p" to JsonPrimitive(0.9),
+            "top_k" to JsonPrimitive(20),
+            "min_p" to JsonPrimitive(0),
             "chat_template_kwargs" to buildJsonObject { put("enable_thinking", false) },
         )
 
-        /** Reads a class about five times as fast as the runner-up on a processor, which is all a phone has for now. */
+        /** Flash attention with Q8 KV cache cuts memory and avoids long-context stalls. */
+        private val SERVER_ARGS = listOf("-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0")
+
+        /** Fastest accurate small model across CPU, OpenCL and Hexagon HTP, and highest single-pass score on classes. */
         val phone = LocalModel(
-            "Gemma 4 E4B",
+            "Qwen3.5 4B",
             ModelFile(
-                "summary/gemma-4-e4b-q4.gguf",
-                "$HF/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/8c5a9e4fd5482e2be20fe0bf013b4c262a8f4265/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
-                4_215_695_776, "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3",
+                "summary/qwen3.5-4b-q4_0.gguf",
+                "$HF/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_0.gguf",
+                2_583_221_408L, "298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb",
             ),
-            maxContextTokens = 24_576, request(topP = 0.95, topK = 40),
+            maxContextTokens = 24_576, REQUEST, SERVER_ARGS,
         )
 
-        /** A 27B model with weights of -1, 0 and 1, which is how it fits a laptop with 16 GB. Needs 9.7 GB while it works. */
+        /** Highest 3-run accuracy across classes and meetings, fitting comfortably on 16 GB laptops and Hexagon NPU phones. */
         val computer = LocalModel(
-            "Ternary Bonsai 27B",
+            "Qwen3.5 9B",
             ModelFile(
-                "summary/ternary-bonsai-2.5-27b.gguf",
-                "$HF/prism-ml/Ternary-Bonsai-2.5-27B-GGUF/resolve/28a7093cc25bc151cc2b284c5570f12ce343fdcf/Ternary-Bonsai-2.5-27B-Q2_0.gguf",
-                7_673_194_848, "84496171ca79d4d33fb45612a2afd8303ec494baf916281023b7dc9cb3b3b9fa",
+                "summary/qwen3.5-9b-q4_0.gguf",
+                "$HF/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_0.gguf",
+                5_379_417_312L, "17670346b4260ddcb0173965145155885024f3c9a4a24389a3370751edbcde24",
             ),
-            maxContextTokens = 24_576, request(topP = 0.9, topK = 20),
+            maxContextTokens = 24_576, REQUEST, SERVER_ARGS,
         )
 
-        /** For a computer with [memoryBytes] of memory. The big model would not leave enough of 8 GB for anything else. */
+        /** For a computer with [memoryBytes] of memory. The 9B model would not leave enough of 8 GB for anything else. */
         fun forComputer(memoryBytes: Long) = if (memoryBytes > 12_000_000_000) computer else phone
+
+        /** Picks the right model for the device type, RAM, and detected accelerators. */
+        fun choose(isPhone: Boolean, memoryBytes: Long, hardware: LlamaServer.Hardware? = null): LocalModel = when {
+            isPhone -> if (memoryBytes > 12_000_000_000 && hardware?.hasHtp == true) computer else phone
+            hardware == null || hardware.hasMetal -> forComputer(memoryBytes)
+            else -> if (memoryBytes > 12_000_000_000 && hardware.maxGpuVramBytes >= 6_000_000_000L) computer else phone
+        }
     }
 }

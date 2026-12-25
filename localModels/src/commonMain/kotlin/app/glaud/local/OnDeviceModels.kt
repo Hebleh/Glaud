@@ -8,6 +8,7 @@ import app.glaud.data.Recording
 import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.prompt.buildQuestionPrompt
+import app.glaud.prompt.transcriptLines
 import app.glaud.store.Library
 import app.glaud.store.ModelDownload
 import app.glaud.store.ModelPackage
@@ -34,7 +35,7 @@ class OnDeviceModelsProvider : LocalModels.Provider {
 
 /** The one model for this kind of device, and a bigger one on a server of the user's own if they have chosen one. */
 class OnDeviceModels(root: File, private val device: Device, private val scope: CoroutineScope) : LocalModels {
-    private val model = if (device.isPhone) LocalModel.phone else LocalModel.forComputer(device.memoryBytes)
+    private val model = LocalModel.choose(device.isPhone, device.memoryBytes, LlamaServer.probeHardware(device))
     internal val download = ModelDownload(
         File(root, "models"), ModelPackage(model.name, "Writes summaries and answers questions offline.", listOf(model.file)), scope,
     )
@@ -79,7 +80,7 @@ class OnDeviceModels(root: File, private val device: Device, private val scope: 
     }
 
     override suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit): String =
-        open(Summarizer.estimateTokens(transcript.toText()), Summarizer.ANSWER_TOKENS).use { Summarizer(it).summarize(recording, transcript, onProgress) }
+        open(Summarizer.estimateTokens(transcriptLines(transcript, recording).joinToString("\n")), Summarizer.ANSWER_TOKENS).use { Summarizer(it).summarize(recording, transcript, onProgress) }
 
     override suspend fun answer(question: String, sources: List<Passage>, onText: (String) -> Unit): String {
         val prompt = buildQuestionPrompt(question, sources)

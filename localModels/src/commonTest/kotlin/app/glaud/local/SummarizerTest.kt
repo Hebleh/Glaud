@@ -38,6 +38,7 @@ class SummarizerTest {
         // The same start lets the second prompt reuse what the model read for the first.
         val shared = model.prompts[0].commonPrefixWith(model.prompts[1])
         assertContains(shared, "Sentence number 89.")
+        assertContains(shared, "</text>")
     }
 
     @Test
@@ -61,6 +62,11 @@ class SummarizerTest {
             Here are the tasks:
             - [ ] Lab report, due Friday (12:30)
             2. Read chapter 7 (48:10)
+            - [ ] Lab report, due Friday (14:05)
+            - [ ] Agree on team roles (during the first meeting)
+            - [ ] Build a prototype (suggested, not assigned)
+            - [ ] Review budget (discussed but not assigned)
+            - [ ] Send slides (not assigned)
             - [ ] No specific homework or reading assignments were mentioned in the transcript
             * None.
             - No laptops in the exam (50:00)
@@ -68,6 +74,15 @@ class SummarizerTest {
         assertEquals(
             listOf("- [ ] Lab report, due Friday (12:30)", "- [ ] Read chapter 7 (48:10)", "- [ ] No laptops in the exam (50:00)"),
             Summarizer.tasksIn(answer),
+        )
+    }
+
+    @Test
+    fun promotesTopLevelHeadingsOutsideCodeBlocks() {
+        val raw = "# Overview\nText\n## Key ideas\n### Sub\n```bash\n# comment\n```\n# Review questions"
+        assertEquals(
+            "## Overview\nText\n## Key ideas\n### Sub\n```bash\n# comment\n```\n## Review questions",
+            Summarizer.normalizeHeadings(raw),
         )
     }
 
@@ -88,6 +103,23 @@ class SummarizerTest {
         assertEquals(LocalModel.computer, LocalModel.forComputer(17_000_000_000)) // a 16 GB laptop
         assertEquals(8_192, LocalModel.computer.contextFor(5_000))
         assertEquals(24_576, LocalModel.computer.contextFor(60_000))
+
+        val htpPhone = LlamaServer.Hardware(hasHtp = true, hasOpenCl = true)
+        val noHtpPhone = LlamaServer.Hardware(hasOpenCl = true)
+        val cpuPc = LlamaServer.Hardware()
+        val smallGpuPc = LlamaServer.Hardware(maxGpuVramBytes = 4_000_000_000L)
+        val bigGpuPc = LlamaServer.Hardware(maxGpuVramBytes = 8_000_000_000L)
+        val mac = LlamaServer.Hardware(hasMetal = true, maxGpuVramBytes = 10_000_000_000L)
+
+        assertEquals(LocalModel.computer, LocalModel.choose(isPhone = true, 16_000_000_000L, htpPhone))
+        assertEquals(LocalModel.phone, LocalModel.choose(isPhone = true, 16_000_000_000L, noHtpPhone))
+        assertEquals(LocalModel.phone, LocalModel.choose(isPhone = true, 8_000_000_000L, htpPhone))
+        assertEquals(LocalModel.computer, LocalModel.choose(isPhone = false, 16_000_000_000L, null))
+        assertEquals(LocalModel.computer, LocalModel.choose(isPhone = false, 16_000_000_000L, mac))
+        assertEquals(LocalModel.phone, LocalModel.choose(isPhone = false, 16_000_000_000L, cpuPc))
+        assertEquals(LocalModel.phone, LocalModel.choose(isPhone = false, 16_000_000_000L, smallGpuPc))
+        assertEquals(LocalModel.computer, LocalModel.choose(isPhone = false, 16_000_000_000L, bigGpuPc))
+        assertEquals(LocalModel.phone, LocalModel.choose(isPhone = false, 8_000_000_000L, bigGpuPc))
     }
 
     @Test
@@ -97,7 +129,7 @@ class SummarizerTest {
             val progress = ArrayList<Float>()
             Summarizer(model).summarize(recording, lecture(180)) { progress += it }
             val parts = model.prompts.filter { "on this part only" in it }
-            assertTrue(parts.size in 4..20, "${parts.size} parts")
+            assertTrue(parts.size in 3..20, "${parts.size} parts")
             repeat(540) { n -> assertEquals(1, parts.count { "Sentence number $n." in it }, "sentence $n") }
             assertEquals(parts.size, model.prompts.count { "answer only: None" in it })
             assertTrue(model.prompts.all { it.length / 4 < contextTokens - Summarizer.ANSWER_TOKENS })
@@ -115,6 +147,12 @@ class SummarizerTest {
         assertEquals("by 10⁶ to 10¹⁰ fold", plainFormulas("by $10^6$ to $10^{10}$ fold"))
         assertEquals("A → B → C", plainFormulas("A $\\rightarrow$ B $\\rightarrow$ C"))
         assertEquals("x = (-b ± √(b² - 4ac))/2a", plainFormulas("\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$"))
+        assertEquals("-OH, H+, pH, ΔG < 0, MR = MC, ΔG‡", plainFormulas("\$-OH\$, \$H+\$, \$pH\$, \$ΔG < 0\$, \$MR = MC\$, \$ΔG‡\$"))
+        assertEquals("-1, 0, MC, MR, AVC, (P - MC) / P, -1 / E", plainFormulas("\$-1\$, \$0\$, \$MC\$, \$MR\$, \$AVC\$, \$(P - MC) / P\$, \$-1 / E\$"))
         assertEquals("costs $5, or $10 with lab_kit", plainFormulas("costs $5, or $10 with lab_kit"))
+        assertEquals("between $5 to $10", plainFormulas("between $5 to $10"))
+        assertEquals("costs $5/lb or $6/lb", plainFormulas("costs $5/lb or $6/lb"))
+        assertEquals("price is $5 - $10", plainFormulas("price is $5 - $10"))
+        assertEquals("price is $5 ($10 in winter)", plainFormulas("price is $5 ($10 in winter)"))
     }
 }

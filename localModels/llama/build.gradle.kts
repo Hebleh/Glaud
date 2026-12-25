@@ -10,16 +10,20 @@ class Archive(val name: String, val type: String, val sha256: String, val wanted
 val libraries = listOf("llama-server-impl", "llama-common", "llama", "mtmd", "ggml", "ggml-base")
 val archives = mapOf(
     "windows" to Archive(
-        "win-vulkan-x64", "zip", "77549767d85ad0fa04d8c5823394baad7b24ee032e2f444b065c65d51e125a07",
+        "win-vulkan-x64", "zip", "af10159ab94a14ed420f0b47107d6e912bf9385e6729e8991a0d27692c9e865b",
         libraries.map { "$it.dll" } + listOf("llama-server.exe", "ggml-vulkan.dll", "ggml-cpu-*.dll", "libomp.dll", "LICENSE-LLVM-OpenMP"),
     ),
     "macos" to Archive(
-        "macos-arm64", "tar.gz", "615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c",
+        "macos-arm64", "tar.gz", "cafd1a6f5144847ca7189efe24558b932ac1e88e84f6e38be1b4b53d7500e5d8",
         (libraries + listOf("ggml-metal", "ggml-blas", "ggml-cpu", "ggml-rpc")).flatMap { listOf("lib$it.dylib", "lib$it.*.*.*.dylib") } + "llama-server",
     ),
     "android" to Archive(
-        "android-arm64", "tar.gz", "a0c7515f835dcc79ee53e67d4153fe90c7737539ef4d77ecacbe7ed3233f8c84",
-        libraries.map { "lib$it.so" } + listOf("libggml-cpu-android_*.so", "llama-server"),
+        "android-arm64-snapdragon", "tar.gz", "66adcc0f8e7b9a9bc9509ec63c8a0dc27aaf0870e7f12125cc0043d752e6f962",
+        libraries.map { "lib$it.so" } + listOf(
+            "libggml-cpu*.so", "libggml-opencl.so", "libadreno-opencl-kernels.so",
+            "libggml-hexagon.so", "libggml-htp-*.so", "libggml-rpc.so",
+            "LICENSE-adreno-opencl-kernels.txt", "llama-server",
+        ),
     ),
 )
 

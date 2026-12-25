@@ -63,6 +63,41 @@ class LlamaServerTest {
     }
 
     @Test
+    fun parsesDeviceListOutput() {
+        val pc = LlamaServer.parseDevices(
+            """
+            Available devices:
+              Vulkan0: NVIDIA GeForce RTX 3080 Ti (12084 MiB, 11316 MiB free)
+              Vulkan1: NVIDIA GeForce RTX 3090 (24540 MiB, 23771 MiB free)
+            """.trimIndent(),
+        )
+        assertEquals(LlamaServer.Hardware(maxGpuVramBytes = 24_540L * 1_048_576L), pc)
+
+        val phone = LlamaServer.parseDevices(
+            """
+            Available devices:
+              GPUOpenCL: QUALCOMM Adreno(TM) 840 (7569 MiB, 6545 MiB free)
+              HTP0: Hexagon NPU
+            """.trimIndent(),
+        )
+        assertEquals(LlamaServer.Hardware(hasHtp = true, hasOpenCl = true, maxGpuVramBytes = 7_569L * 1_048_576L), phone)
+
+        val mac = LlamaServer.parseDevices("Available devices:\n  MTL0: Apple M3 (10922 MiB, 10922 MiB free)")
+        assertEquals(LlamaServer.Hardware(hasMetal = true, maxGpuVramBytes = 10_922L * 1_048_576L), mac)
+
+        val blockedHtp = LlamaServer.parseDevices(
+            """
+            0.00.039.120 E ggml-hex: FastRPC capability query failed (err 114)
+            0.00.039.153 E ggml-hex: failed to query HTP version (err 114) defaulting to v73
+            Available devices:
+              GPUOpenCL: QUALCOMM Adreno(TM) 840 (7569 MiB, 6545 MiB free)
+              HTP0: Hexagon (0 MiB, 0 MiB free)
+            """.trimIndent(),
+        )
+        assertEquals(LlamaServer.Hardware(hasHtp = false, hasOpenCl = true, maxGpuVramBytes = 7_569L * 1_048_576L), blockedHtp)
+    }
+
+    @Test
     fun saysWhyItCannotStart() = runBlocking<Unit> {
         val broken = File.createTempFile("broken", ".gguf").apply { writeText("not a model") }
         try {

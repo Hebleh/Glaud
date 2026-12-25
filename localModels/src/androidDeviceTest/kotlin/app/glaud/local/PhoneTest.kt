@@ -35,17 +35,48 @@ class PhoneTest {
         plainFormulas("\$\\text{C}_6\\text{H}_{12}\\text{O}_6\$ \$\\rightarrow\$ \$\\Delta G < 0\$, \\(10^{6}\\), \$\\frac{a}{b}\$"),
     )
 
+    /** Fast check that libllama-server.so links and enumerates accelerators inside untrusted_app. */
+    @Test
+    fun probesHardware() {
+        val hardware = LlamaServer.probeHardware(device)
+        Log.i("GlaudTest", "probeHardware=$hardware, chosen=${LocalModel.choose(true, 16_000_000_000L, hardware).name}")
+        assertTrue("probeHardware returned null", hardware != null)
+    }
+
     /** Needs `-e model /data/local/tmp/some.gguf`. Also reports the speed, which only a real phone can tell. */
     @Test
-    fun runsAModel() = runBlocking {
-        val file = InstrumentationRegistry.getArguments().getString("model")?.let(::File)
+    fun runsAModel(): Unit = runBlocking {
+        val args = InstrumentationRegistry.getArguments()
+        val file = args.getString("model")?.let(::File)
         assumeTrue("no model given", file != null)
+        val hardware = LlamaServer.probeHardware(device)
+        Log.i("GlaudTest", "probeHardware=$hardware, chosen=${LocalModel.choose(true, 16_000_000_000L, hardware).name}")
         val started = System.nanoTime()
         LlamaServer.packaged(device).open(file!!, LocalModel.phone, contextTokens = 4_096).use { model ->
             val loaded = System.nanoTime()
             val answer = model.generate("What is the capital of France? Answer in one sentence.", 60)
-            Log.i("GlaudTest", "loaded in ${(loaded - started) / 1_000_000} ms, answered in ${(System.nanoTime() - loaded) / 1_000_000} ms: $answer")
+            Log.i("GlaudTest", "default chain loaded in ${(loaded - started) / 1_000_000} ms, answered in ${(System.nanoTime() - loaded) / 1_000_000} ms: $answer")
             assertTrue(answer.isNotBlank())
+        }
+        val explicitArgs = when {
+            hardware?.hasHtp == true -> "HTP0" to listOf("--device", "HTP0", "-ngl", "99", "--fit", "off")
+            hardware?.hasOpenCl == true -> "GPUOpenCL" to listOf("--device", "GPUOpenCL", "-ngl", "99", "--fit", "off")
+            else -> null
+        }
+        if (explicitArgs != null) {
+            val (label, devArgs) = explicitArgs
+            val explicit = LocalModel.phone.run { LocalModel(name, this.file, maxContextTokens, request, arguments + devArgs) }
+            try {
+                val devStarted = System.nanoTime()
+                LlamaServer.packaged(device).open(file, explicit, contextTokens = 4_096).use { model ->
+                    val devLoaded = System.nanoTime()
+                    val answer = model.generate("What is the capital of France? Answer in one sentence.", 60)
+                    Log.i("GlaudTest", "$label explicit loaded in ${(devLoaded - devStarted) / 1_000_000} ms, answered in ${(System.nanoTime() - devLoaded) / 1_000_000} ms: $answer")
+                    assertTrue(answer.isNotBlank())
+                }
+            } catch (e: Throwable) {
+                Log.w("GlaudTest", "$label explicit failed: ${e.message}")
+            }
         }
     }
 }

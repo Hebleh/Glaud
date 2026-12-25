@@ -54,11 +54,15 @@
             </intent-filter>
         </activity>
 
-        <!-- Android only allows the microphone to start from something visible, so the tile opens this for a moment. -->
+        <!--
+            Android only allows the microphone to start from something visible, so the tile opens this for a moment.
+            showWhenLocked has to be here and not in the code, or a locked phone asks for the PIN before it opens this.
+        -->
         <activity
             android:name=".StartRecordingActivity"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:showWhenLocked="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 

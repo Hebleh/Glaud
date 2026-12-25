@@ -48,7 +48,7 @@ class PhoneCapacity(private val app: Application, scope: CoroutineScope) : Broad
         app.registerReceiver(this, IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply { addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) })
         scope.launch {
             onScreen.collectLatest { on ->
-                if (!on) delay(30.seconds) // it may only have been a look at something else
+                if (!on) delay(5.seconds) // it may only have been a glance at something else, and starting over takes a moment too
                 state.update { it.copy(inFront = on) }
             }
         }

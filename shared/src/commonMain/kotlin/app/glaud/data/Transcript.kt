@@ -1,21 +1,17 @@
 package app.glaud.data
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-@SerialName("app.glaud.data.Segment")
 data class Segment(val startMs: Long, val endMs: Long, val text: String, val speaker: Int? = null)
 
 /** A voice heard in one recording. [voiceprint] lets it be recognized again in later recordings. */
 @Serializable
-@SerialName("app.glaud.data.Speaker")
 data class Speaker(val id: Int, val name: String? = null, val voiceprint: List<Float> = emptyList()) {
     val label: String get() = name ?: "Speaker ${id + 1}"
 }
 
 @Serializable
-@SerialName("app.glaud.data.Transcript")
 data class Transcript(val segments: List<Segment>, val speakers: List<Speaker> = emptyList()) {
     fun speakerLabel(segment: Segment): String? = speakers.find { it.id == segment.speaker }?.label
 

@@ -1,23 +1,20 @@
 package app.glaud
 
-import app.glaud.work.Device
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.glaud.audio.CaptureHelper
-import app.glaud.recording.RecordingWatch
 import app.glaud.audio.SpeakerSink
-import app.glaud.audio.exportWav
 import app.glaud.audio.guardAgainstCrashes
 import app.glaud.audio.importAudioFile
 import app.glaud.audio.keepAwake
 import app.glaud.audio.openDesktopSource
-import app.glaud.picture.NewPicture
+import app.glaud.data.Pairing
+import app.glaud.data.RecordingKind
 import app.glaud.picture.PicturesForChat
+import app.glaud.recording.RecordingWatch
 import app.glaud.store.ChatApp
 import app.glaud.store.ModelState
-import app.glaud.data.RecordingKind
-import app.glaud.data.Pairing
 import app.glaud.sync.Receiver
 import app.glaud.sync.ReceiverIdentity
 import app.glaud.sync.Relay
@@ -27,28 +24,19 @@ import app.glaud.sync.SyncServer
 import app.glaud.sync.findOnNetwork
 import app.glaud.ui.AppModel
 import app.glaud.ui.Platform
+import app.glaud.work.Device
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
-import java.awt.Image
 import java.awt.Toolkit
-import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
-import java.awt.datatransfer.Transferable
-import java.awt.datatransfer.UnsupportedFlavorException
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.lang.management.ManagementFactory
 import java.net.URI
-import java.nio.file.Files
-import java.nio.file.attribute.BasicFileAttributes
-import java.text.Normalizer
-import javax.imageio.ImageIO
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -72,16 +60,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Everything Glaud does on a Mac or PC, apart from drawing its window. */
 class DesktopApp(root: File) : Platform, AutoCloseable {
     // A failure in one job must not take down the app, which may be recording.
-    internal val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> model.message = e.message ?: "$e" })
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> model.message = e.message ?: "$e" })
     val glaud: Glaud = Glaud(root, Device(isPhone = false, threads = 2, memoryBytes(), CaptureHelper.programs), scope, ::SpeakerSink)
     val model: AppModel = AppModel(glaud, this)
+    internal val chat = DesktopChat(model, scope, root)
+    internal val pictures = DesktopPictures(model)
     private val identity by lazy { ReceiverIdentity(root) }
     private val receiver = Receiver(glaud.library, glaud.processor)
     private var server by mutableStateOf<SyncServer?>(null)
     override var relayProblem: String? by mutableStateOf(null)
         private set
     private val sendNow = Channel<Unit>(Channel.CONFLATED)
-    internal val exports = File(root, "exports")
+
     /** What cannot wait until someone opens the window. It is [urgent] if sound is being lost, or soon will be. */
     class Alert(val title: String, val text: String, val urgent: Boolean)
 
@@ -110,7 +100,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         glaud.onSendToComputer = { sendNow.trySend(Unit) }
         glaud.onRecorded = { scope.launch(Dispatchers.IO) { glaud.library.reserveSpace() } }
         scope.launch(Dispatchers.IO) {
-            clearOldExports()
+            chat.clearOldExports()
             glaud.library.emptyOldTrash()
             glaud.library.reserveSpace()
         }
@@ -257,35 +247,22 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         }
     }
 
-    override fun choosePictures() = choosePicturesTo()
+    override fun choosePictures() = pictures.choose()
 
     override val pictureHint = "Or paste one with ${if (CaptureHelper.isMac) "⌘V" else "Ctrl+V"}, or drop it here."
 
-    override fun pastePictures(): Boolean = pastePicturesTo()
-
-    internal fun addPictures(from: Transferable?): Boolean = addPicturesTo(from)
-
-    internal fun addPictures(files: List<File>): Boolean = addPicturesTo(files)
+    override fun pastePictures(): Boolean = pictures.paste()
 
     override fun copy(text: String) = Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
 
-    override fun openChat(text: String, app: ChatApp): String = openChatTo(text, app)
+    override fun openChat(text: String, app: ChatApp): String = chat.open(text, app)
 
-    override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) = shareForChatTo(name, pictures, app, text)
+    override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) = chat.share(name, pictures, app, text)
 
-    override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) = openChatWithAudioTo(name, audio, prompt, pictures, app)
+    override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) =
+        chat.openWithAudio(name, audio, prompt, pictures, app)
 
-    internal fun clearOldExports() = clearOldExportsTo()
-
-    internal fun newExportFolder(): File = newExportFolderTo()
-
-    internal fun copyFiles(app: ChatApp, prepare: (File) -> List<File>) = copyFilesTo(app, prepare)
-
-    internal fun fileName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), "-")
-
-    override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) = saveOrShareFileTo(name, text, pictures)
-
-    internal fun saveNotes(chosen: File, text: String, pictures: Map<String, File>) = saveNotesTo(chosen, text, pictures)
+    override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) = chat.save(name, text, pictures)
 
     override fun pairing(): Pairing? = server?.pairing()
 
@@ -302,3 +279,5 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         scope.cancel()
     }
 }
+
+private fun memoryBytes(): Long = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize

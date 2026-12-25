@@ -1,6 +1,5 @@
 package app.glaud.ui
 
-import app.glaud.data.Picture
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -11,6 +10,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
+import app.glaud.data.Picture
 
 // Chalkboard green, with red kept for recording alone.
 private val Light = lightColorScheme(

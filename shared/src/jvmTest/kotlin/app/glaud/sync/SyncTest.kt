@@ -1,19 +1,20 @@
 package app.glaud.sync
 
-import app.glaud.data.Pairing
-import app.glaud.data.Picture
-import app.glaud.work.FakeLocalModels
-import app.glaud.work.Finished
-import app.glaud.work.Processor
-import app.glaud.data.Segment
-import app.glaud.work.Step
-import app.glaud.data.Transcript
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.KnownVoice
-import app.glaud.store.Library
+import app.glaud.data.Pairing
+import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
+import app.glaud.data.defaultTitle
+import app.glaud.store.Library
+import app.glaud.work.FakeLocalModels
+import app.glaud.work.Finished
+import app.glaud.work.Processor
+import app.glaud.work.Step
 import java.io.File
 import java.net.InetAddress
 import java.nio.file.Files
@@ -31,8 +32,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -177,7 +178,7 @@ class SyncTest {
     @Test
     fun keepsTheNameThatItGotOnTheComputer() {
         val id = recordOnPhone(2)
-        phone.update(id) { it.copy(title = Library.defaultTitle(it.kind, java.time.Instant.ofEpochMilli(it.createdAtMs))) }
+        phone.update(id) { it.copy(title = defaultTitle(it.kind, java.time.Instant.ofEpochMilli(it.createdAtMs))) }
         val client = SyncClient(pairing)
         client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
         computer.update(id) { it.copy(title = "Biology") }
@@ -223,7 +224,7 @@ class SyncTest {
     fun strangePicturesAreNotAccepted() {
         val id = recordOnPhone(2)
         val client = SyncClient(pairing)
-        val odd = phone.get(id)!!.copy(pictures = listOf(app.glaud.data.Picture("../../settings.json", 0), app.glaud.data.Picture("20260901-090000-abcd.jpg", 0)))
+        val odd = phone.get(id)!!.copy(pictures = listOf(Picture("../../settings.json", 0), Picture("20260901-090000-abcd.jpg", 0)))
         client.send("127.0.0.1", odd, phone.audioFile(id), emptyList())
         assertEquals(listOf("20260901-090000-abcd.jpg"), computer.get(id)?.pictures?.map { it.file })
         assertNotNull(computer.get(id)?.durationMs, "the recording itself arrives anyway")

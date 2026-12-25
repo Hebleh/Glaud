@@ -1,9 +1,5 @@
 package app.glaud
 
-import app.glaud.data.Speaker
-import app.glaud.data.Segment
-import app.glaud.data.Transcript
-import app.glaud.data.Picture
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
@@ -11,13 +7,17 @@ import app.glaud.audio.CaptureHelper
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.data.Gap
+import app.glaud.data.Mark
+import app.glaud.data.Pairing
+import app.glaud.data.Picture
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Speaker
+import app.glaud.data.Transcript
 import app.glaud.picture.PicturesForChat
 import app.glaud.prompt.pictureIn
 import app.glaud.store.ChatApp
-import app.glaud.data.Gap
-import app.glaud.data.Mark
-import app.glaud.data.RecordingKind
-import app.glaud.data.Pairing
 import app.glaud.ui.App
 import app.glaud.ui.AppModel
 import app.glaud.ui.Platform
@@ -32,11 +32,11 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
 import java.text.Normalizer
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -151,11 +151,11 @@ class ScreensTest {
     fun firefoxPictureAddressStillAddsPicture() {
         val id = addLecture()
         app.model.open(id)
-        assertTrue(app.addPictures(Copied(board("Firefox"), DataFlavor.imageFlavor, " https://example.com/board.png ")))
-        assertTrue(app.addPictures(Copied(board("Firefox HTTP"), DataFlavor.imageFlavor, "http://example.com/board.png")))
+        assertTrue(app.pictures.add(Copied(board("Firefox"), DataFlavor.imageFlavor, " https://example.com/board.png ")))
+        assertTrue(app.pictures.add(Copied(board("Firefox HTTP"), DataFlavor.imageFlavor, "http://example.com/board.png")))
         waitForPictures(id, 2)
-        assertFalse(app.addPictures(Copied(board("A1"), DataFlavor.imageFlavor, "copied cells")))
-        assertFalse(app.addPictures(Copied(board("A1"), DataFlavor.imageFlavor, "https://example.com/a b")))
+        assertFalse(app.pictures.add(Copied(board("A1"), DataFlavor.imageFlavor, "copied cells")))
+        assertFalse(app.pictures.add(Copied(board("A1"), DataFlavor.imageFlavor, "https://example.com/a b")))
     }
 
     @Test
@@ -164,18 +164,18 @@ class ScreensTest {
         app.model.open(id)
         val name = DateTimeFormatter.ofPattern("'Screenshot 'yyyy-MM-dd' at 'HH.mm.ss'.png'").withZone(ZoneId.systemDefault()).format(Instant.parse("2026-09-01T09:01:10Z"))
         val file = File(root, name).apply { ImageIO.write(board("6 CO₂ + 6 H₂O → …"), "png", this) }
-        assertTrue(app.addPictures(Copied(listOf(file, File(root, "settings.json")), DataFlavor.javaFileListFlavor)))
+        assertTrue(app.pictures.add(Copied(listOf(file, File(root, "settings.json")), DataFlavor.javaFileListFlavor)))
         waitForPictures(id, 1)
         assertEquals(70_000, app.glaud.library.get(id)!!.pictures.single().atMs)
-        assertTrue(app.addPictures(Copied(board("Calvin cycle"), DataFlavor.imageFlavor)), "a picture without a file")
+        assertTrue(app.pictures.add(Copied(board("Calvin cycle"), DataFlavor.imageFlavor)), "a picture without a file")
         waitForPictures(id, 2)
-        assertFalse(app.addPictures(Copied(board("A1"), DataFlavor.imageFlavor, "copied cells")), "text stays text")
-        assertFalse(app.addPictures(Copied(listOf(File(root, "notes.txt")), DataFlavor.javaFileListFlavor)))
+        assertFalse(app.pictures.add(Copied(board("A1"), DataFlavor.imageFlavor, "copied cells")), "text stays text")
+        assertFalse(app.pictures.add(Copied(listOf(File(root, "notes.txt")), DataFlavor.javaFileListFlavor)))
         // Nothing in this one says when it was taken, and it was copied here later.
         val copied = File(root, "board.png").apply { ImageIO.write(board("ATP"), "png", this) }
         copied.setLastModified(Instant.parse("2026-09-01T09:01:15Z").toEpochMilli())
         Files.setAttribute(copied.toPath(), "creationTime", FileTime.from(Instant.now()))
-        assertTrue(app.addPictures(Copied(listOf(copied), DataFlavor.javaFileListFlavor)))
+        assertTrue(app.pictures.add(Copied(listOf(copied), DataFlavor.javaFileListFlavor)))
         waitForPictures(id, 3)
         assertEquals(75_000, app.glaud.library.get(id)!!.pictures.maxOf { it.atMs })
         app.glaud.library.removePicture(id, app.glaud.library.get(id)!!.pictures.last().file)
@@ -192,7 +192,7 @@ class ScreensTest {
         addLecture()
         app.startRecording(RecordingKind.Class)
         val id = runBlocking { withTimeout(5_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 500 } } }!!.id
-        assertTrue(app.addPictures(Copied(board("Now"), DataFlavor.imageFlavor)))
+        assertTrue(app.pictures.add(Copied(board("Now"), DataFlavor.imageFlavor)))
         waitForPictures(id, 1)
         draw("computer-running-unnamed", 1680, 1110)
         draw("phone-running-unnamed", 630, 1290, AppModel(app.glaud, object : Platform by app { override val isPhone = true; override val pictureHint = null }))
@@ -251,7 +251,7 @@ class ScreensTest {
             prepared.countDown()
             error("stop before the real clipboard and browser")
         }
-        app.copyFiles(ChatApp.Gemini, prepare)
+        app.chat.copyFiles(ChatApp.Gemini, prepare)
         assertTrue(prepared.await(5, TimeUnit.SECONDS))
         return folders.single()
     }
@@ -324,7 +324,7 @@ class ScreensTest {
         for (at in listOf(70_000L, 90_000L)) app.glaud.library.addPicture(id, byteArrayOf(at.toByte()), "png", atMs = at, takenAtMs = null)
         app.glaud.library.saveSummary(id, "## Key ideas\nLight becomes sugar (Picture 2).")
         val model = AppModel(app.glaud, object : Platform by app {
-            override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) = app.saveNotes(File(root, "My notes.md"), text, pictures)
+            override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) = app.chat.saveNotes(File(root, "My notes.md"), text, pictures)
         })
         model.exportNotes(id)
         val notes = File(root, "My notes/My notes.md").readText()

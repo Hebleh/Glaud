@@ -1,11 +1,11 @@
 package app.glaud.work
 
+import app.glaud.data.Recording
 import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.prompt.PassageSearch
 import app.glaud.speech.Checkpoint
 import app.glaud.store.Library
-import app.glaud.data.Recording
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger

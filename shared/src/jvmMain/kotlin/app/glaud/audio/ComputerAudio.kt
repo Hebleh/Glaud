@@ -1,23 +1,11 @@
 package app.glaud.audio
 
-import app.glaud.audio.SAMPLE_RATE
-import app.glaud.audio.OggOpusReader
-import app.glaud.audio.OggOpusWriter
-import app.glaud.audio.PcmSource
 import java.io.BufferedInputStream
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
-import javax.sound.sampled.AudioFormat
-import javax.sound.sampled.AudioSystem
-import javax.sound.sampled.DataLine
-import javax.sound.sampled.LineUnavailableException
-import javax.sound.sampled.TargetDataLine
-import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /** What the computer is playing. Runs the helper and restarts it when the output device changes. */
@@ -162,5 +150,3 @@ fun openDesktopSource(withComputerAudio: Boolean, forClass: Boolean): PcmSource 
     if (!microphone.isConnected && !computerAudio) throw IllegalStateException("No microphone found")
     return if (computerAudio) MixedSource(microphone, ComputerAudio()) else microphone
 }
-
-/** Stops the computer from falling asleep until closed. */

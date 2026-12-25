@@ -1,11 +1,11 @@
 package app.glaud.local
 
-import app.glaud.recording.Problem
-import app.glaud.data.Segment
-import app.glaud.data.Transcript
 import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
+import app.glaud.recording.Problem
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals

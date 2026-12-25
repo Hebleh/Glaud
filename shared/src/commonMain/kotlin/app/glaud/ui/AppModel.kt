@@ -1,11 +1,12 @@
 package app.glaud.ui
 
-import app.glaud.data.Transcript
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.glaud.work.Answer
 import app.glaud.Glaud
+import app.glaud.data.Pairing
+import app.glaud.data.Recording
+import app.glaud.data.Transcript
 import app.glaud.picture.NewPicture
 import app.glaud.picture.PicturesForChat
 import app.glaud.picture.nameOf
@@ -14,10 +15,7 @@ import app.glaud.prompt.buildQuestionPrompt
 import app.glaud.prompt.pictureLabel
 import app.glaud.prompt.transcriptLines
 import app.glaud.store.ChatApp
-import app.glaud.data.Recording
-import app.glaud.data.RecordingKind
-import app.glaud.data.Pairing
-import java.io.File
+import app.glaud.work.Answer
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

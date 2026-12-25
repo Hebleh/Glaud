@@ -38,11 +38,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.glaud.data.Picture
+import app.glaud.data.Recording
 import app.glaud.data.formatTimestamp
 import app.glaud.picture.decodePicture
 import app.glaud.prompt.pictureLabel
-import app.glaud.data.Picture
-import app.glaud.data.Recording
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

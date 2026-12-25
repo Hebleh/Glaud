@@ -2,7 +2,10 @@ package app.glaud.audio
 
 import java.io.Closeable
 
-/** A live source of 16 kHz mono audio. */
+/** Everything in Glaud records, stores and transcribes 16 kHz mono, which is what the speech model expects. */
+const val SAMPLE_RATE = 16_000
+
+/** A live source of such audio. */
 interface PcmSource : Closeable {
     /** Blocks until some samples are ready. Returns how many were read, or -1 when the source has ended. */
     fun read(buffer: ShortArray): Int
@@ -16,4 +19,3 @@ interface PcmSource : Closeable {
     /** What people call the microphone, where the system says so. */
     val microphoneName: String? get() = null
 }
-

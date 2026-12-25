@@ -1,8 +1,5 @@
 package app.glaud
 
-import app.glaud.work.Finished
-import app.glaud.data.attempt
-import app.glaud.data.formatTimestamp
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -12,6 +9,9 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import app.glaud.data.Recording
+import app.glaud.data.attempt
+import app.glaud.data.formatTimestamp
+import app.glaud.work.Finished
 
 /** For the few things that cannot wait until after class. */
 object Alerts {

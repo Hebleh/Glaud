@@ -1,6 +1,5 @@
 package app.glaud.ui
 
-import app.glaud.data.Pairing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.glaud.data.Pairing
 import app.glaud.store.Settings
 
 /** On the stronger computer: takes in recordings from other devices. */

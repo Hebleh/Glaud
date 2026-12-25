@@ -1,23 +1,12 @@
 package app.glaud
 
-import app.glaud.data.attempt
 import android.Manifest
-import android.annotation.SuppressLint
-import android.app.ActivityManager
-import android.app.NotificationManager
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.DocumentsContract
-import android.provider.MediaStore
 import android.provider.OpenableColumns
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -31,34 +20,20 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.content.FileProvider
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import app.glaud.picture.NewPicture
-import app.glaud.picture.PicturesForChat
-import app.glaud.store.ChatApp
-import app.glaud.data.RecordingKind
+import app.glaud.data.attempt
 import app.glaud.ui.App
 import app.glaud.ui.AppModel
-import app.glaud.ui.Obstacle
-import app.glaud.ui.Platform
 import app.glaud.ui.Tab
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import java.io.File
-import java.io.IOException
-import java.lang.ref.WeakReference
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Keeps the screen state when the phone rotates or switches to dark mode. */
 class ScreenState(app: GlaudApp) : ViewModel() {
@@ -197,4 +172,3 @@ class MainActivity : ComponentActivity() {
         const val RECORD = "record"
     }
 }
-

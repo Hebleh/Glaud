@@ -1,21 +1,16 @@
 package app.glaud.recording
 
-import app.glaud.audio.SignalMeter
-import app.glaud.audio.toDb
-import app.glaud.audio.SpeechLeveler
-import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.OggOpusWriter
-import app.glaud.audio.Signal
 import app.glaud.audio.PcmSource
+import app.glaud.audio.SAMPLE_RATE
+import app.glaud.audio.Signal
+import app.glaud.audio.SignalMeter
 import app.glaud.data.attempt
-import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.sqrt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

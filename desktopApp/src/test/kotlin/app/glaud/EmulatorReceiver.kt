@@ -1,11 +1,11 @@
 package app.glaud
 
-import app.glaud.work.Device
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.SpeakerSink
 import app.glaud.sync.Receiver
 import app.glaud.sync.ReceiverIdentity
 import app.glaud.sync.SyncServer
+import app.glaud.work.Device
 import java.io.File
 import java.net.InetAddress
 import kotlinx.coroutines.CoroutineScope

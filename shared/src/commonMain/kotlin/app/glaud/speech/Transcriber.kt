@@ -1,13 +1,13 @@
 package app.glaud.speech
 
-import app.glaud.data.KnownVoice
-import app.glaud.data.Segment
-import app.glaud.data.Speaker
-import app.glaud.data.Transcript
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.SpeechLeveler
 import app.glaud.audio.toFloats
+import app.glaud.data.KnownVoice
+import app.glaud.data.Segment
+import app.glaud.data.Speaker
+import app.glaud.data.Transcript
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 

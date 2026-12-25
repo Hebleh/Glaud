@@ -4,6 +4,7 @@ import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
+import app.glaud.data.defaultTitle
 import java.io.File
 import java.nio.file.Files
 import java.time.LocalDateTime
@@ -88,7 +89,7 @@ class PictureTest {
     fun suggestsTheNameOfTheSameClass() {
         fun at(day: Int, hour: Int, minute: Int, title: String?, kind: RecordingKind = RecordingKind.Class): Recording {
             val time = LocalDateTime.of(2026, 9, day, hour, minute).atZone(ZoneId.systemDefault()).toInstant()
-            return Recording("202609%02d-%02d%02d00-abcd".format(day, hour, minute), title ?: Library.defaultTitle(kind, time), kind, time.toEpochMilli())
+            return Recording("202609%02d-%02d%02d00-abcd".format(day, hour, minute), title ?: defaultTitle(kind, time), kind, time.toEpochMilli())
         }
         val now = at(15, 9, 2, null)
         val all = listOf(
@@ -101,6 +102,5 @@ class PictureTest {
         assertEquals("Biology 101, 8 Sep 2026", all[1].fileName)
         assertEquals("Class, Tue 15 Sep, 09:02", now.fileName, "says when it was already")
     }
-
 
 }

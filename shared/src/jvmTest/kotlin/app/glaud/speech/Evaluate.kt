@@ -1,12 +1,9 @@
 package app.glaud.speech
 
-import app.glaud.data.Transcript
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.importAudioFile
-import app.glaud.speech.Checkpoint
-import app.glaud.speech.Transcriber
-import app.glaud.speech.sherpaModels
+import app.glaud.data.Transcript
 import app.glaud.store.Library
 import java.io.File
 

@@ -1,14 +1,10 @@
 package app.glaud.audio
 
-import app.glaud.audio.SAMPLE_RATE
 import io.github.jaredmdobson.concentus.OpusApplication
-import io.github.jaredmdobson.concentus.OpusDecoder
 import io.github.jaredmdobson.concentus.OpusEncoder
-import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.io.RandomAccessFile
 
 /**
@@ -170,4 +166,3 @@ class OggOpusWriter private constructor(private val output: RandomAccessFile, re
         }
     }
 }
-

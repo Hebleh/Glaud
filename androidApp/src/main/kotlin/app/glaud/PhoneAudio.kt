@@ -1,6 +1,5 @@
 package app.glaud
 
-import app.glaud.data.attempt
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
@@ -25,6 +24,7 @@ import app.glaud.audio.Resampler
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.toFloats
 import app.glaud.audio.toShorts
+import app.glaud.data.attempt
 import java.io.File
 import java.io.IOException
 import java.nio.ByteOrder

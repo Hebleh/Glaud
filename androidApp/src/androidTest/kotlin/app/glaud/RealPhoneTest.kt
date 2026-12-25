@@ -1,22 +1,22 @@
 package app.glaud
 
-import app.glaud.work.Step
-import app.glaud.data.Segment
-import app.glaud.data.Transcript
 import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.glaud.store.Library
-import app.glaud.data.RecordingKind
 import app.glaud.data.Pairing
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
+import app.glaud.store.Library
 import app.glaud.sync.Relay
 import app.glaud.sync.RelayFiles
 import app.glaud.sync.RemoteResult
 import app.glaud.sync.ScriptMailbox
 import app.glaud.sync.SealedMailbox
 import app.glaud.sync.Sender
+import app.glaud.work.Step
 import java.io.File
 import kotlin.random.Random
 import kotlinx.coroutines.flow.first

@@ -1,12 +1,12 @@
 package app.glaud.local
 
+import app.glaud.data.Mark
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
 import app.glaud.data.Transcript
 import app.glaud.prompt.PassageSearch
 import app.glaud.prompt.buildQuestionPrompt
-import app.glaud.data.Mark
-import app.glaud.data.Recording
-import app.glaud.data.RecordingKind
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContains

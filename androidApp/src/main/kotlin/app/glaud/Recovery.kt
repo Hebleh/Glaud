@@ -1,12 +1,12 @@
 package app.glaud
 
-import app.glaud.data.Recording
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import app.glaud.data.Recording
 
 /**
  * Gets an interrupted recording going again. While recording, an alarm is always set a few minutes ahead and moved on

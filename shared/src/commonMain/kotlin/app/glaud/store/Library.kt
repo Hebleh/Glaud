@@ -1,14 +1,15 @@
 package app.glaud.store
 
-import app.glaud.data.positionOf
-import app.glaud.data.LibraryItem
-import app.glaud.data.Picture
-import app.glaud.data.RecordingKind
-import app.glaud.data.Recording
-import app.glaud.data.Transcript
-import app.glaud.data.attempt
 import app.glaud.audio.OggOpusReader
 import app.glaud.data.KnownVoice
+import app.glaud.data.LibraryItem
+import app.glaud.data.Picture
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
+import app.glaud.data.Transcript
+import app.glaud.data.attempt
+import app.glaud.data.defaultTitle
+import app.glaud.data.positionOf
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -16,12 +17,10 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -307,7 +306,5 @@ class Library(val root: File) {
         private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
         fun isPictureName(name: String) = PICTURE_NAME.matches(name)
-
-        fun defaultTitle(kind: RecordingKind, at: Instant): String = app.glaud.data.defaultTitle(kind, at)
     }
 }

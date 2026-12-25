@@ -4,7 +4,6 @@ import app.glaud.data.KnownVoice
 import app.glaud.data.Speaker
 import app.glaud.data.Transcript
 import kotlin.math.sqrt
-import kotlinx.serialization.Serializable
 
 /**
  * Long recordings are analyzed in blocks, and each block numbers its speakers from zero. This matches voices

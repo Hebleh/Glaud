@@ -2,7 +2,6 @@ package app.glaud.data
 
 import java.net.URLDecoder
 import java.net.URLEncoder
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -11,7 +10,6 @@ import kotlinx.serialization.Serializable
  * the sender was paired.
  */
 @Serializable
-@SerialName("app.glaud.data.Pairing")
 data class Pairing(
     val name: String,
     val hosts: List<String>,

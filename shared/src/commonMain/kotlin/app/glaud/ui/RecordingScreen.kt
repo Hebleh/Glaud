@@ -40,18 +40,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.glaud.data.Gap
+import app.glaud.data.LibraryItem
+import app.glaud.data.Picture
+import app.glaud.data.Recording
 import app.glaud.data.Segment
 import app.glaud.data.Speaker
-import app.glaud.work.Step
 import app.glaud.data.Transcript
 import app.glaud.data.formatTimestamp
 import app.glaud.prompt.missingFrom
 import app.glaud.prompt.missingNote
-import app.glaud.data.Gap
 import app.glaud.store.Library
-import app.glaud.data.LibraryItem
-import app.glaud.data.Picture
-import app.glaud.data.Recording
+import app.glaud.work.Step
 
 private sealed interface Dialog {
     data object Delete : Dialog

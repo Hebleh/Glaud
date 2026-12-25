@@ -1,11 +1,11 @@
 package app.glaud.work
 
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
 import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.store.Library
-import app.glaud.data.Recording
-import app.glaud.data.RecordingKind
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
@@ -22,10 +22,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow

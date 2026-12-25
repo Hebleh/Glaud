@@ -1,8 +1,5 @@
 package app.glaud.ui
 
-import app.glaud.data.Transcript
-import app.glaud.data.Mark
-import app.glaud.data.Picture
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,15 +48,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.glaud.work.Job
-import app.glaud.work.Step
-import app.glaud.recording.LiveRecording
 import app.glaud.audio.Signal
-import app.glaud.data.formatTimestamp
 import app.glaud.data.LibraryItem
-import app.glaud.store.ModelState
+import app.glaud.data.Mark
+import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
+import app.glaud.data.Transcript
+import app.glaud.data.formatTimestamp
+import app.glaud.recording.LiveRecording
+import app.glaud.store.ModelState
+import app.glaud.work.Job
+import app.glaud.work.Step
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

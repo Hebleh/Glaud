@@ -1,11 +1,11 @@
 package app.glaud.local
 
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
 import app.glaud.prompt.WITH_HEADINGS
 import app.glaud.prompt.buildPrompt
 import app.glaud.prompt.outline
 import app.glaud.prompt.sourceOf
-import app.glaud.data.Recording
-import app.glaud.data.RecordingKind
 
 /*
  * What only local models are asked. The main prompt, `buildSummaryPrompt`, belongs to the base app, because it is also

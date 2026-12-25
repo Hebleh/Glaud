@@ -1,6 +1,5 @@
 package app.glaud.ui
 
-import app.glaud.data.Recording
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.glaud.data.Recording
 
 @Composable
 fun App(model: AppModel) = GlaudTheme {

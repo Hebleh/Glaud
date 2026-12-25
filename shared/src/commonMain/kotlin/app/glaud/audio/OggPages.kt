@@ -1,15 +1,7 @@
 package app.glaud.audio
 
-import app.glaud.audio.SAMPLE_RATE
-import io.github.jaredmdobson.concentus.OpusApplication
-import io.github.jaredmdobson.concentus.OpusDecoder
-import io.github.jaredmdobson.concentus.OpusEncoder
 import java.io.ByteArrayOutputStream
-import java.io.Closeable
-import java.io.File
-import java.io.IOException
 import java.io.InputStream
-import java.io.RandomAccessFile
 
 internal const val FRAME_SAMPLES = SAMPLE_RATE / 50 // 20 ms
 internal const val FRAMES_PER_PAGE = 50 // 1 second
@@ -17,7 +9,6 @@ internal const val GRANULE_PER_SAMPLE = 48_000 / SAMPLE_RATE // Ogg Opus always 
 internal const val BITRATE = 32_000
 internal const val FLAG_FIRST = 2
 internal const val FLAG_LAST = 4
-
 
 internal const val OPUS_HEAD = "OpusHead"
 internal const val PAGE_HEADER = 27

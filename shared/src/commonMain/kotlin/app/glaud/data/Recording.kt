@@ -4,25 +4,19 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-@Serializable
-@SerialName("app.glaud.data.RecordingKind")
 enum class RecordingKind(val label: String) { Class("Class"), Meeting("Meeting"), Note("Voice note") }
 
 /** A moment the user flagged as important while recording. */
 @Serializable
-@SerialName("app.glaud.data.Mark")
 data class Mark(val atMs: Long, val note: String = "")
 
 /** A stretch that was not recorded: the app was killed, something else had the microphone, or the recording was stopped and then continued. */
 @Serializable
-@SerialName("app.glaud.data.Gap")
 data class Gap(val atMs: Long, val lostMs: Long)
 
 @Serializable
-@SerialName("app.glaud.data.Recording")
 data class Recording(
     val id: String,
     val title: String,
@@ -70,10 +64,9 @@ data class Recording(
 
 private val FILE_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
-/** A recording plus what has been produced from it so far. */
-data class LibraryItem(val recording: Recording, val hasTranscript: Boolean, val hasSummary: Boolean)
-
-
 /** The name Glaud gives a recording before the person names it. */
 fun defaultTitle(kind: RecordingKind, at: Instant): String =
     "${kind.label}, ${DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(at)}"
+
+/** A recording plus what has been produced from it so far. */
+data class LibraryItem(val recording: Recording, val hasTranscript: Boolean, val hasSummary: Boolean)

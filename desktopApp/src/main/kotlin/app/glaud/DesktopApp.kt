@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.glaud.audio.CaptureHelper
-import app.glaud.audio.RecordingWatch
+import app.glaud.recording.RecordingWatch
 import app.glaud.audio.SpeakerSink
 import app.glaud.audio.exportWav
 import app.glaud.audio.guardAgainstCrashes

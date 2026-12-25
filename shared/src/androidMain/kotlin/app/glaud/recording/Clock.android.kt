@@ -1,4 +1,4 @@
-package app.glaud.audio
+package app.glaud.recording
 
 import android.os.SystemClock
 

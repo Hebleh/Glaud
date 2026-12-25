@@ -3,7 +3,7 @@ package app.glaud.picture
 import app.glaud.data.distanceTo
 import app.glaud.data.positionOf
 import app.glaud.audio.Player
-import app.glaud.audio.Recorder
+import app.glaud.recording.Recorder
 import app.glaud.data.formatTimestamp
 import app.glaud.store.Library
 import app.glaud.data.Recording

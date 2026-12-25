@@ -6,7 +6,7 @@ import app.glaud.audio.CaptureHelper
 import app.glaud.audio.PcmSink
 import app.glaud.audio.PcmSource
 import app.glaud.audio.Player
-import app.glaud.audio.Recorder
+import app.glaud.recording.Recorder
 import app.glaud.data.ClockPoint
 import app.glaud.store.Library
 import app.glaud.data.RecordingKind

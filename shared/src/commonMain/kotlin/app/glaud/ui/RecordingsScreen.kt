@@ -53,7 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.glaud.Job
 import app.glaud.Step
-import app.glaud.audio.LiveRecording
+import app.glaud.recording.LiveRecording
 import app.glaud.audio.Signal
 import app.glaud.data.formatTimestamp
 import app.glaud.data.LibraryItem

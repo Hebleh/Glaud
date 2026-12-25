@@ -1,5 +1,6 @@
 package app.glaud.audio
 
+import app.glaud.audio.SAMPLE_RATE
 import io.github.jaredmdobson.concentus.OpusApplication
 import io.github.jaredmdobson.concentus.OpusDecoder
 import io.github.jaredmdobson.concentus.OpusEncoder

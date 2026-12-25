@@ -18,9 +18,9 @@ import android.media.AudioManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
-import app.glaud.audio.LiveRecording
-import app.glaud.audio.Problem
-import app.glaud.audio.RecordingWatch
+import app.glaud.recording.LiveRecording
+import app.glaud.recording.Problem
+import app.glaud.recording.RecordingWatch
 import app.glaud.audio.Signal
 import app.glaud.data.RecordingKind
 import kotlinx.coroutines.CoroutineScope

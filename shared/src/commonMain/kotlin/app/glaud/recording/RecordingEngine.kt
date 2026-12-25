@@ -1,5 +1,12 @@
-package app.glaud.audio
+package app.glaud.recording
 
+import app.glaud.audio.SignalMeter
+import app.glaud.audio.toDb
+import app.glaud.audio.SpeechLeveler
+import app.glaud.audio.SAMPLE_RATE
+import app.glaud.audio.OggOpusWriter
+import app.glaud.audio.Signal
+import app.glaud.audio.PcmSource
 import app.glaud.data.attempt
 import java.io.Closeable
 import java.io.File
@@ -14,25 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** A live source of 16 kHz mono audio. */
-interface PcmSource : Closeable {
-    /** Blocks until some samples are ready. Returns how many were read, or -1 when the source has ended. */
-    fun read(buffer: ShortArray): Int
-
-    /** True while the system has given the microphone to something else, such as a phone call, and only silence arrives here. */
-    val muted: Boolean get() = false
-
-    /** Whether this computer's own sound has arrived as well, or null where only the microphone is recorded. */
-    val computerHeard: Boolean? get() = null
-
-    /** What people call the microphone, where the system says so. */
-    val microphoneName: String? get() = null
-}
-
 /** Milliseconds for measuring how long something took. Keeps counting while the device sleeps. */
 internal expect fun steadyClockMs(): Long
-
-enum class Signal { Good, Quiet, Silent }
 
 /** Something is wrong, but the recording is still running and Glaud keeps trying to fix it. */
 enum class Problem(val message: String) {
@@ -346,32 +336,3 @@ private val OggOpusWriter.lengthMs get() = samplesWritten * 1000 / SAMPLE_RATE
 
 /** In nanoseconds, to compare with [System.nanoTime]. */
 private val Long.milliseconds get() = TimeUnit.MILLISECONDS.toNanos(this)
-
-/** Turns raw audio into a meter value and a warning when the speaker is too far away or the mic is blocked. */
-internal class SignalMeter {
-    private val leveler = SpeechLeveler()
-    private var silentSamples = 0L
-
-    fun measure(samples: ShortArray): Pair<Float, Signal> {
-        var sum = 0f
-        var peak = 0f
-        for (sample in samples) {
-            val x = sample / 32768f
-            sum += x * x
-            peak = max(peak, abs(x))
-        }
-        if (samples.isNotEmpty()) leveler.observe(sqrt(sum / samples.size))
-        silentSamples = if (peak < 2f / 32768f) silentSamples + samples.size else 0
-        val speech = leveler.speechLevelDb
-        val signal = when {
-            silentSamples > SAMPLE_RATE * 3 -> Signal.Silent
-            speech != null && speech < QUIET_DB -> Signal.Quiet
-            else -> Signal.Good
-        }
-        return ((toDb(peak) + 60f) / 60f).coerceIn(0f, 1f) to signal
-    }
-
-    private companion object {
-        const val QUIET_DB = -52f
-    }
-}

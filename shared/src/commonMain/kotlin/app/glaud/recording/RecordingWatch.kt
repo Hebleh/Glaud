@@ -1,5 +1,6 @@
-package app.glaud.audio
+package app.glaud.recording
 
+import app.glaud.audio.Signal
 import app.glaud.data.Recording
 /**
  * Decides when to interrupt someone because of their recording: soon after sound starts getting lost, and again every

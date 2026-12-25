@@ -1,5 +1,6 @@
 package app.glaud.local
 
+import app.glaud.recording.Problem
 import app.glaud.data.Segment
 import app.glaud.data.Transcript
 import app.glaud.data.Picture

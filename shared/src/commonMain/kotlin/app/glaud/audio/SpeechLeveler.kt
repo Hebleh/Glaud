@@ -1,5 +1,6 @@
 package app.glaud.audio
 
+import app.glaud.audio.SAMPLE_RATE
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.min

@@ -4,7 +4,7 @@ import app.glaud.data.attempt
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.PcmSink
 import app.glaud.audio.Player
-import app.glaud.audio.Recorder
+import app.glaud.recording.Recorder
 import app.glaud.picture.PicturePlacer
 import app.glaud.prompt.buildAudioPrompt
 import app.glaud.prompt.buildSummaryPrompt

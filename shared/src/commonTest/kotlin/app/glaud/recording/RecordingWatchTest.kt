@@ -1,5 +1,6 @@
-package app.glaud.audio
+package app.glaud.recording
 
+import app.glaud.audio.Signal
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

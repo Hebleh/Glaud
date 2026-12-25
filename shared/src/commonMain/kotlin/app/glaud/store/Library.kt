@@ -198,7 +198,12 @@ class Library(val root: File) {
         if (same != null) return same
         val picture = Picture("${newId(Instant.ofEpochMilli(takenAtMs ?: System.currentTimeMillis()))}.$extension", atMs, takenAtMs)
         savePicture(id, picture.file, content)
-        updatePictures(id) { it + picture }
+        try {
+            updatePictures(id) { it + picture }
+        } catch (e: IOException) {
+            attempt { pictureFile(id, picture.file).delete() }
+            throw e
+        }
         return picture
     }
 

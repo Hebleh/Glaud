@@ -85,6 +85,21 @@ class PictureTest {
     }
 
     @Test
+    fun pictureIsRemovedWhenDetailsCannotBeSaved() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        val temporary = File(root, "recordings/$id/recording.json.tmp")
+        temporary.mkdirs()
+        assertFailsWith<java.io.IOException> {
+            library.addPicture(id, byteArrayOf(1), "jpg", atMs = 0, takenAtMs = null)
+        }
+        assertTrue(File(root, "recordings/$id/pictures").list().orEmpty().isEmpty())
+        assertTrue(temporary.delete())
+        val picture = library.addPicture(id, byteArrayOf(2), "jpg", atMs = 1_000, takenAtMs = null)
+        assertTrue(library.pictureFile(id, picture.file).exists())
+    }
+
+    @Test
     fun picturesSurviveDamagedDetails() {
         val library = Library(root)
         val zone = ZoneId.systemDefault()

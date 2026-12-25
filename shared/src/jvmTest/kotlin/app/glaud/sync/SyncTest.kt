@@ -92,7 +92,7 @@ class SyncTest {
         assertContentEquals(phone.audioFile(id).readBytes(), computer.audioFile(id).readBytes())
         assertEquals("Biology 101", computer.get(id)?.title)
         assertEquals("Dr. Lee", computer.voices.value.single().name)
-        client.send(host, phone.get(id)!!, phone.audioFile(id), emptyList()) // sending twice is harmless
+        assertTrue(client.send(host, phone.get(id)!!, phone.audioFile(id), emptyList())) // sending twice is harmless
     }
 
     @Test
@@ -196,6 +196,10 @@ class SyncTest {
         File(computer.root, "recordings/$id/pictures").writeText("in the way") // stands in for a disk that refuses everything
         withTimeout(30.seconds) { assertTrue(Sender(phone).run()) }
         assertEquals("Hello from the computer", phone.transcript(id)?.segments?.single()?.text)
+        assertTrue(File(computer.root, "recordings/$id/pictures").delete())
+        assertTrue(Sender(phone).run())
+        val picture = phone.get(id)!!.pictures.single()
+        assertContentEquals(byteArrayOf(1), computer.pictureFile(id, picture.file).readBytes())
     }
 
     @Test

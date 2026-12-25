@@ -43,7 +43,7 @@ class SyncClient(private val pairing: Pairing) {
     fun hello(host: String): Hello = Library.JSON.decodeFromString(Hello.serializer(), request(host, "GET", "/v1/hello"))
 
     /** Uploads a recording, continuing a partial upload if there is one. */
-    fun send(host: String, recording: Recording, audio: File, voices: List<KnownVoice>, picture: (name: String) -> ByteArray? = { null }, onProgress: (Float) -> Unit = {}) {
+    fun send(host: String, recording: Recording, audio: File, voices: List<KnownVoice>, picture: (name: String) -> ByteArray? = { null }, onProgress: (Float) -> Unit = {}): Boolean {
         val path = "/v1/recordings/${recording.id}"
         val size = audio.length()
         val answer = request(host, "PUT", path, Library.JSON.encodeToString(Upload.serializer(), Upload(recording, size, voices)))
@@ -60,9 +60,10 @@ class SyncClient(private val pairing: Pairing) {
                 onProgress(sent.toFloat() / size)
             }
         }
-        try {
+        return try {
             sendPictures(host, path, status, picture)
         } catch (_: Refused) { // the recording is there, and its transcript must not wait for them
+            false
         }
     }
 
@@ -73,11 +74,17 @@ class SyncClient(private val pairing: Pairing) {
         sendPictures(host, path, Library.JSON.decodeFromString(UploadStatus.serializer(), answer), picture)
     }
 
-    private fun sendPictures(host: String, path: String, status: UploadStatus, picture: (name: String) -> ByteArray?) {
+    private fun sendPictures(host: String, path: String, status: UploadStatus, picture: (name: String) -> ByteArray?): Boolean {
+        var allSent = true
         for (name in status.missingPictures) {
-            val content = picture(name) ?: continue
+            val content = picture(name)
+            if (content == null) {
+                allSent = false
+                continue
+            }
             request(host, "PUT", "$path/pictures/$name", content, content.size)
         }
+        return allSent
     }
 
     fun result(host: String, recordingId: String): RemoteResult =

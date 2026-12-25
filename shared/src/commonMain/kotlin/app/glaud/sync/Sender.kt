@@ -95,8 +95,10 @@ class Sender(
                 try {
                     runInterruptible {
                         if (sent.add(recording.id)) {
-                            client.send(host, recording, library.audioFile(recording.id), library.voices.value, { picture(recording, it) }) { stopIfAsked() }
-                            library.update(recording.id) { it.copy(sentDetails = recording.details) }
+                            val picturesSent = client.send(host, recording, library.audioFile(recording.id), library.voices.value, { picture(recording, it) }) { stopIfAsked() }
+                            // A different non-null value makes changed() ask for the missing pictures next time.
+                            val sentDetails = if (picturesSent) recording.details else recording.details - 1
+                            library.update(recording.id) { it.copy(sentDetails = sentDetails) }
                         }
                         save(recording, client.result(host, recording.id))
                     }

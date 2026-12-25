@@ -281,11 +281,9 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
             return addPictures((from!!.getTransferData(DataFlavor.javaFileListFlavor) as List<*>).filterIsInstance<File>().filter { isPicture(it.name) })
         }
         if (!has(DataFlavor.imageFlavor)) return false
-        if (has(DataFlavor.stringFlavor)) {
-            val text = from!!.getTransferData(DataFlavor.stringFlavor) as? String ?: return false
-            // A web address beside an image is a link, not spreadsheet text.
-            if (!Regex("https?://\\S+", RegexOption.IGNORE_CASE).matches(text.trim())) return false
-        }
+        // Text that comes with a picture of itself, such as from a spreadsheet, is meant as text. Firefox only adds where a picture is from.
+        val text = if (has(DataFlavor.stringFlavor)) from!!.getTransferData(DataFlavor.stringFlavor) as String else null
+        if (text != null && !WEB_ADDRESS.matches(text.trim())) return false
         val image = from!!.getTransferData(DataFlavor.imageFlavor) as Image
         model.addPictures(listOf { NewPicture("", null, pngOf(image)) })
         return true
@@ -324,22 +322,17 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         }
     }
 
-    /** A browser may still be uploading the previous ones. */
+    /** They can be large, but a browser may still be uploading the ones from the last hour. Each has a folder with its time as the name. */
     @Synchronized
     private fun clearOldExports() {
-        val cutoff = System.currentTimeMillis() - 60 * 60 * 1_000
-        exports.listFiles().orEmpty()
-            .filter { (it.name.toLongOrNull() ?: 0) < cutoff }
-            .forEach { it.deleteRecursively() }
+        val anHourAgo = System.currentTimeMillis() - 3_600_000
+        exports.listFiles().orEmpty().filter { (it.name.toLongOrNull() ?: 0) < anHourAgo }.forEach { it.deleteRecursively() }
     }
 
     @Synchronized
     private fun newExportFolder(): File {
         clearOldExports()
-        var stamp = System.currentTimeMillis()
-        var folder = File(exports, stamp.toString())
-        while (folder.exists()) folder = File(exports, (++stamp).toString())
-        return folder.apply { mkdirs() }
+        return generateSequence(System.currentTimeMillis()) { it + 1 }.map { File(exports, "$it") }.first { it.mkdirs() }
     }
 
     /** Puts files on the clipboard, because a web page cannot be handed a file directly. */
@@ -403,6 +396,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     }
 }
 
+private val WEB_ADDRESS = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
 private val PICTURES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif", "tif", "tiff")
 
 private fun isPicture(name: String) = name.substringAfterLast('.').lowercase() in PICTURES

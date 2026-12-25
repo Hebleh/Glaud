@@ -42,7 +42,7 @@ class SyncClient(private val pairing: Pairing) {
 
     fun hello(host: String): Hello = Library.JSON.decodeFromString(Hello.serializer(), request(host, "GET", "/v1/hello"))
 
-    /** Uploads a recording, continuing a partial upload if there is one. */
+    /** Uploads a recording, continuing a partial upload if there is one. False if a picture is still missing there. */
     fun send(host: String, recording: Recording, audio: File, voices: List<KnownVoice>, picture: (name: String) -> ByteArray? = { null }, onProgress: (Float) -> Unit = {}): Boolean {
         val path = "/v1/recordings/${recording.id}"
         val size = audio.length()
@@ -78,11 +78,7 @@ class SyncClient(private val pairing: Pairing) {
         var allSent = true
         for (name in status.missingPictures) {
             val content = picture(name)
-            if (content == null) {
-                allSent = false
-                continue
-            }
-            request(host, "PUT", "$path/pictures/$name", content, content.size)
+            if (content == null) allSent = false else request(host, "PUT", "$path/pictures/$name", content, content.size)
         }
         return allSent
     }

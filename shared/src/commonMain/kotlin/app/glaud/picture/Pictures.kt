@@ -15,9 +15,10 @@ import kotlin.math.sqrt
 /** Reads a picture the right way up and on white, with its longest side no longer than [maxSize]. Null if it is not one, or of an unknown kind. */
 expect fun decodePicture(content: ByteArray, maxSize: Int): ImageBitmap?
 
-internal expect fun ImageBitmap.toJpeg(): ByteArray
+/** Makes a JPEG of a picture, which cannot be used after that. A large one takes 20 MB, which must not pile up while something is being recorded. */
+internal expect fun ImageBitmap.intoJpeg(): ByteArray
 
-/** A white JPEG with [pictures] next to each other, [side] in a row. The place of one that could not be read stays empty. */
+/** A white JPEG with [pictures] next to each other, [side] in a row. The place of one that could not be read stays empty. They cannot be used after that. */
 internal expect fun sheetOf(pictures: List<ImageBitmap?>, side: Int): ByteArray
 
 internal class ReadyPicture(val content: ByteArray, val extension: String)
@@ -28,7 +29,7 @@ private const val MAX_BYTES = 2 shl 20
 
 /** Makes a picture small enough to send anywhere, and removes everything hidden in it, such as where it was taken. */
 internal fun preparePicture(content: ByteArray): ReadyPicture? =
-    smallPng(content)?.let { ReadyPicture(it, "png") } ?: decodePicture(content, MAX_SIZE)?.let { ReadyPicture(it.toJpeg(), "jpg") }
+    smallPng(content)?.let { ReadyPicture(it, "png") } ?: decodePicture(content, MAX_SIZE)?.let { ReadyPicture(it.intoJpeg(), "jpg") }
 
 /** A screenshot stays as sharp as it is, because JPEG would blur its text. Null if this is not one, or a damaged or large one. */
 private fun smallPng(content: ByteArray): ByteArray? {

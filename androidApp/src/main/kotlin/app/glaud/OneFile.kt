@@ -1,5 +1,6 @@
 package app.glaud
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -9,9 +10,14 @@ import android.graphics.pdf.PdfDocument
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.compose.ui.graphics.asAndroidBitmap
+import app.glaud.picture.PdfPicture
 import app.glaud.picture.decodePicture
+import app.glaud.picture.putIntoPdf
+import app.glaud.picture.readForPdf
 import app.glaud.prompt.pictureIn
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.OutputStream
 import kotlin.math.min
 
 /** A4 paper, in points. */
@@ -34,6 +40,27 @@ private val PLAIN: Typeface by lazy {
  * and nothing else, and people can read it too.
  */
 internal fun writePdf(text: String, pictures: List<File>, target: File) {
+    val ready = ArrayList<PdfPicture>()
+    val small = ByteArrayOutputStream()
+    write(text, small) { number ->
+        pictures.getOrNull(number - 1)?.let(::readForPdf)?.let {
+            ready += it
+            ToDraw(Bitmap.createBitmap(ready.size, 1, Bitmap.Config.RGB_565), it.width, it.height)
+        }
+    }
+    target.outputStream().use { if (putIntoPdf(small.toByteArray(), ready, it)) return }
+    // Another version of Android may build its PDFs in another way. Then the pictures become less sharp and the file large.
+    target.outputStream().use { out ->
+        write(text, out) { number ->
+            pictures.getOrNull(number - 1)?.let { decodePicture(it.readBytes(), 900) }?.asAndroidBitmap()?.let { ToDraw(it, it.width, it.height) }
+        }
+    }
+}
+
+/** A picture with the size that decides how much room it gets. */
+private class ToDraw(val bitmap: Bitmap, val width: Int, val height: Int)
+
+private fun write(text: String, target: OutputStream, read: (number: Int) -> ToDraw?) {
     val document = PdfDocument()
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
         textSize = 10.5f
@@ -59,7 +86,7 @@ internal fun writePdf(text: String, pictures: List<File>, target: File) {
     try {
         for (line in text.lines()) {
             val layout = StaticLayout.Builder.obtain(line, 0, line.length, paint, width.toInt()).build()
-            val picture = pictureIn(line)?.let { pictures.getOrNull(it - 1) }?.let { decodePicture(it.readBytes(), sizeFor(pictures.size)) }?.asAndroidBitmap()
+            val picture = pictureIn(line)?.let(read)
             val scale = if (picture == null) 0f else min(width / picture.width, HEIGHT * 0.45f / picture.height)
             val pictureHeight = if (picture == null) 0f else picture.height * scale
             if (picture != null) canvasFor(layout.height + pictureHeight) // so that it stays with its line
@@ -70,17 +97,14 @@ internal fun writePdf(text: String, pictures: List<File>, target: File) {
                 y += height
             }
             if (picture != null) {
-                canvasFor(pictureHeight).drawBitmap(picture, null, RectF(MARGIN, y, MARGIN + picture.width * scale, y + pictureHeight), Paint(Paint.FILTER_BITMAP_FLAG))
+                canvasFor(pictureHeight).drawBitmap(picture.bitmap, null, RectF(MARGIN, y, MARGIN + picture.width * scale, y + pictureHeight), Paint(Paint.FILTER_BITMAP_FLAG))
                 y += pictureHeight
             }
             y += LINE_GAP
         }
         page?.let(document::finishPage)
-        target.outputStream().use(document::writeTo)
+        document.writeTo(target)
     } finally {
         document.close()
     }
 }
-
-/** Android stores every pixel in a PDF, so many pictures have to be smaller. */
-private fun sizeFor(count: Int) = if (count <= 8) 1600 else if (count <= 20) 1200 else 900

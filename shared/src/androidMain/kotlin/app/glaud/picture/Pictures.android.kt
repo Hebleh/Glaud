@@ -26,19 +26,27 @@ private fun onWhite(picture: Bitmap): Bitmap {
     if (!picture.hasAlpha()) return picture
     val result = Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.ARGB_8888)
     Canvas(result).apply { drawColor(Color.WHITE); drawBitmap(picture, 0f, 0f, null) }
+    picture.recycle()
     return result
 }
 
-internal actual fun ImageBitmap.toJpeg(): ByteArray = asAndroidBitmap().toJpeg()
+internal actual fun ImageBitmap.intoJpeg(): ByteArray = asAndroidBitmap().intoJpeg()
 
-private fun Bitmap.toJpeg(): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+private fun Bitmap.intoJpeg(): ByteArray {
+    val jpeg = ByteArrayOutputStream()
+    compress(Bitmap.CompressFormat.JPEG, 85, jpeg)
+    recycle()
+    return jpeg.toByteArray()
+}
 
 internal actual fun sheetOf(pictures: List<ImageBitmap?>, side: Int): ByteArray {
     val cell = MAX_SIZE / side
     val sheet = Bitmap.createBitmap(MAX_SIZE, (pictures.size + side - 1) / side * cell, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(sheet).apply { drawColor(Color.WHITE) }
     pictures.forEachIndexed { index, picture ->
-        if (picture != null) canvas.drawBitmap(picture.asAndroidBitmap(), (index % side * cell).toFloat(), (index / side * cell).toFloat(), null)
+        val bitmap = picture?.asAndroidBitmap() ?: return@forEachIndexed
+        canvas.drawBitmap(bitmap, (index % side * cell).toFloat(), (index / side * cell).toFloat(), null)
+        bitmap.recycle()
     }
-    return sheet.toJpeg()
+    return sheet.intoJpeg()
 }

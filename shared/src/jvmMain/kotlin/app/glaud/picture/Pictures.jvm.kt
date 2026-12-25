@@ -1,13 +1,15 @@
 package app.glaud.picture
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import app.glaud.audio.CaptureHelper
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.FilterMipmap
@@ -15,20 +17,33 @@ import org.jetbrains.skia.FilterMode
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.Rect
-import org.jetbrains.skia.Surface
+
+// Java does not see how much memory pictures take, and would let gigabytes of them pile up. So all of them are closed by hand.
 
 actual fun decodePicture(content: ByteArray, maxSize: Int): ImageBitmap? {
     val image = decode(content) ?: decode(convertOnMac(content) ?: return null) ?: return null
-    val scale = min(1f, maxSize.toFloat() / max(image.width, image.height))
-    val width = max(1, (image.width * scale).roundToInt())
-    val height = max(1, (image.height * scale).roundToInt())
-    val surface = Surface.makeRasterN32Premul(width, height)
-    surface.canvas.clear(Color.WHITE)
-    surface.canvas.drawImageRect(
-        image, Rect.makeWH(image.width.toFloat(), image.height.toFloat()), Rect.makeWH(width.toFloat(), height.toFloat()),
-        FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true,
-    )
-    return surface.makeImageSnapshot().toComposeImageBitmap()
+    return image.use {
+        val scale = min(1f, maxSize.toFloat() / max(image.width, image.height))
+        val width = max(1, (image.width * scale).roundToInt())
+        val height = max(1, (image.height * scale).roundToInt())
+        draw(width, height) { canvas ->
+            canvas.drawImageRect(
+                image, Rect.makeWH(image.width.toFloat(), image.height.toFloat()), Rect.makeWH(width.toFloat(), height.toFloat()),
+                FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true,
+            )
+        }.asComposeImageBitmap()
+    }
+}
+
+/** On white. */
+private fun draw(width: Int, height: Int, content: (Canvas) -> Unit): Bitmap {
+    val result = Bitmap()
+    check(result.allocN32Pixels(width, height)) { "Not enough memory for a picture" }
+    Canvas(result).use {
+        it.clear(Color.WHITE)
+        content(it)
+    }
+    return result.setImmutable() // so that nothing has to copy it
 }
 
 private fun decode(content: ByteArray): Image? = runCatching { Image.makeFromEncoded(content) }.getOrNull()
@@ -49,16 +64,17 @@ private fun convertOnMac(content: ByteArray): ByteArray? {
     }
 }
 
-internal actual fun ImageBitmap.toJpeg(): ByteArray = Image.makeFromBitmap(asSkiaBitmap()).toJpeg()
-
-private fun Image.toJpeg(): ByteArray = encodeToData(EncodedImageFormat.JPEG, 85)!!.bytes
+internal actual fun ImageBitmap.intoJpeg(): ByteArray = asSkiaBitmap().use { bitmap ->
+    Image.makeFromBitmap(bitmap).use { image -> image.encodeToData(EncodedImageFormat.JPEG, 85)!!.use { it.bytes } }
+}
 
 internal actual fun sheetOf(pictures: List<ImageBitmap?>, side: Int): ByteArray {
     val cell = MAX_SIZE / side
-    val sheet = Surface.makeRasterN32Premul(MAX_SIZE, (pictures.size + side - 1) / side * cell)
-    sheet.canvas.clear(Color.WHITE)
-    pictures.forEachIndexed { index, picture ->
-        if (picture != null) sheet.canvas.drawImage(Image.makeFromBitmap(picture.asSkiaBitmap()), (index % side * cell).toFloat(), (index / side * cell).toFloat())
-    }
-    return sheet.makeImageSnapshot().toJpeg()
+    return draw(MAX_SIZE, (pictures.size + side - 1) / side * cell) { sheet ->
+        pictures.forEachIndexed { index, picture ->
+            picture?.asSkiaBitmap()?.use { bitmap ->
+                Image.makeFromBitmap(bitmap).use { sheet.drawImage(it, (index % side * cell).toFloat(), (index / side * cell).toFloat()) }
+            }
+        }
+    }.asComposeImageBitmap().intoJpeg()
 }

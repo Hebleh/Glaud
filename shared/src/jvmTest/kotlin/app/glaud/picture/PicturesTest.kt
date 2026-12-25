@@ -34,6 +34,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import org.jetbrains.skia.impl.Stats
 import org.junit.Assume.assumeTrue
 
 /** Real pictures, from the file that someone pastes to the files that a chat app gets. */
@@ -106,6 +107,20 @@ class PicturesTest {
         assertTrue(preparePicture(small.copyOf(small.size - 12))?.extension != "png", "damaged")
         assertNull(preparePicture("not a picture".encodeToByteArray()))
         assertNull(preparePicture(ByteArray(0)))
+    }
+
+    /** Java does not see how much memory they take, so it would fill all of it before it cleans up. Skia keeps count. */
+    @Test
+    fun picturesAreFreedAtOnce() {
+        val photo = picture(400, 300, format = "jpg")
+        Stats.enabled = true
+        try {
+            assertNotNull(preparePicture(photo))
+            sheetOf(List(4) { decodePicture(photo, 100) }, side = 2)
+            assertEquals(emptyMap(), Stats.allocated.filterValues { it > 0 } - "ColorSpace") // which is tiny
+        } finally {
+            Stats.enabled = false
+        }
     }
 
     @Test

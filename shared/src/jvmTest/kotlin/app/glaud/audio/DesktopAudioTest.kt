@@ -34,6 +34,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -41,9 +43,11 @@ import kotlinx.coroutines.withTimeout
 /** Uses stand-ins for the microphone and helper, so it never opens a real device. */
 class DesktopAudioTest {
     private val root = Files.createTempDirectory("glaud").toFile()
+    private val scope = CoroutineScope(Dispatchers.Default)
 
     @AfterTest
     fun cleanUp() {
+        runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
         root.deleteRecursively()
     }
 
@@ -284,7 +288,7 @@ class DesktopAudioTest {
     fun recordsMarksAndSavesToTheLibrary() = runBlocking {
         val library = Library(root)
         val saved = ArrayList<String>()
-        val recorder = Recorder(library, CoroutineScope(Dispatchers.Default)) { saved += it.id }
+        val recorder = Recorder(library, scope) { saved += it.id }
         recorder.start(RecordingKind.Class) { SilentSource() }
         recorder.start(RecordingKind.Meeting) { error("a second recording must not start") }
         withTimeout(5_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }

@@ -6,6 +6,9 @@ import kotlin.test.Test
 import kotlin.test.assertNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 
 /** Listed in `META-INF/services` of these tests, as the localModels module is in the real app. */
 class BrokenProvider : LocalModels.Provider {
@@ -16,7 +19,12 @@ class LocalModelsTest {
     @Test
     fun brokenOnesCountAsNone() {
         val root = Files.createTempDirectory("glaud").toFile()
-        assertNull(LocalModels.find(root, Device(isPhone = false, threads = 1, memoryBytes = 0, root), CoroutineScope(Dispatchers.Default)))
-        root.deleteRecursively()
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            assertNull(LocalModels.find(root, Device(isPhone = false, threads = 1, memoryBytes = 0, root), scope))
+        } finally {
+            runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
+            root.deleteRecursively()
+        }
     }
 }

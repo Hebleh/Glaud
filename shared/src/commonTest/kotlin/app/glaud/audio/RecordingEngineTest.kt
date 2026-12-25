@@ -21,7 +21,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 
 /** Everything here breaks something on purpose and checks that the lecture is still there. */
 class RecordingEngineTest {
@@ -31,6 +34,7 @@ class RecordingEngineTest {
 
     @AfterTest
     fun cleanUp() {
+        runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
         root.deleteRecursively()
     }
 

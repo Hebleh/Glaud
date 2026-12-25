@@ -23,7 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -43,7 +44,7 @@ class ProcessorTest {
 
     @AfterTest
     fun cleanUp() {
-        scope.cancel()
+        runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
         root.deleteRecursively()
     }
 

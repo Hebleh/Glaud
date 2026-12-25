@@ -42,6 +42,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -56,6 +57,7 @@ class ScreensTest {
     @AfterTest
     fun cleanUp() {
         app.close()
+        runBlocking { app.glaud.scope.coroutineContext[Job]!!.join() }
         root.deleteRecursively()
     }
 

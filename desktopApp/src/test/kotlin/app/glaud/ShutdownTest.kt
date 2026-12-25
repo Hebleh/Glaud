@@ -47,6 +47,7 @@ class ShutdownTest {
             assertTrue(app.waitFor(10, TimeUnit.SECONDS), "It did not end")
         } finally {
             app.destroyForcibly()
+            app.waitFor(10, TimeUnit.SECONDS)
         }
 
         assertFalse(library.activeFile.exists(), "It would go on with this recording the next time")

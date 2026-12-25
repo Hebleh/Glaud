@@ -33,7 +33,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.impl.Stats
 import org.junit.Assume.assumeTrue
 
@@ -48,7 +50,7 @@ class PicturesTest {
     @AfterTest
     fun cleanUp() {
         recorder.stop()
-        scope.cancel()
+        runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
         root.deleteRecursively()
     }
 

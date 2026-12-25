@@ -110,7 +110,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         glaud.onSendToComputer = { sendNow.trySend(Unit) }
         glaud.onRecorded = { scope.launch(Dispatchers.IO) { glaud.library.reserveSpace() } }
         scope.launch(Dispatchers.IO) {
-            exports.deleteRecursively()
+            clearOldExports()
             glaud.library.emptyOldTrash()
             glaud.library.reserveSpace()
         }
@@ -320,13 +320,30 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         }
     }
 
+    /** A browser may still be uploading the previous ones. */
+    @Synchronized
+    private fun clearOldExports() {
+        val cutoff = System.currentTimeMillis() - 60 * 60 * 1_000
+        exports.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name.toLongOrNull()?.let { stamp -> stamp < cutoff } == true }
+            .forEach { it.deleteRecursively() }
+    }
+
+    @Synchronized
+    private fun newExportFolder(): File {
+        clearOldExports()
+        var stamp = System.currentTimeMillis()
+        var folder = File(exports, stamp.toString())
+        while (folder.exists()) folder = File(exports, (++stamp).toString())
+        return folder.apply { mkdirs() }
+    }
+
     /** Puts files on the clipboard, because a web page cannot be handed a file directly. */
     private fun copyFiles(app: ChatApp, prepare: (File) -> List<File>) {
         scope.launch(Dispatchers.IO) {
             try {
-                exports.deleteRecursively() // the previous ones, which can be large
-                exports.mkdirs()
-                val files = prepare(exports)
+                val folder = newExportFolder()
+                val files = prepare(folder)
                 if (!CaptureHelper.isMac || !copyOnMac(files)) Toolkit.getDefaultToolkit().systemClipboard.setContents(CopiedFiles(files), null)
                 Desktop.getDesktop().browse(URI(app.url))
                 val what = if (files.size == 1) "one file" else "${files.size} files"

@@ -34,7 +34,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     val library = Library(root)
     val speechModel = ModelDownload(File(root, "models"), speechModelFiles, scope)
     val recorder = Recorder(library, scope) {
-        onRecorded(it)
+        attempt { onRecorded(it) } // a notification that fails must not cost the transcript
         processNew(it)
     }
 

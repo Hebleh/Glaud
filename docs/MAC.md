@@ -120,7 +120,7 @@ Meetings also record what the Mac plays, and classes do not. The switch **Includ
 - [ ] **Connect or remove AirPods during a call.** The other side is back in the recording after about a second.
 - [ ] **Another speaker in Zoom.** Glaud records the speaker that is chosen in macOS. If Zoom's own settings use another one, the other side is missing, and the card should say "No sound from this computer yet." Leave Zoom at "Same as System".
 
-The code is in `native/capture`, and in `ComputerAudio` and `MixedSource` in `DesktopAudio.kt`.
+The code is in `native/capture`, and in `ComputerAudio.kt`.
 
 ## 7. Transcripts and chat apps
 

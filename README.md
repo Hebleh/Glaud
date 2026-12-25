@@ -74,7 +74,8 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to get started and how we work
 - [docs/PLAN.md](docs/PLAN.md): decisions, status and what comes next
 - [docs/HANDOVER.md](docs/HANDOVER.md): what has just been done and tested, and where to pick up
-- [docs/DEVELOPING.md](docs/DEVELOPING.md): setup, tests and how the parts fit
+- [docs/STRUCTURE.md](docs/STRUCTURE.md): what goes where, and how to add something without breaking the rest
+- [docs/DEVELOPING.md](docs/DEVELOPING.md): setup and tests
 - [docs/PICTURES.md](docs/PICTURES.md): how pictures find their place, and what each chat app gets
 - [docs/MAC.md](docs/MAC.md): installing and testing on a Mac, and what is left to do there
 - [localModels](localModels/README.md): which models were tested, and how they did

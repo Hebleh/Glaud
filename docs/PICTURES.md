@@ -87,16 +87,18 @@ Tried on a OnePlus with Android 17 on 25 December 2026, with a made-up lecture, 
 
 ## In the code
 
+Folders are parts of `shared`, see [STRUCTURE.md](STRUCTURE.md).
+
 | Part | Where |
 |---|---|
-| When a picture was taken | `picture/PictureTime.kt` in `shared/src/commonMain/kotlin/app/glaud` |
-| Where it belongs | `picture/PicturePlacer.kt`, and `positionOf` in `store/Picture.kt` |
-| Clock times during a recording | `noteClock` in `audio/RecordingEngine.kt` |
+| When a picture was taken | `picture/PictureTime.kt` |
+| Where it belongs | `picture/PicturePlacer.kt`, and `positionOf` in `data/Picture.kt` |
+| Clock times during a recording | `noteClock` in `recording/RecordingEngine.kt` |
 | Making pictures smaller, and several into one | `picture/Pictures.kt`, with a part for each system |
 | JPEGs in place of Android's own pictures in a PDF | `picture/Pdf.kt` |
 | Names | `store/Names.kt` and `ui/Naming.kt` |
 | What the chat apps are told | `prompt/SummaryPrompt.kt` |
-| What each app gets on the phone | `Phone` in `MainActivity.kt`, and `OneFile.kt` for the PDF |
-| What each app gets on a computer | `DesktopApp.kt`, `copyOnMac` for the clipboard of a Mac |
+| What each app gets on the phone | `Phone.kt`, and `OneFile.kt` for the PDF |
+| What each app gets on a computer | `DesktopChat.kt`, with `copyOnMac` for the clipboard of a Mac |
 | Between devices | `Sender.kt` and `SyncClient.kt`, `Receiver.kt` and `SyncServer.kt` |
 | Pictures that a local model left out | `withPictures` in `Summarizer.kt` in `localModels` |

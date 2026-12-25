@@ -28,6 +28,7 @@ Android only replaces an app with one that has the same key. Every computer make
 
 | Command | What it covers | Time |
 |---|---|---|
+| `scripts/check.sh` | The next three rows, and that the phone app still compiles. **Run it before every push**, on Windows in Git Bash | 2 min |
 | `gradlew jvmTest :desktopApp:test --parallel` | Everything except the large models. Draws each screen to `desktopApp/build/screens` | 1 min |
 | The same with `-PlocalModels=false` | The base app on its own, as it is when local models are left out | 1 min |
 | `node --test relay/test/*.test.mjs` | The relay script, against a stand-in for Google | 1 s |
@@ -136,19 +137,4 @@ For the relay, run `node relay/test/serve.mjs <secret>` with the secret that `Re
 
 What only concerns Macs is in [MAC.md](MAC.md#testing-without-a-person).
 
-## How the parts fit
-
-| Part | Where |
-|---|---|
-| Recording that survives trouble | `RecordingEngine.kt`, `Recorder.kt` and `OggOpus.kt` in `shared/.../audio`. The phone's service is `GlaudService.kt`, with `Recovery.kt` and `SecondCopy.kt` next to it |
-| When to warn someone | `RecordingWatch.kt`. Phones show it with `Alerts.kt`, computers in the tray |
-| Microphones | `PhoneAudio.kt` and `DesktopAudio.kt` |
-| Computer sound, and restarting after a crash | `native/capture`, a small Rust program. On a Mac it is built from `native/capture/macos`, with a newer version of its library |
-| Pictures, names and what each chat app gets | `shared/.../picture` and more, all listed in [PICTURES.md](PICTURES.md#in-the-code) |
-| Speech and speakers | `shared/.../speech` |
-| What is done when, one thing at a time | `Processor.kt`. Recordings come first, then the text, then speakers, then summaries |
-| What chat apps are asked, and finding passages for a question | `shared/.../prompt` |
-| Summaries on the device | [`localModels/`](../localModels/README.md). The app finds it through `LocalModels.kt` |
-| Sending to another device | `shared/.../sync`: `Sender.kt` and `Mailbox.kt` for both, `Receiver.kt` and `SyncServer.kt` on computers. The script is in `relay/`, see [RELAY.md](RELAY.md) |
-| Files on disk, and model downloads | `shared/.../store`. Computers use `~/Glaud`, or `~/Glaud recordings` if the source code is in that place. Phones use the app's private storage |
-| Screens | `shared/.../ui` |
+What goes where, and how to add something without breaking the rest, is in [STRUCTURE.md](STRUCTURE.md).

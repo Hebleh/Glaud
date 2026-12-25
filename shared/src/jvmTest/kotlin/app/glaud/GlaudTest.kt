@@ -20,13 +20,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
-/** One recording must survive every extra that can be broken at once. */
+/** Whatever else is broken, a recording is made and kept. Add anything new that can fail. */
 class GlaudTest {
     @Test
-    fun recordingSurvivesBrokenExtras() = runBlocking {
+    fun recordingSurvivesBrokenExtras(): Unit = runBlocking {
         val root = Files.createTempDirectory("glaud").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var app: Glaud? = null
@@ -46,6 +47,9 @@ class GlaudTest {
             File(root, "voices.json").deleteRecursively()
             val away = Pairing("Away", listOf("127.0.0.1"), 1, "0".repeat(64), "x".repeat(32))
             glaud.library.updateSettings { it.copy(computer = away, transcribeAutomatically = false) }
+            glaud.onRecorded = { error("a notification that fails") }
+            glaud.processor.enqueue(old, Step.Transcribe) // without a speech model, and from a damaged file
+            scope.launch { glaud.sync { error("no network") } }
             glaud.recorder.start(RecordingKind.Class) { SilentSource() }
             val id = glaud.recorder.live.value!!.id
             withTimeout(5_000) { glaud.recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
@@ -55,6 +59,7 @@ class GlaudTest {
             val recording = assertNotNull(glaud.library.get(id))
             assertTrue(recording.durationMs!! >= 1_200)
             assertEquals(1, recording.marks.size)
+            withTimeout(5_000) { glaud.library.items.first { all -> all.single { it.recording.id == id }.recording.sendToComputer } }
             assertTrue(glaud.library.items.value.any { it.recording.id == id && it.recording.durationMs != null })
             assertEquals("Old", glaud.library.get(old)?.title)
             glaud.processor.enqueue(id, Step.Transcribe)

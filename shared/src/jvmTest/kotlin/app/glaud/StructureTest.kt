@@ -1,0 +1,66 @@
+package app.glaud
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** Compares the code with docs/STRUCTURE.md, so that one part cannot come to depend on another by accident. */
+class StructureTest {
+    private val root = File(System.getProperty("glaud.root"))
+    private val page = File(root, "docs/STRUCTURE.md").readText()
+
+    /** The table on that page, from top to bottom. */
+    private val parts = Regex("""^\| `(\w+)(?:/|\.kt)` \|""", RegexOption.MULTILINE).findAll(page).map { it.groupValues[1] }.toList()
+        .let { all -> all.subList(all.indexOf("data"), all.indexOf("ui") + 1) }
+
+    private fun code(module: String) = File(root, "$module/src").listFiles().orEmpty().filter { it.name.endsWith("main", ignoreCase = true) }
+        .map { File(it, "kotlin/app/glaud") }.flatMap { folder -> folder.walk().filter { it.extension == "kt" }.map { it to it.relativeTo(folder).invariantSeparatorsPath } }
+
+    private fun assertNone(problems: List<String>) = assertEquals("", problems.joinToString("\n"))
+
+    @Test
+    fun aPartOnlyUsesWhatIsAboveIt() {
+        val files = code("shared").map { (file, path) -> file to path.substringBefore('/').removeSuffix(".kt") }
+        assertEquals(parts.toSet(), files.map { it.second }.toSet(), "The table in docs/STRUCTURE.md does not list the parts that there are.")
+        assertNone(files.flatMap { (file, part) ->
+            Regex("""\bapp\.glaud\.(\w+)""").findAll(file.readText()).map { it.groupValues[1] }.distinct()
+                .filter { it !in parts || parts.indexOf(it) > parts.indexOf(part) }
+                .map { "${file.name} in $part uses $it, which is below it in docs/STRUCTURE.md. Move what it needs further up, or hand it over from Glaud.kt." }
+        })
+    }
+
+    @Test
+    fun theBaseAppDoesNotNeedLocalModels() =
+        assertNone(listOf("shared", "androidApp", "desktopApp").flatMap(::code).filter { (file) -> "app.glaud.local" in file.readText() }
+            .map { (file) -> "${file.name} uses the module localModels, which has to stay an extra. Go through LocalModels.kt." })
+
+    @Test
+    fun theTreeShowsWhatThereIs() {
+        val path = ArrayList<String>()
+        val shown = page.lines().filter { "── " in it }.map { line ->
+            path.subList(line.indexOf("── ") / 4, path.size).clear()
+            path += line.substringAfter("── ").substringBefore(' ')
+            File(root, path.joinToString("/"))
+        }
+        val apps = (code("androidApp") + code("desktopApp")).map { it.first }
+        assertNone(shown.filterNot { it.exists() }.map { "docs/STRUCTURE.md shows $it, which does not exist." } +
+            (apps - shown.toSet()).map { "${it.name} is missing in the tree of docs/STRUCTURE.md." })
+    }
+
+    @Test
+    fun documentsOnlyMentionWhatExists() {
+        val all = listOf("shared", "androidApp", "desktopApp", "localModels").flatMap { File(root, "$it/src").walk() }.map { it.name }.toSet()
+        val sources = listOf("commonMain", "androidMain", "jvmMain").map { File(root, "shared/src/$it/kotlin/app/glaud") }
+        val folders = parts + listOf("androidApp", "desktopApp", "docs", "gradle", "localModels", "native", "relay", "scripts", "shared")
+        val documents = root.listFiles()!!.toList() + File(root, "docs").listFiles()!! + File(root, "localModels/README.md")
+        assertNone(documents.filter { it.extension == "md" }.flatMap { document ->
+            val text = document.readText()
+            val links = Regex("""]\(([^)#:]+)[)#]""").findAll(text).map { it.groupValues[1] }.filterNot { File(document.parentFile, it).exists() }
+            val names = Regex("""`([\w./-]+)`""").findAll(text).map { it.groupValues[1] }.filter { name ->
+                if ('/' !in name) name.endsWith(".kt") && name !in all
+                else name.substringBefore('/') in folders && "/build/" !in name && (sources + root + document.parentFile).none { File(it, name).exists() }
+            }
+            (links + names).distinct().map { "${document.name} mentions $it, which does not exist." }
+        })
+    }
+}

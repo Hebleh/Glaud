@@ -99,7 +99,7 @@ class Library(val root: File) {
 
     fun audioFile(id: String) = File(dir(id), "audio.opus")
 
-    /** Exists while a transcript is unfinished, see [app.glaud.speech.Checkpoint]. */
+    /** Exists while a transcript is unfinished, see Checkpoint.kt. */
     fun checkpointFile(id: String) = File(dir(id), "transcript.partial")
     private fun transcriptFile(id: String) = File(dir(id), "transcript.json")
     private fun summaryFile(id: String) = File(dir(id), "summary.md")

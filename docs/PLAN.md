@@ -47,6 +47,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Names | Asked for when something is shared without one. Earlier names are offered, those from the same time of the week first | Files are called after the recording, and the same class comes back every week. |
 | Local summaries | One model per device: Gemma 4 E4B on the phone, Ternary Bonsai 27B on computers | Tested against ten others, see [localModels](../localModels/README.md). |
 | Local models are optional | A module of their own, which the app finds when it is first needed. The app also builds and works without it | Whatever goes wrong there cannot reach a recording or a transcript, and someone else can work on it separately. |
+| Structure | The base app is sorted into parts with a fixed order, and a part only uses the ones above it. `StructureTest` reads that order from [STRUCTURE.md](STRUCTURE.md) | Something new, or a fix, must not break anything else, and recording least of all. |
 | Order of work | Recordings, then the text, then speakers, then summaries. The text is saved before the speakers are added, and a phone gets it back from the computer right then | Whatever comes later may fail, get stuck or take long without holding up the text. |
 | Engine | The official llama.cpp server, packaged and pinned, run as a separate program | Works out of the box on all three, and a crash cannot reach the recording. |
 | Tasks and deadlines | Asked for separately from the summary | Models overlooked a deadline that was mentioned in passing. |

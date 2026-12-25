@@ -6,7 +6,7 @@ How Glaud writes summaries without the internet, how the current models were cho
 
 ## How it connects to the app
 
-The base app only knows the interface in [`LocalModels.kt`](../shared/src/commonMain/kotlin/app/glaud/LocalModels.kt): summarize this, answer that, and draw your part of the settings. It finds this module when first used, through `META-INF/services`. If that fails, it carries on without.
+The base app only knows the interface in [`LocalModels.kt`](../shared/src/commonMain/kotlin/app/glaud/work/LocalModels.kt): summarize this, answer that, and draw your part of the settings. It finds this module when first used, through `META-INF/services`. If that fails, it carries on without.
 
 - The base app decides **when**. Recordings and transcripts always come first, so a summary can be cancelled at any moment and asked for again later.
 - This module decides **how**: which model, which engine, which questions.

@@ -1,8 +1,8 @@
 package app.glaud.audio
 
 import app.glaud.store.Library
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile

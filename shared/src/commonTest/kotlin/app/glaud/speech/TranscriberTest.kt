@@ -1,6 +1,7 @@
 package app.glaud.speech
 
-import app.glaud.Transcript
+import app.glaud.data.KnownVoice
+import app.glaud.data.Transcript
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import java.io.File

@@ -1,12 +1,12 @@
 package app.glaud.local
 
-import app.glaud.Transcript
-import app.glaud.formatTimestamp
+import app.glaud.data.Transcript
+import app.glaud.data.formatTimestamp
 import app.glaud.prompt.buildSummaryPrompt
 import app.glaud.prompt.pictureLabel
 import app.glaud.prompt.tasksHeading
 import app.glaud.prompt.transcriptLines
-import app.glaud.store.Recording
+import app.glaud.data.Recording
 
 /**
  * Summarizes a recording in one go if it fits the model, and in parts otherwise. Tasks and deadlines are asked for

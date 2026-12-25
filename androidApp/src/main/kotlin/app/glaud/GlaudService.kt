@@ -1,5 +1,7 @@
 package app.glaud
 
+import app.glaud.data.formatTimestamp
+import app.glaud.data.Mark
 import android.Manifest
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
@@ -20,7 +22,7 @@ import app.glaud.audio.LiveRecording
 import app.glaud.audio.Problem
 import app.glaud.audio.RecordingWatch
 import app.glaud.audio.Signal
-import app.glaud.store.RecordingKind
+import app.glaud.data.RecordingKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

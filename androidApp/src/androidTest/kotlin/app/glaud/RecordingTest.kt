@@ -11,7 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
-import app.glaud.store.RecordingKind
+import app.glaud.data.RecordingKind
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.sin

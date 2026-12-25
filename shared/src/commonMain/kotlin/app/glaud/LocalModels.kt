@@ -1,8 +1,9 @@
 package app.glaud
 
+import app.glaud.data.Transcript
 import androidx.compose.runtime.Composable
 import app.glaud.prompt.Passage
-import app.glaud.store.Recording
+import app.glaud.data.Recording
 import app.glaud.ui.AppModel
 import java.io.File
 import java.util.ServiceLoader

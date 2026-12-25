@@ -1,6 +1,6 @@
 package app.glaud.ui
 
-import app.glaud.formatTimestamp
+import app.glaud.data.formatTimestamp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

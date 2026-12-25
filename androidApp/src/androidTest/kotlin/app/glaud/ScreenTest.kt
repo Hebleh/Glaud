@@ -1,5 +1,7 @@
 package app.glaud
 
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
 import android.content.Context
 import android.content.Intent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -9,7 +11,7 @@ import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.prompt.Passage
 import app.glaud.prompt.PassageSearch
-import app.glaud.store.RecordingKind
+import app.glaud.data.RecordingKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

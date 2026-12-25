@@ -1,7 +1,7 @@
 package app.glaud.audio
 
 import app.glaud.store.Library
-import app.glaud.store.RecordingKind
+import app.glaud.data.RecordingKind
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream

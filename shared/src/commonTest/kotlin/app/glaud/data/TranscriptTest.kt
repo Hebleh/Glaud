@@ -1,4 +1,4 @@
-package app.glaud
+package app.glaud.data
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

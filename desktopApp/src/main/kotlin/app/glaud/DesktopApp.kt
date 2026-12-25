@@ -15,8 +15,8 @@ import app.glaud.picture.NewPicture
 import app.glaud.picture.PicturesForChat
 import app.glaud.store.ChatApp
 import app.glaud.store.ModelState
-import app.glaud.store.RecordingKind
-import app.glaud.sync.Pairing
+import app.glaud.data.RecordingKind
+import app.glaud.data.Pairing
 import app.glaud.sync.Receiver
 import app.glaud.sync.ReceiverIdentity
 import app.glaud.sync.Relay

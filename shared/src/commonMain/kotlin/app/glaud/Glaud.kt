@@ -1,5 +1,6 @@
 package app.glaud
 
+import app.glaud.data.attempt
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.PcmSink
 import app.glaud.audio.Player
@@ -14,8 +15,8 @@ import app.glaud.speech.sherpaModels
 import app.glaud.speech.speechModelFiles
 import app.glaud.store.Library
 import app.glaud.store.ModelDownload
-import app.glaud.store.Recording
-import app.glaud.sync.Pairing
+import app.glaud.data.Recording
+import app.glaud.data.Pairing
 import app.glaud.sync.Sender
 import java.io.File
 import kotlinx.coroutines.CoroutineScope

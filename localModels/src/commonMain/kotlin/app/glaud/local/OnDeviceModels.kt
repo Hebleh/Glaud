@@ -6,13 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.glaud.Device
 import app.glaud.LocalModels
-import app.glaud.Transcript
+import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.prompt.buildQuestionPrompt
 import app.glaud.store.ModelDownload
 import app.glaud.store.ModelPackage
 import app.glaud.store.ModelState
-import app.glaud.store.Recording
+import app.glaud.data.Recording
 import app.glaud.store.StoredValue
 import app.glaud.ui.AppModel
 import java.io.File

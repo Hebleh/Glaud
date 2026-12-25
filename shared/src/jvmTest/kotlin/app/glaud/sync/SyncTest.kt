@@ -1,17 +1,19 @@
 package app.glaud.sync
 
+import app.glaud.data.Pairing
+import app.glaud.data.Picture
 import app.glaud.FakeLocalModels
 import app.glaud.Finished
 import app.glaud.Processor
-import app.glaud.Segment
+import app.glaud.data.Segment
 import app.glaud.Step
-import app.glaud.Transcript
+import app.glaud.data.Transcript
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
-import app.glaud.speech.KnownVoice
+import app.glaud.data.KnownVoice
 import app.glaud.store.Library
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
 import java.io.File
 import java.net.InetAddress
 import java.nio.file.Files
@@ -221,7 +223,7 @@ class SyncTest {
     fun strangePicturesAreNotAccepted() {
         val id = recordOnPhone(2)
         val client = SyncClient(pairing)
-        val odd = phone.get(id)!!.copy(pictures = listOf(app.glaud.store.Picture("../../settings.json", 0), app.glaud.store.Picture("20260901-090000-abcd.jpg", 0)))
+        val odd = phone.get(id)!!.copy(pictures = listOf(app.glaud.data.Picture("../../settings.json", 0), app.glaud.data.Picture("20260901-090000-abcd.jpg", 0)))
         client.send("127.0.0.1", odd, phone.audioFile(id), emptyList())
         assertEquals(listOf("20260901-090000-abcd.jpg"), computer.get(id)?.pictures?.map { it.file })
         assertNotNull(computer.get(id)?.durationMs, "the recording itself arrives anyway")

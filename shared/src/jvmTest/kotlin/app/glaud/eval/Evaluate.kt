@@ -1,6 +1,6 @@
 package app.glaud.eval
 
-import app.glaud.Transcript
+import app.glaud.data.Transcript
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.importAudioFile

@@ -1,10 +1,11 @@
 package app.glaud.prompt
 
-import app.glaud.Transcript
-import app.glaud.formatTimestamp
-import app.glaud.store.Gap
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.data.Picture
+import app.glaud.data.Transcript
+import app.glaud.data.formatTimestamp
+import app.glaud.data.Gap
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

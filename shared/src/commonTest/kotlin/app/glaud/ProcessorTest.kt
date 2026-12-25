@@ -1,9 +1,11 @@
 package app.glaud
 
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.store.Library
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger

@@ -1,13 +1,13 @@
 package app.glaud.prompt
 
-import app.glaud.Segment
-import app.glaud.Speaker
-import app.glaud.Transcript
-import app.glaud.store.Gap
-import app.glaud.store.Mark
-import app.glaud.store.Picture
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Speaker
+import app.glaud.data.Transcript
+import app.glaud.data.Gap
+import app.glaud.data.Mark
+import app.glaud.data.Picture
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals

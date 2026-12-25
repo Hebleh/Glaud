@@ -1,11 +1,11 @@
 package app.glaud.picture
 
 import androidx.compose.ui.graphics.ImageBitmap
-import app.glaud.formatTimestamp
+import app.glaud.data.formatTimestamp
 import app.glaud.prompt.pictureLabel
 import app.glaud.store.Library
-import app.glaud.store.Picture
-import app.glaud.store.Recording
+import app.glaud.data.Picture
+import app.glaud.data.Recording
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer

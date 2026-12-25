@@ -1,8 +1,9 @@
 package app.glaud.sync
 
+import app.glaud.data.Pairing
 import app.glaud.audio.CaptureHelper
 import app.glaud.store.Library
-import app.glaud.store.Recording
+import app.glaud.data.Recording
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer

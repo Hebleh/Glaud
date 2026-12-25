@@ -1,5 +1,9 @@
 package app.glaud
 
+import app.glaud.data.Speaker
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
+import app.glaud.data.Picture
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
@@ -10,10 +14,10 @@ import app.glaud.audio.SAMPLE_RATE
 import app.glaud.picture.PicturesForChat
 import app.glaud.prompt.pictureIn
 import app.glaud.store.ChatApp
-import app.glaud.store.Gap
-import app.glaud.store.Mark
-import app.glaud.store.RecordingKind
-import app.glaud.sync.Pairing
+import app.glaud.data.Gap
+import app.glaud.data.Mark
+import app.glaud.data.RecordingKind
+import app.glaud.data.Pairing
 import app.glaud.ui.App
 import app.glaud.ui.AppModel
 import app.glaud.ui.Platform

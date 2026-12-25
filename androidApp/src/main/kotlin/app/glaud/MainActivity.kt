@@ -1,5 +1,6 @@
 package app.glaud
 
+import app.glaud.data.attempt
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
@@ -41,7 +42,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.glaud.picture.NewPicture
 import app.glaud.picture.PicturesForChat
 import app.glaud.store.ChatApp
-import app.glaud.store.RecordingKind
+import app.glaud.data.RecordingKind
 import app.glaud.ui.App
 import app.glaud.ui.AppModel
 import app.glaud.ui.Obstacle

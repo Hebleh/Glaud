@@ -1,5 +1,6 @@
 package app.glaud
 
+import app.glaud.data.Recording
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver

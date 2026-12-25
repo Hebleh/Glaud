@@ -1,6 +1,7 @@
 package app.glaud.store
 
-import app.glaud.sync.Pairing
+import app.glaud.data.RecordingKind
+import app.glaud.data.Pairing
 import kotlinx.serialization.Serializable
 
 enum class ChatApp(val label: String, val url: String) {

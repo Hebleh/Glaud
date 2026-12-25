@@ -1,13 +1,15 @@
 package app.glaud
 
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
 import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.glaud.store.Library
-import app.glaud.store.RecordingKind
-import app.glaud.sync.Pairing
+import app.glaud.data.RecordingKind
+import app.glaud.data.Pairing
 import app.glaud.sync.Relay
 import app.glaud.sync.RelayFiles
 import app.glaud.sync.RemoteResult

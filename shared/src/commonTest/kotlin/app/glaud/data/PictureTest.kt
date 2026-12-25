@@ -1,5 +1,7 @@
-package app.glaud.store
+package app.glaud.data
 
+import app.glaud.store.Library
+import app.glaud.store.suggestNames
 import java.io.File
 import java.nio.file.Files
 import java.time.LocalDateTime

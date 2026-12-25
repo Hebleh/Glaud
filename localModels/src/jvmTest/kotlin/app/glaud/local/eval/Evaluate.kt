@@ -1,6 +1,6 @@
 package app.glaud.local.eval
 
-import app.glaud.Transcript
+import app.glaud.data.Transcript
 import app.glaud.local.ChatServer
 import app.glaud.local.LanguageModel
 import app.glaud.local.LlamaServer
@@ -13,8 +13,8 @@ import app.glaud.local.plainFormulas
 import app.glaud.prompt.PassageSearch
 import app.glaud.prompt.buildQuestionPrompt
 import app.glaud.store.Library
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject

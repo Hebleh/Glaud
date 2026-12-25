@@ -1,10 +1,8 @@
-package app.glaud.sync
+package app.glaud.data
 
-import app.glaud.Transcript
-import app.glaud.speech.KnownVoice
-import app.glaud.store.Recording
 import java.net.URLDecoder
 import java.net.URLEncoder
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -13,6 +11,7 @@ import kotlinx.serialization.Serializable
  * the sender was paired.
  */
 @Serializable
+@SerialName("app.glaud.data.Pairing")
 data class Pairing(
     val name: String,
     val hosts: List<String>,
@@ -51,25 +50,3 @@ data class Pairing(
         fun serviceName(fingerprint: String) = "glaud-${fingerprint.take(12)}"
     }
 }
-
-/** Where else the computer can be reached at the moment. */
-@Serializable
-class Hello(val hosts: List<String> = emptyList(), val relay: String? = null)
-
-/** Sent along with the audio. */
-@Serializable
-class Upload(val recording: Recording, val audioBytes: Long, val voices: List<KnownVoice>)
-
-/** [missingPictures] are the ones that the recording mentions but the computer does not have yet. */
-@Serializable
-class UploadStatus(val receivedBytes: Long, val missingPictures: List<String> = emptyList())
-
-/** What the computer has so far. The transcript comes as soon as it is written, and [done] says that nothing will follow. */
-@Serializable
-class RemoteResult(
-    val done: Boolean,
-    val transcript: Transcript? = null,
-    val summary: String? = null,
-    val error: String? = null,
-    val summaryError: String? = null,
-)

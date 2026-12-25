@@ -1,8 +1,9 @@
 package app.glaud.sync
 
-import app.glaud.speech.KnownVoice
+import app.glaud.data.Pairing
+import app.glaud.data.KnownVoice
 import app.glaud.store.Library
-import app.glaud.store.Recording
+import app.glaud.data.Recording
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile

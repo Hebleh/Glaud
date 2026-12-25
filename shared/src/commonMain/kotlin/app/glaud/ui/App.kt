@@ -1,5 +1,6 @@
 package app.glaud.ui
 
+import app.glaud.data.Recording
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints

@@ -1,5 +1,7 @@
 package app.glaud
 
+import app.glaud.data.attempt
+import app.glaud.data.Mark
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -41,7 +43,7 @@ import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.Signal
-import app.glaud.store.RecordingKind
+import app.glaud.data.RecordingKind
 import app.glaud.ui.App
 import app.glaud.ui.Tab
 import java.awt.Color

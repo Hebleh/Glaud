@@ -1,10 +1,12 @@
-package app.glaud.store
+package app.glaud.data
 
 import kotlin.math.max
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** A photo or screenshot that belongs to a moment in a recording. */
 @Serializable
+@SerialName("app.glaud.data.Picture")
 data class Picture(
     /** Its name in the recording's `pictures` folder. */
     val file: String,
@@ -16,6 +18,7 @@ data class Picture(
 
 /** At [atMs] in a recording, the clock on the wall said [timeMs]. */
 @Serializable
+@SerialName("app.glaud.data.ClockPoint")
 data class ClockPoint(val atMs: Long, val timeMs: Long)
 
 /** Recordings from before Glaud kept these only know when they started and what is missing. */

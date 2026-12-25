@@ -1,18 +1,19 @@
 package app.glaud.sync
 
+import app.glaud.data.Pairing
 import app.glaud.FakeLocalModels
 import app.glaud.Processor
-import app.glaud.Segment
-import app.glaud.Speaker
+import app.glaud.data.Segment
+import app.glaud.data.Speaker
 import app.glaud.Step
-import app.glaud.Transcript
-import app.glaud.attempt
+import app.glaud.data.Transcript
+import app.glaud.data.attempt
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.store.Library
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files

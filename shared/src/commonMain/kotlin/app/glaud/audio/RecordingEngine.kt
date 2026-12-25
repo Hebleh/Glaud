@@ -1,6 +1,6 @@
 package app.glaud.audio
 
-import app.glaud.attempt
+import app.glaud.data.attempt
 import java.io.Closeable
 import java.io.File
 import java.io.IOException

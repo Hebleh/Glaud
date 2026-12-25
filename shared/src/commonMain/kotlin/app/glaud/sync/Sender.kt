@@ -1,11 +1,12 @@
 package app.glaud.sync
 
+import app.glaud.data.Pairing
 import app.glaud.Finished
 import app.glaud.Step
-import app.glaud.Transcript
+import app.glaud.data.Transcript
 import app.glaud.speech.withNamesFrom
 import app.glaud.store.Library
-import app.glaud.store.Recording
+import app.glaud.data.Recording
 import java.io.IOException
 import java.io.RandomAccessFile
 import kotlin.time.Duration

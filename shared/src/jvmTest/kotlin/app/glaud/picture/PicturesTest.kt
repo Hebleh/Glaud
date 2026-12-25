@@ -1,14 +1,15 @@
 package app.glaud.picture
 
+import app.glaud.data.Picture
 import androidx.compose.ui.graphics.toPixelMap
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.PcmSink
 import app.glaud.audio.PcmSource
 import app.glaud.audio.Player
 import app.glaud.audio.Recorder
-import app.glaud.store.ClockPoint
+import app.glaud.data.ClockPoint
 import app.glaud.store.Library
-import app.glaud.store.RecordingKind
+import app.glaud.data.RecordingKind
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream

@@ -2,10 +2,10 @@ package app.glaud.sync
 
 import app.glaud.Processor
 import app.glaud.Step
-import app.glaud.attempt
+import app.glaud.data.attempt
 import app.glaud.audio.OggOpusReader
 import app.glaud.store.Library
-import app.glaud.store.Recording
+import app.glaud.data.Recording
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile

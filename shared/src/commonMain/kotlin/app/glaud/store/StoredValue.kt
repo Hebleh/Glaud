@@ -1,6 +1,6 @@
 package app.glaud.store
 
-import app.glaud.attempt
+import app.glaud.data.attempt
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.FileSystemException

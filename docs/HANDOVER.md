@@ -29,11 +29,10 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 ### Without anybody
 
-- [ ] **Update the Mac:** `scripts/install-mac.sh`, then `scripts/check-mac.sh`. The fixes below touch what all three apps share, and have not run there. Then see whether it is light with `scripts/measure-load.sh`; the simplified version has not been measured on a phone yet.
+- [ ] **Update the Mac:** `scripts/install-mac.sh`, then `scripts/check-mac.sh`. The fixes below touch what all three apps share, and have not run there. Then look in Activity Monitor whether it stays below two cores while it writes a text.
 
 ### With the owner
 
-- [ ] **Take out what makes the light background work complicated.** The owner wants Glaud to be robust because it is simple. A phone shall only record and write the text by itself, and add speakers or a summary on a tap. Then nothing has to wait for a charger, and nothing has to be remembered.
 - [ ] **One long recording on the phone without the cable**, for the battery. Tell the owner before anything that warms it up. OxygenOS warns about every app that works hard, also about a test.
 - [ ] **A real class**, with a few photos of the board, on the phone and a computer at the same time.
 - [ ] **A real call** in Zoom or Google Meet, on the PC and on the Mac. [A pretend one](DEVELOPING.md#a-call-without-a-second-person) works on the Mac.
@@ -67,8 +66,7 @@ These turned up on the PC and the phone, and are only on `pictures`:
 - A long name made paths that Windows refuses. Names of files now end after 60 characters.
 - A picture that the paired computer could not take at first was never sent again.
 - If a virus scanner had a file open at the wrong moment, Glaud could have gone on recording by itself at the next start.
-
-- Transcribing warmed up the phone and drained it. What runs when is now in [PLAN.md](PLAN.md#decisions), under "In the background".
+- Transcribing warmed up the phone and drained it. How light it is now is in [PLAN.md](PLAN.md#light-in-the-background).
 - Work that became possible during a recording switched the phone's service away from the microphone, and Android may not allow the way back while another app is in front. **`pre-release` still does that.**
 
 ## What was tested
@@ -77,7 +75,7 @@ Earlier recording tests used recordings of a made-up lecture, computer voices, n
 
 | Where | What | Result |
 |---|---|---|
-| **PC** (Windows 11) | `jvmTest` and `:desktopApp:test`, and the base app alone | All pass. 3 of 218 tests need a Mac |
+| **PC** (Windows 11) | `jvmTest` and `:desktopApp:test`, and the base app alone | All pass. 3 of 207 tests need a Mac |
 | | How much it uses in the background | See [PLAN.md](PLAN.md#light-in-the-background) |
 | | `scripts/check-windows.py`: recording, a crash, opening twice, shutting down, pictures, chat files, imports and saving | All passed. Since the light background work only the recording part has run |
 | | Ten minutes as a class and ten as a meeting, with a real microphone | 600.2 seconds went by and 600.2 are saved, in both. No gaps |
@@ -88,7 +86,7 @@ Earlier recording tests used recordings of a made-up lecture, computer voices, n
 | | Transcribing by itself, 29 minutes | Text after 2 minutes, speakers after 11. 99.7% of the words are the same as from the Mac. Up to 2 GB of memory and 43 °C |
 | | The three chat apps, up to the Send button, also with 45 photos | Everything arrives, see the [table](PICTURES.md#what-each-chat-app-gets) |
 | | To the Mac and back, over a cable, also cut off in the middle | Complete to the last byte, with pictures and names |
-| **Emulated phone**, with the light background work | Text on battery with the screen off, then speakers on the charger, unplugged halfway and plugged in again | Goes on where it was, and uses nothing in between. Android woke it only because the test told it to |
+| **Emulated phone**, before the background work became simpler | Text on battery with the screen off, then speakers on the charger, unplugged halfway and plugged in again | Goes on where it was, and uses nothing in between. Android woke it only because the test told it to |
 | | Plugged in while it recorded behind another app, with work waiting. Also on the real phone | Keeps the microphone, and goes on with the work afterwards |
 | | `scripts/torture-recording.sh`, and five minutes of `scripts/stress-recording.sh` with calls, videos, flight mode and power saving | All good. 304 seconds went by and 307 are saved. Never muted |
 | **Mac** (M3, macOS 26.6.2) | `scripts/check-mac.sh`, adding pictures and handing over in the installed app, and nearly three hours of recording | See [MAC.md](MAC.md#results) |

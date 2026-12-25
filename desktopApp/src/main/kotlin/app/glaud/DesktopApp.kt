@@ -72,9 +72,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class DesktopApp(root: File) : Platform, AutoCloseable {
     // A failure in one job must not take down the app, which may be recording.
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> model.message = e.message ?: "$e" })
-    private val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
-    val glaud: Glaud = Glaud(root, Device(isPhone = false, threads, memoryBytes(), CaptureHelper.programs), scope, ::SpeakerSink)
-    @Volatile var isInUse: Boolean = false
+    val glaud: Glaud = Glaud(root, Device(isPhone = false, threads = 2, memoryBytes(), CaptureHelper.programs), scope, ::SpeakerSink)
     val model: AppModel = AppModel(glaud, this)
     private val identity by lazy { ReceiverIdentity(root) }
     private val receiver = Receiver(glaud.library, glaud.processor)
@@ -96,7 +94,6 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
 
     init {
         glaud.recorder.onProblem = { alert("Check your recording", it) }
-        glaud.recorder.watched = { isInUse }
         scope.launch {
             val silence = "No sound is coming in. Check the microphone, and whether this computer lets Glaud use it."
             val permission = if (CaptureHelper.isMac) " Also check that Glaud is on under System Settings, Privacy & Security, Screen & System Audio Recording." else ""

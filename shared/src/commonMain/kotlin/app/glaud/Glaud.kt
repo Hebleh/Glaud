@@ -38,7 +38,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     val processor = Processor(library, recorder.isRecording, scope, { audio, labelSpeakers, checkpoint, onText, onProgress ->
         check(speechModel.isReady) { "Download the speech model in Settings first" }
         quietly {
-            Transcriber(sherpaModels(speechModel.dir, 2), library.voices.value).transcribe(audio, labelSpeakers, checkpoint, onText, onProgress)
+            Transcriber(sherpaModels(speechModel.dir, SPEECH_THREADS), library.voices.value).transcribe(audio, labelSpeakers, checkpoint, onText, onProgress)
         }
     }, isPhone = device.isPhone) { localModels }
 
@@ -56,7 +56,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
         val settings = library.settings.value
         when {
             settings.computer != null -> sendToComputer(recording.id)
-            speechModel.isReady -> processHere(recording.id)
+            settings.transcribeAutomatically && speechModel.isReady -> processHere(recording.id)
         }
     }
 
@@ -75,6 +75,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
      */
     fun resumeWork() {
         if (!speechModel.isReady) return
+        val automatic = library.settings.value.transcribeAutomatically
         val overdue = System.currentTimeMillis() - WAIT_FOR_COMPUTER_MS
         for (item in library.items.value) {
             val recording = item.recording
@@ -82,7 +83,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
             if (recording.error != null || recording.attempts >= Processor.MAX_ATTEMPTS) continue
             if (!item.hasTranscript || library.checkpointFile(recording.id).exists()) {
                 // The computer still gets its turn, for the summary and a second opinion on the text.
-                if (!recording.sendToComputer || endedAt < overdue) processor.enqueue(recording.id, Step.Transcribe)
+                if (automatic && (!recording.sendToComputer || endedAt < overdue)) processor.enqueue(recording.id, Step.Transcribe)
             } else if (recording.attempts > 0 && localModels?.ready?.value == true) {
                 processor.enqueue(recording.id, Step.Summarize)
             }
@@ -156,6 +157,9 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     }
 
     companion object {
+        /** Few enough that nobody notices while they use the device for something else, and that it stays cool. */
+        const val SPEECH_THREADS = 2
+
         /** After this long without the computer, this device writes the transcript itself. */
         const val WAIT_FOR_COMPUTER_MS = 30 * 60_000L
     }

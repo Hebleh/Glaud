@@ -7,10 +7,15 @@ import kotlinx.serialization.json.Json
 
 private val checkpointJson = Json { ignoreUnknownKeys = true }
 
+/**
+ * The words so far, saved as they are recognized. Transcribing a lecture takes minutes, and the device can stop it at any
+ * time, for example because the next class starts. The next attempt carries on from here, so that nothing is done twice.
+ */
 class Checkpoint(private val file: File) {
     @Serializable
     private class SavedWord(val text: String, val startMs: Long, val endMs: Long)
 
+    /** [next] is the first sample that has not been looked at. */
     @Serializable
     private class Entry(val next: Long, val words: List<SavedWord>? = null)
 
@@ -18,6 +23,7 @@ class Checkpoint(private val file: File) {
 
     fun load(): Progress {
         if (!file.exists()) return Progress(0, emptyList())
+        // The last line can be cut off if the app was killed while writing it.
         val entries = file.readLines().map { line ->
             runCatching { checkpointJson.decodeFromString(Entry.serializer(), line) }.getOrNull()
         }.takeWhile { it != null }.filterNotNull().filter { it.words != null }
@@ -32,5 +38,4 @@ class Checkpoint(private val file: File) {
         val entry = Entry(nextSample, words.map { SavedWord(it.text, it.startMs, it.endMs) })
         FileOutputStream(file, true).use { it.write((checkpointJson.encodeToString(Entry.serializer(), entry) + "\n").encodeToByteArray()) }
     }
-
 }

@@ -13,8 +13,10 @@ enum class ChatApp(val label: String, val url: String) {
 data class Settings(
     val defaultKind: RecordingKind = RecordingKind.Class,
     val chatApp: ChatApp = ChatApp.Gemini,
+    val transcribeAutomatically: Boolean = true,
     /** With a local model, if there is one. */
     val summarizeAutomatically: Boolean = true,
+    val labelSpeakers: Boolean = true,
     /**
      * Computers only: which kinds also record what the computer plays, such as the other side of a call. Off for
      * classes, so a video or game running during a lecture does not end up in it.

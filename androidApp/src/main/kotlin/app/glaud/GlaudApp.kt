@@ -29,6 +29,7 @@ class GlaudApp : Application() {
         super.onCreate()
         val memory = ActivityManager.MemoryInfo().also(getSystemService(ActivityManager::class.java)::getMemoryInfo).totalMem
         glaud = Glaud(filesDir, Device(isPhone = true, threads = 4, memory, File(applicationInfo.nativeLibraryDir)), scope, ::SpeakerSink)
+        glaud.recorder.watched = false // until Glaud is opened, because the tile records without it
         secondCopy = SecondCopy(this, glaud.library)
         glaud.onSendToComputer = { SyncWorker.start(this) }
         glaud.onRecorded = { recording ->
@@ -58,9 +59,10 @@ class GlaudApp : Application() {
         scope.launch { glaud.speechModel.state.map { it == ModelState.Ready }.distinctUntilChanged().collect { glaud.resumeWork() } }
         scope.launch { glaud.library.settings.map { it.keepSecondCopy }.distinctUntilChanged().collect { secondCopy.update() } }
         scope.launch { glaud.finished.collect { notifyFinished(this@GlaudApp, it) } }
-        // Keeps the phone from killing the app halfway through a transcript.
+        // Keeps the phone from killing the app halfway through a transcript. While recording, the service is there already.
         scope.launch {
-            glaud.processor.jobs.map { it.isNotEmpty() }.distinctUntilChanged().collect { busy -> if (busy) GlaudService.keepProcessing(this@GlaudApp) }
+            glaud.processor.jobs.map { it.isNotEmpty() }.distinctUntilChanged()
+                .collect { busy -> if (busy && !glaud.recorder.isRecording.value) GlaudService.keepProcessing(this@GlaudApp) }
         }
     }
 

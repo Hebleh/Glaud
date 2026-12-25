@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 /** What Glaud is running on. */
 class Device(
     val isPhone: Boolean,
-    /** Processor cores to use for heavy work. */
+    /** Processor cores for a language model. More on a phone, where someone has tapped for the summary and waits for it. */
     val threads: Int,
     val memoryBytes: Long,
     /** The folder with the programs that are packaged with the app. */

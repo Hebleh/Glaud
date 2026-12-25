@@ -5,6 +5,8 @@ import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -74,12 +76,36 @@ class TranscriberTest {
     }
 
     @Test
-    fun wordsFarFromAnyTurnHaveNoSpeaker() {
-        val assigned = assignStretchSpeakers(
-            words(Triple("a", 0, 100), Triple("b", 1_500, 1_600), Triple("c", 20_000, 20_100)),
-            listOf(SpeechStretch(0, 500, 3), SpeechStretch(1_400, 2_000, 4)),
-        )
-        assertEquals(listOf(3, 4, null), assigned.map { it.second })
+    fun everyStretchOfSpeechIsHeardOnceAndInFull() {
+        val audio = File.createTempFile("glaud-voices", ".opus")
+        val saved = File.createTempFile("glaud-voices", ".partial").apply { delete() }
+        try {
+            // Someone with a low voice, someone with a high one, and a cough.
+            fun voice(hertz: Int, seconds: Double) = ShortArray((SAMPLE_RATE * seconds).toInt()) { (8_000 * sin(2 * PI * hertz * it / SAMPLE_RATE)).toInt().toShort() }
+            OggOpusWriter(audio).use { it.write(voice(200, 6.5)); it.write(voice(1_000, 5.5)) }
+            val low = List(5) { Word("low", it * 1_000L, it * 1_000L + 1_000) }
+            val high = List(3) { Word("high", it * 1_000L + 7_500, it * 1_000L + 8_500) }
+            Checkpoint(saved).add(12L * SAMPLE_RATE, low + high + Word("cough", 11_500, 11_600))
+            val heard = ArrayList<Int>()
+            val models = object : SpeechModels {
+                override fun recognizer(): Recognizer = error("the words are there already")
+                override fun speechDetector(): SpeechDetector = error("the words are there already")
+                override fun voiceprintReader() = object : VoiceprintReader {
+                    override fun read(samples: FloatArray): FloatArray {
+                        heard += samples.size
+                        val crossings = (1 until samples.size).count { samples[it] < 0 != samples[it - 1] < 0 }
+                        return if (samples.size < SAMPLE_RATE) floatArrayOf(Float.NaN, 1f) else if (crossings < samples.size / 20) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f)
+                    }
+                    override fun close() = Unit
+                }
+            }
+            val transcript = Transcriber(models).transcribe(audio, labelSpeakers = true, Checkpoint(saved))
+            assertEquals(listOf(4_000, 1_000, 3_000, 100).map { it * SAMPLE_RATE / 1000 }, heard)
+            assertEquals(listOf(0 to "low low low low low", 1 to "high high high cough"), transcript.segments.map { it.speaker to it.text })
+        } finally {
+            audio.delete()
+            saved.delete()
+        }
     }
 
     @Test
@@ -110,6 +136,16 @@ class TranscriberTest {
         assertEquals(3, linked.speakers.size)
         assertEquals(linked.speakerOf[0], linked.speakerOf[2])
         assertEquals("Cleo", linked.speakers.single { it.id == linked.speakerOf[3] }.name)
+    }
+
+    @Test
+    fun speechIsCutAtPausesAndAfterAFewSeconds() {
+        val chat = cutSpeech(words(Triple("a", 0, 1_000), Triple("b", 1_200, 2_000), Triple("c", 2_500, 3_000)))
+        assertEquals(listOf(listOf("a", "b"), listOf("c")), chat.map { stretch -> stretch.map { it.text } })
+        val speech = List(30) { Word("w$it", it * 400L, it * 400L + 400) }
+        val cut = cutSpeech(speech)
+        assertEquals(speech, cut.flatten())
+        assertEquals(listOf(4_000L, 4_000L, 4_000L), cut.map { it.last().endMs - it.first().startMs })
     }
 
     @Test

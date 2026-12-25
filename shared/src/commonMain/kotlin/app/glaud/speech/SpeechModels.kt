@@ -31,7 +31,7 @@ interface SpeechModels {
 
 expect fun sherpaModels(modelsDir: File, threads: Int): SpeechModels
 
-/** Runs speech work with a low priority. */
+/** Runs [work] with a low priority, so that it never gets in the way of what the device is used for. */
 internal expect fun <T> quietly(work: () -> T): T
 
 internal object ModelFiles {
@@ -41,5 +41,4 @@ internal object ModelFiles {
     const val TOKENS = "parakeet/tokens.txt"
     const val VAD = "speaker/silero_vad.onnx"
     const val EMBEDDING = "speaker/embedding.onnx"
-
 }

@@ -57,7 +57,9 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 
 fun main() {
     if (CaptureHelper.isMac) keepFullSpeedWhileHidden()
@@ -143,10 +145,13 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
     private fun ApplicationScope.Contents(onQuit: () -> Unit) {
         val tray = rememberTrayState()
         val recording by app.glaud.recorder.isRecording.collectAsState()
-        val live by app.glaud.recorder.live.collectAsState()
-        val trouble = live.let { it != null && (it.paused || it.problem != null || it.signal == Signal.Silent) }
+        // Not the whole state, which changes all the time while recording and would keep the computer busy.
+        val paused by remember { app.glaud.recorder.live.map { it?.paused == true }.distinctUntilChanged() }.collectAsState(false)
+        val trouble by remember {
+            app.glaud.recorder.live.map { it != null && (it.paused || it.problem != null || it.signal == Signal.Silent) }.distinctUntilChanged()
+        }.collectAsState(false)
         val status = if (trouble) troubleIcon else if (recording) recordingIcon else icon
-        SideEffect { app.isInUse = visible }
+        SideEffect { app.glaud.recorder.watched = visible }
 
         LaunchedEffect(Unit) {
             if (CaptureHelper.isMac) {
@@ -183,7 +188,7 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
             if (recording) {
                 Item("Stop recording") { app.glaud.recorder.stop() }
                 Item("Mark this moment") { app.glaud.recorder.mark() }
-                Item(if (live?.paused == true) "Resume" else "Pause") { app.glaud.recorder.setPaused(live?.paused != true) }
+                Item(if (paused) "Resume" else "Pause") { app.glaud.recorder.setPaused(!paused) }
             } else {
                 for (kind in RecordingKind.entries) Item("Record ${kind.label.lowercase()}") { app.startRecording(kind) }
             }

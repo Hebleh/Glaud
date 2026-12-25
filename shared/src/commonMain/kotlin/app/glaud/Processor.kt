@@ -60,6 +60,7 @@ class Processor(
     private val writer: TranscriptWriter,
     /** How long local models get to stop when they are told to. */
     private val patience: Duration = 5.seconds,
+    /** A phone only writes a summary when someone taps for it. */
     private val isPhone: Boolean = false,
     findLocalModels: () -> LocalModels? = { null },
 ) {
@@ -201,10 +202,7 @@ class Processor(
         val file = library.checkpointFile(id)
         var savedBytes = file.length()
         val transcript = writer.write(
-            library.audioFile(id),
-            true,
-            Checkpoint(file),
-            { library.saveTranscript(id, it) },
+            library.audioFile(id), library.settings.value.labelSpeakers, Checkpoint(file), onText = { library.saveTranscript(id, it) },
         ) { done ->
             if (file.length() > savedBytes) { // it got further, so whatever stopped it before did not stop it now
                 savedBytes = Long.MAX_VALUE

@@ -99,12 +99,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        glaud.recorder.watched = { true }
+        glaud.recorder.watched = true
     }
 
     override fun onStop() {
         super.onStop()
-        glaud.recorder.watched = { false }
+        glaud.recorder.watched = false
     }
 
     override fun onResume() {

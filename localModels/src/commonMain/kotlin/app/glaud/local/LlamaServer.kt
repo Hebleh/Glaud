@@ -101,6 +101,6 @@ class LlamaServer(private val program: File, private val threads: Int) {
         private val PLACES = listOf("libllama-server.so", "llama/llama-server.exe", "llama/llama-server")
 
         /** The server that comes with the app. */
-        fun packaged(device: Device) = LlamaServer(PLACES.map { File(device.programs, it) }.firstOrNull { it.exists() } ?: error("llama.cpp is missing from this build of Glaud"), if (device.isPhone) device.threads else 2)
+        fun packaged(device: Device) = LlamaServer(PLACES.map { File(device.programs, it) }.firstOrNull { it.exists() } ?: error("llama.cpp is missing from this build of Glaud"), device.threads)
     }
 }

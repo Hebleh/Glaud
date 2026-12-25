@@ -1,6 +1,7 @@
 package app.glaud.speech
 
 import app.glaud.Segment
+import app.glaud.Speaker
 import app.glaud.Transcript
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.SAMPLE_RATE
@@ -23,17 +24,14 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
         file: File, labelSpeakers: Boolean, checkpoint: Checkpoint? = null, onText: (Transcript) -> Unit = {}, onProgress: (Float) -> Unit = {},
     ): Transcript {
         val totalSamples = (OggOpusReader.durationMs(file) * SAMPLE_RATE / 1000).coerceAtLeast(1)
-        val share = if (labelSpeakers) 0.5f else 1f
+        val share = if (labelSpeakers) 0.8f else 1f
         val words = recognizeWords(file, totalSamples, checkpoint) { onProgress(share * it / totalSamples) }
         val text = Transcript(buildSegments(words.map { it to null }))
         onText(text)
         if (!labelSpeakers || words.isEmpty()) return text
         return try {
-            val (stretches, speakers) = findStretchSpeakers(file, words, models, knownVoices) {
-                onProgress(share + (1 - share) * it / totalSamples)
-            }
-            val labelled = finishSentences(smooth(assignStretchSpeakers(words, stretches)))
-            numberByFirstAppearance(Transcript(buildSegments(labelled), speakers))
+            val (labelled, speakers) = findSpeakers(file, words) { onProgress(share + (1 - share) * it / totalSamples) }
+            numberByFirstAppearance(Transcript(buildSegments(finishSentences(smooth(labelled))), speakers))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) { // includes OutOfMemoryError
@@ -77,6 +75,46 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
         return joinTokens(recognize(chunk.samples), offsetMs, chunkEndMs)
     }
 
+    /** Takes a voiceprint of every few seconds of speech. Those that are alike belong to the same person. */
+    private fun findSpeakers(file: File, words: List<Word>, onSamples: (Long) -> Unit): Pair<List<Pair<Word, Int?>>, List<Speaker>> {
+        val stretches = cutSpeech(words)
+        val linker = SpeakerLinker(knownVoices)
+        val prints = ArrayList<Int?>()
+        models.voiceprintReader().use { reader ->
+            eachStretch(file, stretches) { stretch, sound ->
+                val print = reader.read(sound)?.takeIf { it.isNotEmpty() && it.all(Float::isFinite) } // a cough has none
+                prints += print?.let { linker.add(it, stretch.last().endMs - stretch.first().startMs) }
+                onSamples(stretch.last().endMs * SAMPLE_RATE / 1000)
+            }
+        }
+        val linked = linker.link()
+        return stretches.zip(prints).flatMap { (stretch, print) -> stretch.map { it to print?.let(linked.speakerOf::get) } } to linked.speakers
+    }
+
+    /** Reads the file once, however many [stretches] there are, and hands over the sound of each. */
+    private fun eachStretch(file: File, stretches: List<List<Word>>, use: (List<Word>, FloatArray) -> Unit) {
+        val left = ArrayDeque(stretches)
+        var sound = FloatArray(0)
+        var position = 0L
+        levelledBlocks(file, SAMPLE_RATE) { block ->
+            while (left.isNotEmpty()) {
+                val start = left.first().first().startMs * SAMPLE_RATE / 1000 + sound.size
+                val end = left.first().last().endMs * SAMPLE_RATE / 1000
+                val from = (start - position).coerceIn(0, block.size.toLong()).toInt()
+                val to = (end - position).coerceIn(from.toLong(), block.size.toLong()).toInt()
+                sound += block.copyOfRange(from, to)
+                if (end > position + block.size) break // it goes on in the next block
+                use(left.removeFirst(), sound)
+                sound = FloatArray(0)
+            }
+            position += block.size
+        }
+        while (left.isNotEmpty()) { // the last word can end a moment after the sound does
+            use(left.removeFirst(), sound)
+            sound = FloatArray(0)
+        }
+    }
+
     private fun levelledBlocks(file: File, blockSize: Int, startMs: Long = 0, onBlock: (FloatArray) -> Unit) {
         val leveler = SpeechLeveler()
         val block = FloatArray(blockSize)
@@ -103,6 +141,20 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
     private companion object {
         const val WARM_UP_SECONDS = 30
     }
+}
+
+private const val PAUSE_MS = 400L
+private const val LONGEST_STRETCH_MS = 4_000L
+
+/** Cuts where people pause, because that is where one stops and another begins, and otherwise after a few seconds. */
+internal fun cutSpeech(words: List<Word>): List<List<Word>> {
+    val stretches = ArrayList<ArrayList<Word>>()
+    for (word in words) {
+        val current = stretches.lastOrNull()
+        val goesOn = current != null && word.startMs - current.last().endMs < PAUSE_MS && word.endMs - current.first().startMs <= LONGEST_STRETCH_MS
+        if (goesOn) current += word else stretches += arrayListOf(word)
+    }
+    return stretches
 }
 
 /** The model returns word pieces. A piece that starts with a space (or `▁`) begins a new word. */

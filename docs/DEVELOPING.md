@@ -5,7 +5,7 @@
 - Any JDK from 17 up, in `JAVA_HOME` or on the path. Android Studio's bundled one works. Gradle downloads JDK 25, which the desktop app needs.
 - For the phone app only: the Android SDK, with `ANDROID_HOME` pointing at it. Gradle installs platform 37.2 if the licenses are accepted.
 - Rust, for the helper in `native/capture`. Without it everything still builds, but computers only record the microphone, and Glaud does not restart by itself after a crash.
-- Node 20 or later, only for the relay's tests.
+- Node 20 or later for the relay's tests; Node 22 for the Windows browser checks.
 
 On a Mac:
 

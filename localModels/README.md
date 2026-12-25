@@ -99,10 +99,11 @@ Reading speed matters most: a 50-minute class is about 10,400 tokens to read and
 | | Ternary 4B | 29 | 19 |
 | | Ternary 9B | 16 | 11 |
 | An Apple laptop, through LM Studio | E4B | 220 | not measured |
+| MacBook Air, M3, 16 GB | **Ternary 27B** | 46 | 10 |
 
 With an RTX 3090 and a 3080 Ti, the 27B summarizes a class in 26 to 39 seconds.
 
-**Nothing has been measured on a phone, and the 27B has not run on a Mac.** Going by E4B, expect it to read a 50-minute class in about five minutes on a MacBook Air. That is an estimate.
+**Nothing has been measured on a phone.** On the MacBook Air, the 27B summarized a 29-minute lecture in 5 minutes and 46 seconds, so a 50-minute class should take 7 to 8. Its memory filled up to the yellow level in Activity Monitor, and 3 GB of other programs moved to the disk. A recording that ran at the same time lost nothing.
 
 ### BigMoeOnEdge
 
@@ -120,7 +121,7 @@ In order of what it is likely to bring:
 
 1. **Measure on the real phone.** Everything about the phone's choice rests on a PC's processor.
 2. **Use the phone's graphics or AI chip.** llama.cpp publishes a Snapdragon build with both. If the ternary 9B reads fast there, it should replace E4B.
-3. **Run the 27B on the Mac** while other apps are open. If 9.7 GB is too much for a 16 GB Mac in daily use, the ternary 9B needs 3.7 GB.
+3. **Use the 27B on a Mac with 16 GB in daily life.** It works, but the memory is tight. If other apps get slow meanwhile, the ternary 9B needs 3.7 GB.
 4. **Better questions.** The task list and misheard words are the weakest parts. `Prompts.kt` is only for local models. `SummaryPrompt.kt` in the base app also changes what chat apps get, so check both.
 5. **Choose by graphics memory on Windows.** A PC without a graphics card gets the 27B too, which is slow there.
 

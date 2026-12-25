@@ -32,7 +32,7 @@ Started like this, Glaud uses the permissions of your terminal. To test recordin
 
 `connectedDebugAndroidTest` uninstalls the app when it finishes, **which deletes its recordings**. The torture script wipes the app's data, and refuses to run on a real phone. Use an emulator for both.
 
-An emulator records silence. To have something to check, start it with a steady tone as its microphone: add `-append-userspace-opt androidboot.audio.tinyalsa.simulate_input=true` to the `emulator` command.
+An emulator records silence. To have something to check, start it with a steady tone as its microphone: add `-append-userspace-opt androidboot.audio.tinyalsa.simulate_input=true` to the `emulator` command. With `-no-window -no-audio` as well, it stays out of sight and makes no sound.
 
 To test on a phone that you record with, install both APKs over the existing app and start the tests by hand. That keeps the recordings:
 

@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Records while the phone is used for other things, and checks that nothing is missing.
 #
-#   scripts/stress-recording.sh [serial] [minutes]
+#   scripts/stress-recording.sh [serial] [minutes in use] [minutes with the screen off]
 #
 # Made for real phones: it needs no root, installs and deletes nothing, and puts every setting back. Install Glaud and
 # allow it to use the microphone first, then unlock the phone and leave it alone until this is done. It opens public
 # pages in the browser, with the sound off, and leaves a tab and a recording behind. On an emulator it also gets a call.
+# For a class with the phone in a pocket: 0 minutes in use and 75 with the screen off, which also works on a locked phone.
 set -u
 export MSYS_NO_PATHCONV=1 # stops Git Bash from rewriting Android paths
 
 SERIAL=${1:-emulator-5554}
 MINUTES=${2:-5}
+OFF=${3:-1}
 ADB=${ADB:-$(command -v adb || ls "${ANDROID_HOME:-${LOCALAPPDATA:-$HOME/Library}/Android/Sdk}"/platform-tools/adb* 2>/dev/null | head -1)}
 TILE=app.glaud/.RecordTile
 failures=0
@@ -59,7 +61,7 @@ swiping() { # Glaud itself, out of the list of recent apps
 phone dumpsys package app.glaud | grep -q 'RECORD_AUDIO: granted=true' || { echo "Open Glaud on the phone and allow the microphone first"; exit 2; }
 case "$(notifications)" in *Recording* | *Paused*) echo "Glaud is busy recording"; exit 2 ;; esac
 phone input keyevent KEYCODE_WAKEUP; phone wm dismiss-keyguard; sleep 1
-phone dumpsys window | grep -q 'mDreamingLockscreen=true' && { echo "Unlock the phone first"; exit 2; }
+[ "$MINUTES" -gt 0 ] && phone dumpsys window | grep -q 'mDreamingLockscreen=true' && { echo "Unlock the phone first"; exit 2; }
 read -r width height < <(phone wm size | tail -1 | grep -o '[0-9]*x[0-9]*' | tr x ' ')
 
 rotation=$(phone settings get system accelerometer_rotation); side=$(phone settings get system user_rotation)
@@ -67,12 +69,14 @@ text=$(phone settings get system font_scale); night=$(phone cmd uimode night | s
 volume=$(phone cmd media_session volume --stream 3 --get | grep -o 'volume is [0-9]*' | grep -o '[0-9]*')
 timeout=$(phone settings get system screen_off_timeout); tiles=$(phone settings get secure sysui_qs_tiles)
 restore() {
-    phone "settings put system accelerometer_rotation $rotation; settings put system user_rotation $side; settings put system font_scale $text; settings put system screen_off_timeout $timeout"
-    phone "cmd uimode night $night; settings put global low_power 0; cmd battery reset; cmd media_session volume --stream 3 --set ${volume:-0}" >/dev/null
+    phone "cmd battery reset" >/dev/null
     case "$tiles" in *"$TILE"*) ;; *) phone cmd statusbar remove-tile $TILE ;; esac
+    [ "$MINUTES" -gt 0 ] || return # nothing else was changed
+    phone "settings put system accelerometer_rotation $rotation; settings put system user_rotation $side; settings put system font_scale $text; settings put system screen_off_timeout $timeout"
+    phone "cmd uimode night $night; settings put global low_power 0; cmd media_session volume --stream 3 --set ${volume:-0}" >/dev/null
 }
 trap restore EXIT
-phone "cmd media_session volume --stream 3 --set 0; settings put system screen_off_timeout 600000" >/dev/null
+[ "$MINUTES" -gt 0 ] && phone "cmd media_session volume --stream 3 --set 0; settings put system screen_off_timeout 600000" >/dev/null
 case "$tiles" in *"$TILE"*) ;; *) phone cmd statusbar add-tile $TILE; sleep 2 ;; esac
 
 before=$(copies)
@@ -82,7 +86,7 @@ for _ in $(seq 10); do notifications | grep -qx Recording && break; sleep 0.5; d
 notifications | grep -qx Recording || { echo "Recording did not start"; exit 1; }
 started=$(phone date +%s)
 process=$(app)
-echo "Recording on $SERIAL for about $MINUTES minutes"
+echo "Recording on $SERIAL for about $MINUTES minutes, and $OFF with the screen off"
 
 while [ $(($(phone date +%s) - started)) -lt $((MINUTES * 60)) ]; do
     for scene in reading video map switching looks saver offline call swiping; do
@@ -93,8 +97,10 @@ while [ $(($(phone date +%s) - started)) -lt $((MINUTES * 60)) ]; do
         [ "$title" = Recording ] && pass "$scene" || fail "$scene: the phone shows '$title'"
     done
 done
-phone input keyevent KEYCODE_HOME; phone input keyevent KEYCODE_SLEEP; sleep 60
-[ "$(app)" = "$process" ] && pass "a minute with the screen off" || fail "the app had to restart with the screen off"
+# On a cable, a phone never saves power the way it does in a pocket. So it has to believe that there is none.
+phone "input keyevent KEYCODE_HOME; cmd battery unplug; input keyevent KEYCODE_SLEEP"; sleep $((OFF * 60))
+[ "$(app)" = "$process" ] && pass "$OFF min with the screen off, power saving: $(phone 'cmd deviceidle get light; cmd deviceidle get deep' | tr '\n' ' ')" || fail "the app had to restart with the screen off"
+phone cmd battery reset
 
 phone input keyevent KEYCODE_WAKEUP; sleep 1
 lasted=$(($(phone date +%s) - started))

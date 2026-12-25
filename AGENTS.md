@@ -23,11 +23,12 @@ On Windows. On a Mac, use `./gradlew`.
 - Test the relay script: `node --test relay/test/*.test.mjs`
 - Test with real models: `.\gradlew.bat modelTest`
 - Try to break recording on an emulator: `scripts/torture-recording.sh emulator-5554`
-- Record while a phone is busy with other things, safe on a real one: `scripts/stress-recording.sh <serial> 10`
+- Record while a phone is busy with other things, safe on a real one: `scripts/stress-recording.sh <serial> 10`. With the screen off for 75 minutes: `scripts/stress-recording.sh <serial> 0 75`
 - Build everything: `.\gradlew.bat jvmTest :desktopApp:test :androidApp:assembleRelease :desktopApp:createDistributable`
 - Run the desktop app: `.\gradlew.bat :desktopApp:run`
 - Install on a phone: `.\gradlew.bat :androidApp:installRelease`
 - Try something on a phone that has recordings on it: add `-Ptrial`, which makes a second app with recordings of its own
+- Check the Windows app: `python scripts/check-windows.py`
 - Check the Mac app: `scripts/check-mac.sh`
 - Install on a Mac, or update: `scripts/install-mac.sh`
 

@@ -33,7 +33,7 @@ Tell me what to do in one sitting at a time, then check the files afterwards and
 
 - **Steps 1 to 4 matter most.** Losing a recording is the one thing that must not happen. If something fails there, fix it before you go on.
 - **When you test recording, open Glaud from Applications.** macOS gives permissions to whatever started the app. When it is started from a terminal, it uses the terminal's permissions, so the test says nothing.
-- **A phone only accepts updates from the computer that installed Glaud first.** Removing the app to get around that deletes its recordings.
+- **A phone only accepts updates from a computer with [its key](DEVELOPING.md#the-phones-key).** Removing the app to get around that deletes its recordings.
 - **Never commit recordings or transcripts.** This repository is public.
 
 ## 1. Install it

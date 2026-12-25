@@ -35,15 +35,39 @@ Android only replaces an app with one that has the same key. Every computer make
 | `gradlew :androidApp:connectedDebugAndroidTest` | Recording with the screen off, and how summaries look, on an emulator | 1 min |
 | `scripts/torture-recording.sh emulator-5554` | Kills, crashes, restarts and fills up an emulator while it records | 3 min |
 | `scripts/stress-recording.sh <serial> 10` | Records while the phone browses, plays videos, rotates, goes offline and more, then checks that nothing is missing. **Safe on a real phone** | 10 min, or what you ask for |
+| `scripts/stress-recording.sh <serial> 0 75` | The same for a phone that lies there for 75 minutes with the screen off, which is when phones stop apps | 75 min |
 | `scripts/check-mac.sh` | Builds the Mac app, then has it record silence while it is killed, asked to quit and opened twice. Only on a Mac | 1 min |
+| `python scripts/check-windows.py` | The same for the Windows app, and also pastes and drops pictures, hands files to Chrome and Edge, and imports and saves. Only on Windows | 4 min, or half a minute without the building |
 
 `connectedDebugAndroidTest` uninstalls the app when it finishes, **which deletes its recordings**. The torture script wipes the app's data, and refuses to run on a real phone. Use an emulator for both.
 
 An emulator records silence. To have something to check, start it with a steady tone as its microphone: add `-append-userspace-opt androidboot.audio.tinyalsa.simulate_input=true` to the `emulator` command. With `-no-window -no-audio` as well, it stays out of sight and makes no sound.
 
-To look at a change on a phone that you record with, add `-Ptrial` to `installDebug` or `installRelease`. That makes a second app, **Glaud Trial**, with its own recordings and its own folders for copies. It also works from a computer that did not install the real one. How to fill it with something is in [HANDOVER.md](HANDOVER.md#on-a-phone).
+### On a phone with real recordings
 
-To run the tests on such a phone, install both APKs over the existing app and start them by hand. That keeps the recordings:
+`-Ptrial` builds a second app called **Glaud Trial**. It keeps its own recordings and its own folders for copies, so nothing can happen to the real ones, and any computer can install it:
+
+```bash
+./gradlew :androidApp:assembleDebug -Ptrial
+adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+```
+
+As a debug build, it lets you put a made-up recording into it, and read what is on its screen:
+
+```bash
+adb push demo /data/local/tmp/demo # a folder like the ones in recordings/, named like 20260101-120000-demo inside
+adb shell "run-as app.glaud.trial cp -r /data/local/tmp/demo/. files/recordings/"
+adb shell uiautomator dump /sdcard/ui.xml # then adb pull: every text on the screen, with its place, for adb shell input tap
+```
+
+- The folder needs a name like in the example, with four letters or digits at the end. Glaud leaves out all others.
+- `uiautomator` reads whatever app is in front, also a private one. **Check that it is Glaud first**, for example with `adb shell dumpsys activity activities | grep topResumedActivity`. It finds nothing while something on the screen keeps moving, such as the level of a running recording.
+- OnePlus phones refuse to give permissions over adb. Glaud Trial needs one tap on the phone before it can record.
+- **To send something to a computer without Wi-Fi**, start a second Glaud there with a folder of its own and `"receiveFromPhone": true` in its `settings.json`. After `adb reverse tcp:47800 tcp:47800`, the phone finds it at `127.0.0.1`. The link behind the code for pairing has the other values for `computer` in the trial app's `settings.json`. Add `"useMobileData": true` there, or it waits for Wi-Fi.
+- **Never press Send** in somebody's chat app, use only made-up content, and empty the draft afterwards.
+- The gallery and the share menu show private pictures and contacts. Read them as text, without screenshots.
+
+To run the automatic tests on such a phone, install both APKs over the existing app and start them by hand. That keeps the recordings:
 
 ```powershell
 .\gradlew.bat :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest
@@ -54,7 +78,11 @@ adb shell am instrument -w app.glaud.test/androidx.test.runner.AndroidJUnitRunne
 
 ### Trying the installed app without a person
 
-Tests cannot tell whether the installed app gets along with the real clipboard, the signature or the browser. For that, Java can load [a helper](../scripts/drive/Driver.java) into it, which presses buttons, types, pastes and reads the window. The mouse stays free, and the window can be behind others. On a Mac:
+Tests cannot tell whether the installed app gets along with the clipboard, the signature or the browser. For that, Java can load [a helper](../scripts/drive/Driver.java) into it, which presses buttons, types, pastes and reads the window. The commands are at the top of its file.
+
+**On Windows**, [`scripts/check-windows.py`](../scripts/check-windows.py) uses it on a hidden desktop with a clipboard of its own, so nobody has to stop working. `python scripts/check-windows.py pictures` runs one part with the app as it was last built. To try something new, write another part: `Glaud` in that file starts the app, presses buttons and waits for what the window says.
+
+**On a Mac**, the mouse stays free, and the window can be behind others. But **pasting uses the real clipboard**, so ask whoever is at the computer first, and empty it when you are done:
 
 ```bash
 D=$(mktemp -d); printf 'Premain-Class: Driver\nCan-Redefine-Classes: true\n' > "$D/manifest"
@@ -64,7 +92,7 @@ open -n -g --env "JAVA_TOOL_OPTIONS=-Dglaud.home=$H -Dapple.awt.UIElement=true -
 sleep 6; echo "says" >> "$H/commands"; sleep 2; cat "$H/driver.log"
 ```
 
-On Windows, start `Glaud.exe` with the same `JAVA_TOOL_OPTIONS`, without the second option and with Windows paths. Nobody has tried that yet. The commands are at the top of the helper. Quit this Glaud afterwards, or opening the real one only brings this one to the front. **Pasting uses the real clipboard**, so ask whoever is at the computer first, and empty it when you are done.
+Quit this Glaud afterwards, or opening the real one only brings this one to the front.
 
 ### A call without a second person
 
@@ -96,6 +124,16 @@ For scoring summaries, see [localModels](../localModels/README.md#trying-another
 4. Run `RealPhoneTest` with the instrumentation argument `pairing` set to that link.
 
 For the relay, run `node relay/test/serve.mjs <secret>` with the secret that `RealPhoneTest.usesTheRelay` expects, forward its port with `adb reverse`, and pass the address as the argument `relay`.
+
+### What already cost time
+
+- **Run `jvmTest`, not only `:shared:jvmTest`.** A test in `localModels` did not even compile for a while, and nobody noticed.
+- **The clipboard of a test is not the real one.** Copying several files always worked on a private clipboard, and mostly failed on the one that everybody uses.
+- **Chat apps drop things without saying so.** Look at the draft, and at how its text ends.
+- **A check that passes proves little until it has failed once.** One test for the sheet of pictures only looked along the diagonal, where a wrong order looks right.
+- **A quiet tone is a bad test for lost sound**, because everything else that plays hides it. Play a known noise instead, and look for every half second of it in the recording.
+
+What only concerns Macs is in [MAC.md](MAC.md#testing-without-a-person).
 
 ## How the parts fit
 

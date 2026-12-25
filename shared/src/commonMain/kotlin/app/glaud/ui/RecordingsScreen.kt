@@ -192,9 +192,9 @@ private fun LivePanel(model: AppModel, live: LiveRecording) = Panel {
         when {
             live.problem != null -> live.problem.message
             live.paused -> "Paused. Nothing is being recorded."
-            live.signal == Signal.Silent -> "No sound is coming in. Another app may be using the microphone."
+            live.signal == Signal.Silent -> "No sound is coming in${live.microphoneName?.let { " from $it" }.orEmpty()}. Another app may be using the microphone."
             live.signal == Signal.Quiet -> "The voice is very quiet. Move closer if you can. Glaud will boost it either way."
-            else -> "Recording"
+            else -> "Recording" + live.microphoneName?.let { " with $it" }.orEmpty()
         },
         style = MaterialTheme.typography.bodySmall,
         color = if (live.problem != null || live.paused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

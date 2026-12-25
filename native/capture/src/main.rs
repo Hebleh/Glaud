@@ -66,14 +66,16 @@ fn capture_system_audio() -> Result<(), Box<dyn std::error::Error>> {
     // Room for a few seconds. If Glaud ever stops reading, audio is dropped rather than blocking the audio system.
     let (sender, receiver) = sync_channel::<Vec<u8>>(1024);
 
-    // Opening an output device for input is how cpal requests loopback.
     let stream = match config.sample_format() {
         SampleFormat::F32 => open::<f32>(&device, &config, sender),
         SampleFormat::I16 => open::<i16>(&device, &config, sender),
         SampleFormat::I32 => open::<i32>(&device, &config, sender),
         other => return Err(format!("unsupported sample format {other}").into()),
     }?;
+    #[cfg(windows)]
     stream.play()?;
+    #[cfg(target_os = "macos")]
+    stream.start()?;
 
     let mut out = io::stdout().lock();
     writeln!(out, "GLAUD {} {}", config.sample_rate(), config.channels())?;
@@ -104,21 +106,24 @@ where
     T: SizedSample,
     f32: FromSample<T>,
 {
-    device.build_input_stream(
-        config.clone().into(),
-        move |samples: &[T], _: &_| {
-            let bytes = samples.iter().flat_map(|&s| <f32 as FromSample<T>>::from_sample_(s).to_le_bytes()).collect();
-            let _ = sender.try_send(bytes);
-        },
-        |error| match error.kind() {
-            cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied => {}
-            _ => {
-                eprintln!("{error}");
-                exit(DEVICE_CHANGED);
-            }
-        },
-        None,
-    )
+    let on_sound = move |samples: &[T], _: &_| {
+        let bytes = samples.iter().flat_map(|&s| <f32 as FromSample<T>>::from_sample_(s).to_le_bytes()).collect();
+        let _ = sender.try_send(bytes);
+    };
+    let on_error = |error: cpal::Error| match error.kind() {
+        #[cfg(windows)]
+        cpal::ErrorKind::Xrun => {}
+        cpal::ErrorKind::RealtimeDenied => {}
+        _ => {
+            eprintln!("{error}");
+            exit(DEVICE_CHANGED);
+        }
+    };
+    // Opening an output device for input is how this version of cpal requests loopback.
+    #[cfg(windows)]
+    return device.build_input_stream(config.clone().into(), on_sound, on_error, None);
+    #[cfg(target_os = "macos")]
+    return device.build_loopback_stream(config.clone().into(), on_sound, on_error, Some(Duration::from_secs(5)));
 }
 
 #[cfg(windows)]

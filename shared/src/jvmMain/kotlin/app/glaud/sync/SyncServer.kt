@@ -1,5 +1,6 @@
 package app.glaud.sync
 
+import app.glaud.audio.CaptureHelper
 import app.glaud.store.Library
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpsConfigurator
@@ -121,9 +122,15 @@ class SyncServer(
         }
     }
 
+    /** What people call this computer. On some Macs, Java needs five seconds to find that out, while the window waits. */
+    private val computerName by lazy {
+        val given = if (CaptureHelper.isMac) runCatching { ProcessBuilder("scutil", "--get", "ComputerName").start().inputReader().use { it.readText().trim() } }.getOrNull() else null
+        given?.ifEmpty { null } ?: runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("My computer")
+    }
+
     /** The current pairing details. Addresses change between networks, so read this each time it is shown. */
     fun pairing(): Pairing = Pairing(
-        name = runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("My computer"),
+        name = computerName,
         hosts = localAddresses().map { it.hostAddress },
         port = port,
         fingerprint = identity.fingerprint,

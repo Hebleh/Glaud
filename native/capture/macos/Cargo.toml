@@ -1,0 +1,18 @@
+# The same program, built for a Mac with the next version of cpal. The released one, 0.18.2, records the microphone
+# instead of the call when the speakers have one, as USB headsets do (RustAudio/cpal#1440). This is the commit that fixed
+# it. Once it is released, use that for both and delete this folder.
+[package]
+name = "glaud-capture"
+version = "0.1.0"
+edition = "2021"
+description = "Captures what the computer is playing, for Glaud"
+
+[[bin]]
+name = "glaud-capture"
+path = "../src/main.rs"
+
+[dependencies]
+cpal = { git = "https://github.com/RustAudio/cpal", rev = "bcd257783b47836b6ad2669b344ad378f6745476" }
+
+[profile.release]
+panic = "abort"

@@ -14,12 +14,18 @@ import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.sound.sampled.AudioFileFormat
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioInputStream
+import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.TargetDataLine
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,6 +63,30 @@ class DesktopAudioTest {
         }
         val tooHigh = Resampler(48_000, 1).process(tone(12_000.0, 48_000, 1.0))
         assertTrue(rms(tooHigh.copyOfRange(1_000, 15_000)) < 0.005f)
+    }
+
+    /** The weights are worked out once and then used again, also for the next block. That must not change the sound. */
+    @Test
+    fun resamplingInBlocksMatchesTheFormula() {
+        for (rate in listOf(8_000, 11_025, 44_100, 48_000, 96_000)) {
+            val random = Random(rate)
+            val input = FloatArray(rate / 5) { random.nextFloat() * 2 - 1 }
+            val resampler = Resampler(rate, 1)
+            var used = 0
+            val out = generateSequence { minOf(1 + random.nextInt(900), input.size - used).takeIf { it > 0 } }
+                .flatMap { size -> resampler.process(input.copyOfRange(used, used + size)).toList().also { used += size } }.toList()
+            val cutoff = minOf(1.0, 16_000.0 / rate) * 0.94
+            val reach = (12 / cutoff).toInt() + 1
+            assertTrue(out.size > 3_000, "$rate Hz gave ${out.size} samples")
+            for ((k, sample) in out.withIndex()) {
+                val at = k * rate / 16_000.0
+                val expected = input.indices.filter { abs(it - at) < reach }.sumOf {
+                    val angle = PI * (it - at) * cutoff
+                    input[it] * (if (abs(angle) < 1e-9) 1.0 else sin(angle) / angle) * cutoff * (0.5 + 0.5 * cos(PI * (it - at) / reach))
+                }
+                assertEquals(expected, sample.toDouble(), 1e-5, "$rate Hz, sample $k")
+            }
+        }
     }
 
     /** Plays the part of the helper: a header, then a tone of [loudness] for so many seconds each. Ends with [code] at once, or when told to. */
@@ -130,14 +160,14 @@ class DesktopAudioTest {
     }
 
     /** A microphone with [seconds] of sound, after which it is as good as unplugged. */
-    private fun fakeMicrophone(seconds: Double, onClose: () -> Unit = {}): TargetDataLine {
+    private fun fakeMicrophone(seconds: Double, value: Byte = 1, onClose: () -> Unit = {}): TargetDataLine {
         var left = (SAMPLE_RATE * 2 * seconds).toInt()
         return Proxy.newProxyInstance(javaClass.classLoader, arrayOf(TargetDataLine::class.java)) { _, method, arguments ->
             when (method.name) {
                 "available" -> left
                 "read" -> (arguments[2] as Int).also {
                     check(it <= left) { "would wait forever" }
-                    (arguments[0] as ByteArray).fill(1, 0, it)
+                    (arguments[0] as ByteArray).fill(value, 0, it)
                     left -= it
                 }
                 "close" -> onClose()
@@ -159,6 +189,76 @@ class DesktopAudioTest {
         assertEquals(1, closed)
         source.close()
         assertEquals(-1, source.read(ShortArray(1_600)))
+    }
+
+    @Test
+    fun opensTheMicrophoneAgainWhenItOnlySendsZeros() {
+        var closed = 0
+        val lines = ArrayDeque(listOf(fakeMicrophone(5.0, value = 0) { closed++ }, fakeMicrophone(1.0)))
+        val source = MicrophoneSource(deadAfterMs = 2_000) { lines.removeFirst() }
+        var silent = 0
+        var heard = 0
+        while (heard < SAMPLE_RATE && silent < SAMPLE_RATE * 5) {
+            val buffer = ShortArray(1_600)
+            val n = source.read(buffer)
+            if (buffer.any { it != 0.toShort() }) heard += n else silent += n
+        }
+        source.close()
+        assertEquals(SAMPLE_RATE * 2, silent)
+        assertEquals(SAMPLE_RATE, heard)
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun readsWhatMacOsSaysAboutMicrophones() {
+        val report = """{ "SPAudioDataType" : [ { "_items" : [
+            { "_name" : "BlackHole 2ch", "coreaudio_device_input" : 2, "coreaudio_device_output" : 2, "coreaudio_device_transport" : "coreaudio_device_type_virtual" },
+            { "_name" : "MacBook Air Microphone", "coreaudio_default_audio_input_device" : "spaudio_yes", "coreaudio_device_input" : 1,
+              "coreaudio_device_transport" : "coreaudio_device_type_builtin", "coreaudio_input_source" : "MacBook Air Microphone" },
+            { "_name" : "MacBook Air Speakers", "coreaudio_device_output" : 2, "coreaudio_device_transport" : "coreaudio_device_type_builtin" }
+        ], "_name" : "coreaudio_device" } ] }"""
+        val expected = listOf(MacMicrophone("BlackHole 2ch", "virtual", false), MacMicrophone("MacBook Air Microphone", "builtin", true))
+        assertEquals(expected, parseMicrophones(report))
+    }
+
+    /** Starts a class while the first of [connections] is the microphone chosen in macOS. */
+    private fun startClass(vararg connections: String, opens: List<String?>, shows: String?, broken: String? = null) {
+        val opened = ArrayList<String?>()
+        val microphones = connections.mapIndexed { i, connection -> MacMicrophone(connection, connection, isChosen = i == 0) }
+        val source = MicrophoneSource(forClass = true, listMicrophones = { microphones }) { name ->
+            opened += name
+            if (name != null && name == broken) throw LineUnavailableException()
+            fakeMicrophone(1.0)
+        }
+        assertEquals(opens, opened, "opened with ${connections.toList()}")
+        assertEquals(shows, source.microphoneName, "shown with ${connections.toList()}")
+        source.close()
+    }
+
+    @Test
+    fun aClassIsNotRecordedWithAirPods() {
+        startClass("bluetooth", "builtin", opens = listOf("builtin"), shows = "builtin")
+        startClass("virtual", "bluetooth", "builtin", opens = listOf("builtin"), shows = "builtin")
+        startClass("unknown", "builtin", opens = listOf("builtin"), shows = "builtin")
+        startClass("builtin", "bluetooth", opens = listOf(null), shows = "builtin")
+        startClass("usb", "builtin", opens = listOf(null), shows = "usb") // it is plugged in on purpose
+        startClass("bluetooth", opens = listOf(null), shows = "bluetooth") // there is no other
+        startClass(opens = listOf(null), shows = null) // macOS did not answer
+        startClass("bluetooth", "builtin", broken = "builtin", opens = listOf("builtin", null), shows = "bluetooth")
+    }
+
+    @Test
+    fun aCallUsesTheMicrophoneChosenInTheSystem() {
+        val opened = ArrayList<String?>()
+        val source = MicrophoneSource(listMicrophones = { listOf(MacMicrophone("AirPods", "bluetooth", true), MacMicrophone("Mac", "builtin", false)) }) {
+            opened += it
+            fakeMicrophone(1.0)
+        }
+        val until = System.nanoTime() + 5_000_000_000
+        while (source.microphoneName == null && System.nanoTime() < until) Thread.sleep(10)
+        assertEquals("AirPods", source.microphoneName)
+        assertEquals(listOf<String?>(null), opened)
+        source.close()
     }
 
     @Test
@@ -232,6 +332,26 @@ class DesktopAudioTest {
         val target = File(root, "out.opus")
         importAudioFile(source, target)
         assertEquals(54_809.0, OggOpusReader.durationMs(target).toDouble(), 60.0)
+    }
+
+    @Test
+    fun aMacImportsBothSidesOfStereoFilesWithoutFfmpeg() {
+        org.junit.Assume.assumeTrue("not a Mac", CaptureHelper.isMac)
+        val rightSideOnly = ByteBuffer.allocate(SAMPLE_RATE * 3 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until SAMPLE_RATE * 3) rightSideOnly.putShort(0).putShort((sin(2 * PI * 440 * i / SAMPLE_RATE) * 16_000).toInt().toShort())
+        val wav = File(root, "call.wav")
+        val stereo = AudioFormat(SAMPLE_RATE.toFloat(), 16, 2, true, false)
+        AudioSystem.write(AudioInputStream(ByteArrayInputStream(rightSideOnly.array()), stereo, SAMPLE_RATE * 3L), AudioFileFormat.Type.WAVE, wav)
+        for ((container, codec) in listOf("m4af" to "aac", "flac" to "flac")) {
+            val source = File(root, "call.$container")
+            assertEquals(0, ProcessBuilder("afconvert", "-f", container, "-d", codec, wav.path, source.path).inheritIO().start().waitFor())
+            val target = File(root, "$container.opus")
+            assertTrue(importWithMac(source, target), container)
+            assertEquals(3_000.0, OggOpusReader.durationMs(target).toDouble(), 150.0, container)
+            val loudest = OggOpusReader(target).use { reader -> generateSequence { reader.read() }.maxOf { block -> block.maxOf { abs(it.toInt()) } } }
+            assertTrue(loudest > 4_000, "$container: $loudest")
+        }
+        assertTrue(!importWithMac(File(root, "notes.txt").apply { writeText("hello") }, File(root, "bad.opus")))
     }
 
     @Test

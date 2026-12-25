@@ -10,8 +10,10 @@ import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.DataLine
 import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.TargetDataLine
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 private val PCM_16K = AudioFormat(SAMPLE_RATE.toFloat(), 16, 1, true, false)
@@ -20,24 +22,57 @@ private fun ByteArray.toShorts(count: Int, out: ShortArray) {
     ByteBuffer.wrap(this, 0, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(out, 0, count)
 }
 
-private fun openMicrophone(): TargetDataLine {
+/** Opens the microphone called [name], or the one that is chosen in the system's settings. */
+private fun openMicrophone(name: String?): TargetDataLine {
+    val line = if (name == null) {
+        AudioSystem.getTargetDataLine(PCM_16K)
+    } else {
+        val wanted = DataLine.Info(TargetDataLine::class.java, PCM_16K)
+        val device = AudioSystem.getMixerInfo().find { it.name == name && AudioSystem.getMixer(it).isLineSupported(wanted) }
+        AudioSystem.getTargetDataLine(PCM_16K, device ?: throw LineUnavailableException("$name is gone"))
+    }
     // Slack for when the computer is busy. A Mac also slows down apps whose window is hidden, sometimes for seconds.
     val seconds = if (CaptureHelper.isMac) 20 else 2
-    return AudioSystem.getTargetDataLine(PCM_16K).apply { open(PCM_16K, SAMPLE_RATE * 2 * seconds) }
+    return line.apply { open(PCM_16K, SAMPLE_RATE * 2 * seconds) }
 }
 
 /**
- * The default microphone. If it is unplugged, switches to whichever one the system picks next. Returns 0 while there is
- * nothing new.
+ * The microphone that is chosen in the system's settings, or a better one [forClass]. If it is unplugged, switches to
+ * whichever one the system picks next. Returns 0 while there is nothing new.
+ *
+ * A Mac sends zeros while Glaud may not listen or the lid is closed. Real microphones always have some noise, so after
+ * [deadAfterMs] of nothing but zeros it is opened again, in case only that brings the sound back.
  */
-class MicrophoneSource(private val openLine: () -> TargetDataLine = ::openMicrophone) : PcmSource {
+internal class MicrophoneSource(
+    private val deadAfterMs: Long = if (CaptureHelper.isMac) 10_000 else Long.MAX_VALUE,
+    private val forClass: Boolean = false,
+    private val listMicrophones: () -> List<MacMicrophone> = { if (CaptureHelper.isMac) macMicrophones() else emptyList() },
+    private val openLine: (name: String?) -> TargetDataLine = ::openMicrophone,
+) : PcmSource {
+    @Volatile override var microphoneName: String? = null
+        private set
     private var line: TargetDataLine? = open()
     private val bytes = ByteArray(SAMPLE_RATE / 5)
     private var lastAudio = System.nanoTime()
+    private var zeros = 0L
     @Volatile private var closed = false
 
-    private fun open(): TargetDataLine? = try {
-        openLine().apply { start() }
+    private fun open(): TargetDataLine? {
+        if (forClass) {
+            val microphones = listMicrophones()
+            val better = microphones.betterForClass()
+            val line = better?.let { tryToOpen(it.name) }
+            microphoneName = if (line != null) better.name else microphones.find { it.isChosen }?.name
+            if (line != null) return line
+        } else {
+            // Only for showing it, so the sound does not wait for this.
+            thread(isDaemon = true, name = "glaud-microphone-name") { microphoneName = listMicrophones().find { it.isChosen }?.name }
+        }
+        return tryToOpen(null)
+    }
+
+    private fun tryToOpen(name: String?): TargetDataLine? = try {
+        openLine(name).apply { start() }
     } catch (_: LineUnavailableException) {
         null
     } catch (_: IllegalArgumentException) { // there is no microphone at all
@@ -52,17 +87,22 @@ class MicrophoneSource(private val openLine: () -> TargetDataLine = ::openMicrop
         // Asks first, because Java's own waiting looks only twice a second, and never ends once the microphone is gone.
         val read = line?.let { if (it.available() >= wanted) it.read(bytes, 0, wanted) else 0 } ?: 0
         if (read > 0) {
-            lastAudio = System.nanoTime()
             bytes.toShorts(read / 2, buffer)
+            zeros = if ((0 until read).all { bytes[it] == 0.toByte() }) zeros + read / 2 else 0
+            if (zeros * 1000 / SAMPLE_RATE >= deadAfterMs) reopen()
+            lastAudio = System.nanoTime()
             return read / 2
         }
         Thread.sleep(20)
-        if (System.nanoTime() - lastAudio > TimeUnit.SECONDS.toNanos(2)) {
-            line?.close()
-            line = open()
-            lastAudio = System.nanoTime()
-        }
+        if (System.nanoTime() - lastAudio > TimeUnit.SECONDS.toNanos(2)) reopen()
         return 0
+    }
+
+    private fun reopen() {
+        line?.close()
+        line = open()
+        lastAudio = System.nanoTime()
+        zeros = 0
     }
 
     override fun close() {
@@ -217,6 +257,7 @@ class MixedSource(private val microphone: PcmSource, private val computer: Compu
     private var standIn: SilentSource? = null
 
     override val computerHeard get() = computer.heard
+    override val microphoneName get() = microphone.microphoneName.takeIf { standIn == null }
 
     override fun read(buffer: ShortArray): Int {
         var count = microphone.read(buffer)
@@ -239,10 +280,10 @@ class MixedSource(private val microphone: PcmSource, private val computer: Compu
 /** For testing the whole app without listening in on anyone. */
 private val fakeMicrophone = System.getProperty("glaud.fakeMicrophone") != null
 
-fun openDesktopSource(withComputerAudio: Boolean): PcmSource {
+fun openDesktopSource(withComputerAudio: Boolean, forClass: Boolean): PcmSource {
     if (fakeMicrophone) return if (withComputerAudio) MixedSource(SilentSource(), ComputerAudio { null }) else SilentSource()
     val computerAudio = withComputerAudio && CaptureHelper.isAvailable
-    val microphone = MicrophoneSource()
+    val microphone = MicrophoneSource(forClass = forClass)
     if (!microphone.isConnected && !computerAudio) throw IllegalStateException("No microphone found")
     return if (computerAudio) MixedSource(microphone, ComputerAudio()) else microphone
 }
@@ -262,7 +303,8 @@ fun keepAwake(): AutoCloseable {
 fun guardAgainstCrashes(marker: File): AutoCloseable {
     val launcher = System.getProperty("jpackage.app-path")
     val process = launcher?.let {
-        val command = if (CaptureHelper.isMac) arrayOf("open", it.substringBefore(".app/") + ".app") else arrayOf(it)
+        // Without -n, macOS may still think that Glaud is running and refuse to open it. With -g, it stays out of the way.
+        val command = if (CaptureHelper.isMac) arrayOf("open", "-n", "-g", it.substringBefore(".app/") + ".app") else arrayOf(it)
         runCatching { CaptureHelper.start("guard", marker.path, *command) }.getOrNull()
     }
     return AutoCloseable { process?.destroy() }
@@ -282,25 +324,46 @@ class SpeakerSink : PcmSink {
     override fun close() = line.close()
 }
 
-/** Converts an existing audio file into [target]. WAV and AIFF work out of the box, everything else needs ffmpeg. */
+/**
+ * Converts an existing audio file into [target]. WAV and AIFF work out of the box, and a Mac reads M4A and MP3 as well.
+ * Everything else needs ffmpeg.
+ */
 fun importAudioFile(source: File, target: File) {
-    val direct = runCatching { AudioSystem.getAudioInputStream(source) }.getOrNull()
-    if (direct != null) {
-        direct.use { stream ->
-            // Java's own converter only handles bit depth here. Resampler does the rate and channels.
-            val format = AudioFormat(stream.format.sampleRate, 16, stream.format.channels, true, false)
-            AudioSystem.getAudioInputStream(format, stream).use { writePcm(it, format.sampleRate.toInt(), format.channels, target) }
-        }
-        return
-    }
+    if (importWithJava(source, target) || (CaptureHelper.isMac && importWithMac(source, target))) return
+    // Apps that are not opened from a terminal do not look where Homebrew keeps its programs.
+    val ffmpeg = listOf("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg").firstOrNull { CaptureHelper.isMac && File(it).canExecute() } ?: "ffmpeg"
     val process = try {
-        ProcessBuilder("ffmpeg", "-v", "error", "-nostdin", "-i", source.path, "-f", "s16le", "-ac", "1", "-ar", "$SAMPLE_RATE", "-")
+        ProcessBuilder(ffmpeg, "-v", "error", "-nostdin", "-i", source.path, "-f", "s16le", "-ac", "1", "-ar", "$SAMPLE_RATE", "-")
             .redirectError(ProcessBuilder.Redirect.DISCARD).start()
     } catch (e: IOException) {
         throw IllegalStateException("Install ffmpeg to import .${source.extension} files, or convert the file to WAV first", e)
     }
     process.inputStream.use { writePcm(it, SAMPLE_RATE, 1, target) }
     check(process.waitFor() == 0) { "${source.name} is not an audio file" }
+}
+
+private fun importWithJava(source: File, target: File): Boolean {
+    val stream = runCatching { AudioSystem.getAudioInputStream(source) }.getOrNull() ?: return false
+    stream.use {
+        // Java's own converter only handles bit depth here. Resampler does the rate and channels.
+        val format = AudioFormat(stream.format.sampleRate, 16, stream.format.channels, true, false)
+        AudioSystem.getAudioInputStream(format, stream).use { writePcm(it, format.sampleRate.toInt(), format.channels, target) }
+    }
+    return true
+}
+
+/** Uses the converter that every Mac has. Without `--mix`, it throws away the right side of stereo files. */
+internal fun importWithMac(source: File, target: File): Boolean {
+    val wav = File.createTempFile("glaud", ".wav")
+    try {
+        val process = ProcessBuilder("afconvert", "-f", "WAVE", "-d", "LEI16@$SAMPLE_RATE", "-c", "1", "--mix", source.path, wav.path)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        return process.waitFor() == 0 && importWithJava(wav, target)
+    } catch (_: IOException) {
+        return false
+    } finally {
+        wav.delete()
+    }
 }
 
 private fun writePcm(input: InputStream, rate: Int, channels: Int, target: File) {

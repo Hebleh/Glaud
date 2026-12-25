@@ -29,17 +29,18 @@ dependencies {
 }
 
 // The small Rust program that records what the computer plays. Without Rust the app still builds, but only records the microphone.
+val helperSource = rootProject.layout.projectDirectory.dir("native/capture")
+val helperBuild = if (os.isMacOsX) helperSource.dir("macos") else helperSource
 val helperName = if (os.isWindows) "glaud-capture.exe" else "glaud-capture"
 val cargo = (System.getenv("PATH").split(File.pathSeparator) + "${System.getProperty("user.home")}/.cargo/bin")
     .map { File(it, if (os.isWindows) "cargo.exe" else "cargo") }.firstOrNull { it.exists() }
 
 val buildCaptureHelper = tasks.register<Exec>("buildCaptureHelper") {
-    val source = rootProject.layout.projectDirectory.dir("native/capture")
     enabled = cargo != null
-    workingDir = source.asFile
+    workingDir = helperBuild.asFile
     commandLine(cargo?.path ?: "cargo", "build", "--release", "--locked")
-    inputs.files(source.dir("src"), source.file("Cargo.toml"), source.file("Cargo.lock"))
-    outputs.file(source.file("target/release/$helperName"))
+    inputs.files(helperSource.dir("src"), helperBuild.file("Cargo.toml"), helperBuild.file("Cargo.lock"))
+    outputs.file(helperBuild.file("target/release/$helperName"))
 }
 if (cargo == null) logger.warn("Rust is not installed, so Glaud will not be able to record calls. See docs/DEVELOPING.md.")
 
@@ -49,6 +50,30 @@ val appResources = tasks.register<Sync>("appResources") {
     into(layout.buildDirectory.dir("appResources/${if (os.isMacOsX) "macos" else "windows"}"))
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(appResources) }
+
+// Packaging forgets which files are programs. Glaud repairs that when it can, but not for a second person on the same Mac.
+tasks.matching { it.name.startsWith("createDistributable") && os.isMacOsX }.configureEach {
+    val packaged = layout.buildDirectory.dir("compose/binaries/main/app/Glaud.app/Contents/app/resources")
+    doLast { listOf("glaud-capture", "llama/llama-server").map { packaged.get().file(it).asFile }.filter { it.exists() }.forEach { it.setExecutable(true, false) } }
+}
+
+// The packaging tool signs the app in the installer once more, without what is in mac.entitlements. So the installer is made
+// again here, from the app that check-mac.sh tests. Only rm may clean up: Kotlin would follow the link and empty /Applications.
+tasks.matching { it.name == "packageDmg" && os.isMacOsX }.configureEach {
+    val app = layout.buildDirectory.dir("compose/binaries/main/app/Glaud.app")
+    val installers = layout.buildDirectory.dir("compose/binaries/main/dmg")
+    val contents = layout.buildDirectory.dir("installer")
+    doLast {
+        fun run(vararg command: String) = check(ProcessBuilder(*command).inheritIO().start().waitFor() == 0) { command.joinToString(" ") }
+        val folder = contents.get().asFile.path
+        run("/bin/rm", "-rf", folder)
+        run("ditto", app.get().asFile.path, "$folder/Glaud.app")
+        run("ln", "-s", "/Applications", "$folder/Applications")
+        val installer = installers.get().asFile.listFiles()!!.single { it.extension == "dmg" }
+        run("hdiutil", "create", "-quiet", "-ov", "-volname", "Glaud", "-srcfolder", folder, "-format", "UDZO", installer.path)
+        run("/bin/rm", "-rf", folder)
+    }
+}
 
 tasks.processResources { from(rootProject.file("relay/Code.gs")) }
 
@@ -82,6 +107,9 @@ compose.desktop {
                 iconFile = file("icons/icon.icns")
                 bundleID = "app.glaud"
                 minimumSystemVersion = "14.6" // first version that lets an app record system audio this way
+                // Without the entry for the microphone in there, macOS gives the app silence and asks nobody.
+                entitlementsFile.set(project.file("mac.entitlements"))
+                runtimeEntitlementsFile.set(project.file("mac.entitlements"))
                 infoPlist {
                     // Without these keys macOS kills the app, or hands it silence, the first time it records.
                     extraKeysRawXml = """

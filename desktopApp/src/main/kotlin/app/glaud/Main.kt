@@ -12,10 +12,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.toPainter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
+import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
@@ -28,20 +31,24 @@ import app.glaud.audio.CaptureHelper
 import app.glaud.audio.Signal
 import app.glaud.store.RecordingKind
 import app.glaud.ui.App
+import app.glaud.ui.Tab
 import java.awt.Color
 import java.awt.Desktop
 import java.awt.RenderingHints
+import java.awt.Taskbar
 import java.awt.desktop.AppReopenedListener
 import java.awt.geom.Ellipse2D
 import java.awt.image.BufferedImage
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 
 fun main() {
+    if (CaptureHelper.isMac) keepFullSpeedWhileHidden()
     val root = (System.getProperty("glaud.home")?.let(::File) ?: dataFolder(File(System.getProperty("user.home")))).apply { mkdirs() }
 
     // A second launch brings up the first one's window instead of recording over it.
@@ -74,6 +81,11 @@ internal fun dataFolder(home: File): File {
     return if (!usual.isInUse() && (other.isInUse() || File(usual, "settings.gradle.kts").exists())) other else usual
 }
 
+/** macOS slows down apps whose window is hidden, which it calls App Nap. It reads this setting when the app opens its first window. */
+private fun keepFullSpeedWhileHidden() = attempt {
+    ProcessBuilder("defaults", "write", "app.glaud", "NSAppSleepDisabled", "-bool", "YES").start().waitFor(2, TimeUnit.SECONDS)
+}
+
 /** The window and the tray icon. */
 private class Screens(private val app: DesktopApp, private val showRequest: File, private val errors: File, private val continued: Boolean) {
     private val icon = iconWithDot(null).toPainter()
@@ -102,6 +114,13 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
         return hasQuit
     }
 
+    /** Cmd+Q, the Dock and logging out of a Mac would end a running recording without asking. */
+    private fun mayQuit(): Boolean {
+        if (!app.refuseToQuit()) return true
+        visible = true
+        return false
+    }
+
     private fun log(e: Throwable) = attempt {
         if (errors.length() > 1_000_000) errors.delete()
         errors.appendText("${Instant.now()} ${e.stackTraceToString()}\n")
@@ -117,7 +136,14 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
         val status = if (trouble) troubleIcon else if (recording) recordingIcon else icon
 
         LaunchedEffect(Unit) {
-            if (CaptureHelper.isMac) Desktop.getDesktop().addAppEventListener(AppReopenedListener { visible = true })
+            if (CaptureHelper.isMac) {
+                Desktop.getDesktop().addAppEventListener(AppReopenedListener { visible = true })
+                Desktop.getDesktop().setPreferencesHandler { // Cmd+comma, and Settings in the menu
+                    app.model.tab = Tab.Settings
+                    visible = true
+                }
+                Desktop.getDesktop().setQuitHandler { _, response -> if (mayQuit()) response.performQuit() else response.cancelQuit() }
+            }
             while (true) {
                 if (showRequest.delete()) visible = true
                 delay(500)
@@ -127,7 +153,10 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
             app.glaud.finished.collect { tray.sendNotification(Notification(it.recording.title, it.message)) }
         }
         LaunchedEffect(Unit) {
-            app.alerts.collect { (title, text) -> tray.sendNotification(Notification(title, text, Notification.Type.Warning)) }
+            app.alerts.collect {
+                tray.sendNotification(Notification(it.title, it.text, Notification.Type.Warning))
+                jumpInDock(untilOpened = it.urgent)
+            }
         }
         LaunchedEffect(Unit) {
             if (continued) tray.sendNotification(Notification("Glaud had to restart", "Your recording is running again.", Notification.Type.Warning))
@@ -169,10 +198,20 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                     icon = status,
                     state = rememberWindowState(size = DpSize(1120.dp, 760.dp)),
                 ) {
+                    if (CaptureHelper.isMac) {
+                        MenuBar { Menu("Window") { Item("Close", onClick = { visible = false }, shortcut = KeyShortcut(Key.W, meta = true)) } }
+                    }
                     App(app.model)
                 }
             }
         }
+    }
+}
+
+/** Only on a Mac. Notifications can be off there or hidden by a Focus, and macOS asks only once whether an app may send any. */
+private fun jumpInDock(untilOpened: Boolean) = attempt {
+    if (Taskbar.isTaskbarSupported() && Taskbar.getTaskbar().isSupported(Taskbar.Feature.USER_ATTENTION)) {
+        Taskbar.getTaskbar().requestUserAttention(true, untilOpened)
     }
 }
 

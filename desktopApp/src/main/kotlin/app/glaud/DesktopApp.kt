@@ -39,6 +39,7 @@ import java.io.File
 import java.io.IOException
 import java.lang.management.ManagementFactory
 import java.net.URI
+import java.text.Normalizer
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -73,14 +74,15 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         private set
     private val sendNow = Channel<Unit>(Channel.CONFLATED)
     private val exports = File(root, "exports")
-    private val _alerts = MutableSharedFlow<Pair<String, String>>(replay = 1)
+    /** What cannot wait until someone opens the window. It is [urgent] if sound is being lost, or soon will be. */
+    class Alert(val title: String, val text: String, val urgent: Boolean)
 
-    /** Titles and texts of what cannot wait until someone opens the window. */
+    private val _alerts = MutableSharedFlow<Alert>(replay = 1)
     val alerts = _alerts.asSharedFlow()
 
-    private fun alert(title: String, text: String) {
+    private fun alert(title: String, text: String, urgent: Boolean = true) {
         model.message = text
-        scope.launch { _alerts.emit(title to text) }
+        scope.launch { _alerts.emit(Alert(title, text, urgent)) }
     }
 
     init {
@@ -89,7 +91,9 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
             val silence = "No sound is coming in. Check the microphone, and whether this computer lets Glaud use it."
             val permission = if (CaptureHelper.isMac) " Also check that Glaud is on under System Settings, Privacy & Security, Screen & System Audio Recording." else ""
             val computerSilence = "This computer has been silent. If you can hear a call, play it through the speakers, so that the microphone picks it up.$permission"
-            val watch = RecordingWatch(silenceMs = 20_000, silence, computerSilence, freeBytes = { root.usableSpace }, alert = ::alert)
+            val watch = RecordingWatch(silenceMs = 20_000, silence, computerSilence, freeBytes = { root.usableSpace }) { title, text ->
+                alert(title, text, urgent = text != computerSilence) // which is normal in a meeting without a call
+            }
             while (true) {
                 watch.check(glaud.recorder.live.value)
                 delay(1_000)
@@ -145,6 +149,13 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         alert("A recording was cut short", "Everything up to then is saved. Open it to continue.")
         model.openRecording = id
         return false
+    }
+
+    /** Only stopping ends a recording. Returns true, and says why, if one is running. */
+    internal fun refuseToQuit(): Boolean {
+        if (!glaud.recorder.isRecording.value) return false
+        model.message = "Still recording. Press Stop before you quit Glaud."
+        return true
     }
 
     private fun receiveFromPhone(on: Boolean) {
@@ -211,7 +222,8 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         record { glaud.recorder.resume(id) { openSource(kind) } }
     }
 
-    private fun openSource(kind: RecordingKind) = openDesktopSource(withComputerAudio = kind in glaud.library.settings.value.computerAudioFor)
+    private fun openSource(kind: RecordingKind) =
+        openDesktopSource(withComputerAudio = kind in glaud.library.settings.value.computerAudioFor, forClass = kind == RecordingKind.Class)
 
     private fun record(start: () -> Unit) {
         try {
@@ -264,7 +276,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
                 exports.deleteRecursively() // the previous ones, which can be large
                 exports.mkdirs()
                 val files = prepare(exports)
-                Toolkit.getDefaultToolkit().systemClipboard.setContents(CopiedFiles(files), null)
+                if (!CaptureHelper.isMac || !copyOnMac(files)) Toolkit.getDefaultToolkit().systemClipboard.setContents(CopiedFiles(files), null)
                 Desktop.getDesktop().browse(URI(app.url))
                 val what = if (files.size == 1) "one file" else "${files.size} files"
                 model.message = "Copied as $what. Paste into ${app.label} and send."
@@ -314,3 +326,45 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
 }
 
 private fun memoryBytes(): Long = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize
+
+/**
+ * Puts files on the clipboard like the Finder does. What Java puts there works in Safari, but Chrome finds no file with a
+ * space in its name, and never more than one.
+ *
+ * macOS only collects the files a moment later, and often lost all but the first one or two when the program that copied
+ * them had ended by then. So that program waits until another one has seen them all.
+ */
+internal fun copyOnMac(files: List<File>, clipboard: String = "Apple CFPasteboard general"): Boolean {
+    fun run(script: String, arguments: List<String> = emptyList()): Process =
+        ProcessBuilder(listOf("osascript", "-l", "JavaScript", "-e", "ObjC.import('AppKit')\n$script", clipboard) + arguments).redirectErrorStream(true).start()
+    return try {
+        fun same(paths: List<String>) = paths.map { Normalizer.normalize(it, Normalizer.Form.NFC) } // macOS takes letters like é apart
+        val paths = files.map { it.path }
+        val copying = run(COPY, paths)
+        try {
+            if (copying.inputReader().readLine() != "true") return false
+            while (copying.isAlive) if (same(run(LOOK).inputReader().readLines()) == same(paths)) return true
+            false
+        } finally {
+            copying.destroy()
+        }
+    } catch (_: IOException) {
+        false
+    }
+}
+
+private const val COPY = $$"""
+    function run([name, ...paths]) {
+        const clipboard = $.NSPasteboard.pasteboardWithName(name)
+        clipboard.clearContents
+        console.log(clipboard.writeObjects($(paths.map(path => $.NSURL.fileURLWithPath(path)))))
+        delay(5)
+    }
+"""
+
+private const val LOOK = $$"""
+    function run([name]) {
+        const files = $.NSPasteboard.pasteboardWithName(name).readObjectsForClassesOptions($([$.NSURL]), $())
+        return ObjC.unwrap(files).map(file => ObjC.unwrap(file.path)).join('\n')
+    }
+"""

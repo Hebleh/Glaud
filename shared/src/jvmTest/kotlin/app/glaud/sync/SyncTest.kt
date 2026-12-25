@@ -33,6 +33,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -161,11 +162,14 @@ class SyncTest {
         val good = recordOnPhone(2)
         phone.update(good) { it.copy(sendToComputer = true) }
         phone.updateSettings { it.copy(computer = pairing) }
-        val refused = ArrayList<String>()
-        val sending = scope.launch { Sender(phone, onRefused = { refused += it.id }).run() }
-        withTimeout(20.seconds) { phone.items.first { items -> items.single { it.recording.id == good }.hasTranscript } }
+        val refused = MutableStateFlow(emptyList<String>())
+        val sending = scope.launch { Sender(phone, onRefused = { recording -> refused.update { it + recording.id } }).run() }
+        withTimeout(20.seconds) {
+            phone.items.first { items -> items.single { it.recording.id == good }.hasTranscript }
+            refused.first { it.isNotEmpty() }
+        }
         sending.cancel()
-        assertEquals(listOf(damaged), refused)
+        assertEquals(listOf(damaged), refused.value)
         assertEquals("not audio", phone.audioFile(damaged).readText())
         assertFalse(phone.get(damaged)!!.sendToComputer)
     }

@@ -22,6 +22,9 @@ interface PcmSource : Closeable {
 
     /** Whether this computer's own sound has arrived as well, or null where only the microphone is recorded. */
     val computerHeard: Boolean? get() = null
+
+    /** What people call the microphone, where the system says so. */
+    val microphoneName: String? get() = null
 }
 
 /** Milliseconds for measuring how long something took. Keeps counting while the device sleeps. */
@@ -46,6 +49,8 @@ data class LiveRecording(
     val problem: Problem? = null,
     /** See [PcmSource.computerHeard]. */
     val computerHeard: Boolean? = null,
+    /** See [PcmSource.microphoneName]. */
+    val microphoneName: String? = null,
 )
 
 /**
@@ -76,7 +81,7 @@ class RecordingEngine(
     val state: StateFlow<LiveRecording> = _state.asStateFlow()
 
     /** [lostMs] is how long nothing was heard before this block. */
-    private class Block(val samples: ShortArray, val lostMs: Long, val muted: Boolean, val computerHeard: Boolean?)
+    private class Block(val samples: ShortArray, val lostMs: Long, val muted: Boolean, val computerHeard: Boolean?, val microphoneName: String?)
 
     private val queue = LinkedBlockingQueue<Block>(MAX_QUEUED_BLOCKS)
     @Volatile private var lastHeard = steadyClockMs()
@@ -135,7 +140,7 @@ class RecordingEngine(
                     lastAudio = System.nanoTime()
                     val now = steadyClockMs()
                     // Keep draining the source while paused so stale audio is not recorded on resume.
-                    val taken = _state.value.paused || queue.offer(Block(buffer.copyOf(count), now - lastHeard, source.muted, source.computerHeard))
+                    val taken = _state.value.paused || queue.offer(Block(buffer.copyOf(count), now - lastHeard, source.muted, source.computerHeard, source.microphoneName))
                     if (taken) lastHeard = now // or else the next block notes what did not fit
                 }
             } catch (_: Throwable) {
@@ -247,7 +252,7 @@ class RecordingEngine(
         _state.update {
             it.copy(
                 elapsedMs = writer.lengthMs, level = level, signal = if (block.muted) Signal.Silent else signal,
-                problem = it.problem.takeIf { p -> p != Problem.Microphone }, computerHeard = block.computerHeard,
+                problem = it.problem.takeIf { p -> p != Problem.Microphone }, computerHeard = block.computerHeard, microphoneName = block.microphoneName,
             )
         }
     }

@@ -218,7 +218,8 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         record { glaud.recorder.resume(id) { openSource(kind) } }
     }
 
-    private fun openSource(kind: RecordingKind) = openDesktopSource(withComputerAudio = kind in glaud.library.settings.value.computerAudioFor)
+    private fun openSource(kind: RecordingKind) =
+        openDesktopSource(withComputerAudio = kind in glaud.library.settings.value.computerAudioFor, forClass = kind == RecordingKind.Class)
 
     private fun record(start: () -> Unit) {
         try {

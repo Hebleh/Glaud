@@ -184,6 +184,57 @@ class DesktopAudioTest {
     }
 
     @Test
+    fun readsWhatMacOsSaysAboutMicrophones() {
+        val report = """{ "SPAudioDataType" : [ { "_items" : [
+            { "_name" : "BlackHole 2ch", "coreaudio_device_input" : 2, "coreaudio_device_output" : 2, "coreaudio_device_transport" : "coreaudio_device_type_virtual" },
+            { "_name" : "MacBook Air Microphone", "coreaudio_default_audio_input_device" : "spaudio_yes", "coreaudio_device_input" : 1,
+              "coreaudio_device_transport" : "coreaudio_device_type_builtin", "coreaudio_input_source" : "MacBook Air Microphone" },
+            { "_name" : "MacBook Air Speakers", "coreaudio_device_output" : 2, "coreaudio_device_transport" : "coreaudio_device_type_builtin" }
+        ], "_name" : "coreaudio_device" } ] }"""
+        val expected = listOf(MacMicrophone("BlackHole 2ch", "virtual", false), MacMicrophone("MacBook Air Microphone", "builtin", true))
+        assertEquals(expected, parseMicrophones(report))
+    }
+
+    /** Starts a class while the first of [connections] is the microphone chosen in macOS. */
+    private fun startClass(vararg connections: String, opens: List<String?>, shows: String?, broken: String? = null) {
+        val opened = ArrayList<String?>()
+        val microphones = connections.mapIndexed { i, connection -> MacMicrophone(connection, connection, isChosen = i == 0) }
+        val source = MicrophoneSource(forClass = true, listMicrophones = { microphones }) { name ->
+            opened += name
+            if (name != null && name == broken) throw LineUnavailableException()
+            fakeMicrophone(1.0)
+        }
+        assertEquals(opens, opened, "opened with ${connections.toList()}")
+        assertEquals(shows, source.microphoneName, "shown with ${connections.toList()}")
+        source.close()
+    }
+
+    @Test
+    fun aClassIsNotRecordedWithAirPods() {
+        startClass("bluetooth", "builtin", opens = listOf("builtin"), shows = "builtin")
+        startClass("virtual", "bluetooth", "builtin", opens = listOf("builtin"), shows = "builtin")
+        startClass("builtin", "bluetooth", opens = listOf(null), shows = "builtin")
+        startClass("usb", "builtin", opens = listOf(null), shows = "usb") // it is plugged in on purpose
+        startClass("bluetooth", opens = listOf(null), shows = "bluetooth") // there is no other
+        startClass(opens = listOf(null), shows = null) // macOS did not answer
+        startClass("bluetooth", "builtin", broken = "builtin", opens = listOf("builtin", null), shows = "bluetooth")
+    }
+
+    @Test
+    fun aCallUsesTheMicrophoneChosenInTheSystem() {
+        val opened = ArrayList<String?>()
+        val source = MicrophoneSource(listMicrophones = { listOf(MacMicrophone("AirPods", "bluetooth", true), MacMicrophone("Mac", "builtin", false)) }) {
+            opened += it
+            fakeMicrophone(1.0)
+        }
+        val until = System.nanoTime() + 5_000_000_000
+        while (source.microphoneName == null && System.nanoTime() < until) Thread.sleep(10)
+        assertEquals("AirPods", source.microphoneName)
+        assertEquals(listOf<String?>(null), opened)
+        source.close()
+    }
+
+    @Test
     fun mixesComputerAudioAndRestartsWhenHeadphonesAreSwapped() {
         var starts = 0
         val computer = ComputerAudio { if (starts++ < 2) FakeHelper(code = 3, 0.5f to 0.5) else null }

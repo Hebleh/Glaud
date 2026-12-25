@@ -10,8 +10,10 @@ import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.DataLine
 import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.TargetDataLine
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 private val PCM_16K = AudioFormat(SAMPLE_RATE.toFloat(), 16, 1, true, false)
@@ -20,31 +22,57 @@ private fun ByteArray.toShorts(count: Int, out: ShortArray) {
     ByteBuffer.wrap(this, 0, count * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(out, 0, count)
 }
 
-private fun openMicrophone(): TargetDataLine {
+/** Opens the microphone called [name], or the one that is chosen in the system's settings. */
+private fun openMicrophone(name: String?): TargetDataLine {
+    val line = if (name == null) {
+        AudioSystem.getTargetDataLine(PCM_16K)
+    } else {
+        val wanted = DataLine.Info(TargetDataLine::class.java, PCM_16K)
+        val device = AudioSystem.getMixerInfo().find { it.name == name && AudioSystem.getMixer(it).isLineSupported(wanted) }
+        AudioSystem.getTargetDataLine(PCM_16K, device ?: throw LineUnavailableException("$name is gone"))
+    }
     // Slack for when the computer is busy. A Mac also slows down apps whose window is hidden, sometimes for seconds.
     val seconds = if (CaptureHelper.isMac) 20 else 2
-    return AudioSystem.getTargetDataLine(PCM_16K).apply { open(PCM_16K, SAMPLE_RATE * 2 * seconds) }
+    return line.apply { open(PCM_16K, SAMPLE_RATE * 2 * seconds) }
 }
 
 /**
- * The default microphone. If it is unplugged, switches to whichever one the system picks next. Returns 0 while there is
- * nothing new.
+ * The microphone that is chosen in the system's settings, or a better one [forClass]. If it is unplugged, switches to
+ * whichever one the system picks next. Returns 0 while there is nothing new.
  *
  * A Mac sends zeros while Glaud may not listen or the lid is closed. Real microphones always have some noise, so after
  * [deadAfterMs] of nothing but zeros it is opened again, in case only that brings the sound back.
  */
-class MicrophoneSource(
+internal class MicrophoneSource(
     private val deadAfterMs: Long = if (CaptureHelper.isMac) 10_000 else Long.MAX_VALUE,
-    private val openLine: () -> TargetDataLine = ::openMicrophone,
+    private val forClass: Boolean = false,
+    private val listMicrophones: () -> List<MacMicrophone> = { if (CaptureHelper.isMac) macMicrophones() else emptyList() },
+    private val openLine: (name: String?) -> TargetDataLine = ::openMicrophone,
 ) : PcmSource {
+    @Volatile override var microphoneName: String? = null
+        private set
     private var line: TargetDataLine? = open()
     private val bytes = ByteArray(SAMPLE_RATE / 5)
     private var lastAudio = System.nanoTime()
     private var zeros = 0L
     @Volatile private var closed = false
 
-    private fun open(): TargetDataLine? = try {
-        openLine().apply { start() }
+    private fun open(): TargetDataLine? {
+        if (forClass) {
+            val microphones = listMicrophones()
+            val better = microphones.betterForClass()
+            val line = better?.let { tryToOpen(it.name) }
+            microphoneName = if (line != null) better.name else microphones.find { it.isChosen }?.name
+            if (line != null) return line
+        } else {
+            // Only for showing it, so the sound does not wait for this.
+            thread(isDaemon = true, name = "glaud-microphone-name") { microphoneName = listMicrophones().find { it.isChosen }?.name }
+        }
+        return tryToOpen(null)
+    }
+
+    private fun tryToOpen(name: String?): TargetDataLine? = try {
+        openLine(name).apply { start() }
     } catch (_: LineUnavailableException) {
         null
     } catch (_: IllegalArgumentException) { // there is no microphone at all
@@ -229,6 +257,7 @@ class MixedSource(private val microphone: PcmSource, private val computer: Compu
     private var standIn: SilentSource? = null
 
     override val computerHeard get() = computer.heard
+    override val microphoneName get() = microphone.microphoneName.takeIf { standIn == null }
 
     override fun read(buffer: ShortArray): Int {
         var count = microphone.read(buffer)
@@ -251,10 +280,10 @@ class MixedSource(private val microphone: PcmSource, private val computer: Compu
 /** For testing the whole app without listening in on anyone. */
 private val fakeMicrophone = System.getProperty("glaud.fakeMicrophone") != null
 
-fun openDesktopSource(withComputerAudio: Boolean): PcmSource {
+fun openDesktopSource(withComputerAudio: Boolean, forClass: Boolean): PcmSource {
     if (fakeMicrophone) return if (withComputerAudio) MixedSource(SilentSource(), ComputerAudio { null }) else SilentSource()
     val computerAudio = withComputerAudio && CaptureHelper.isAvailable
-    val microphone = MicrophoneSource()
+    val microphone = MicrophoneSource(forClass = forClass)
     if (!microphone.isConnected && !computerAudio) throw IllegalStateException("No microphone found")
     return if (computerAudio) MixedSource(microphone, ComputerAudio()) else microphone
 }

@@ -72,6 +72,8 @@ Tried on a OnePlus with Android 17 on 25 December 2026, with a made-up lecture, 
 - **ChatGPT** takes files, pictures and text together. It takes a message of 120,000 characters, and refuses 140,000 with "Your message is too long". An upload failed once with "There is a problem with your request" and worked half an hour later.
 - **Claude** takes everything together, also 196,000 characters.
 - **The paste button of Google's keyboard cuts off everything after 20,000 characters**, without a word. The instructions are at the end, so they were gone. That is why the phone hands the text over directly, and only copies it if the app is not installed.
+- **Each of them opens in a window of its own**, so that Glaud's icon always brings back Glaud. ChatGPT and Claude keep what is ready to be sent when someone leaves them. Gemini starts over when it is opened from its icon.
+- **Android makes PDFs with pictures very large**, because it stores every pixel: 50 MB for 45 photos, although they had been made smaller. Glaud puts JPEGs in their place. That makes 15 MB, and the pictures are sharper. If a later version of Android builds its PDFs in another way, Glaud goes back to the large ones.
 - **PDFs need the right font.** With the phone maker's own, 276 of 5,766 words had a space inside when the text was read back out of the file. With Android's font, and without joined letters, it is none.
 - **macOS loses copied files.** When several files are copied by a program that ends right away, often only the first one or two arrive. Glaud therefore keeps that program running until another one has seen all of them.
 
@@ -91,6 +93,7 @@ Tried on a OnePlus with Android 17 on 25 December 2026, with a made-up lecture, 
 | Where it belongs | `picture/PicturePlacer.kt`, and `positionOf` in `store/Picture.kt` |
 | Clock times during a recording | `noteClock` in `audio/RecordingEngine.kt` |
 | Making pictures smaller, and several into one | `picture/Pictures.kt`, with a part for each system |
+| JPEGs in place of Android's own pictures in a PDF | `picture/Pdf.kt` |
 | Names | `store/Names.kt` and `ui/Naming.kt` |
 | What the chat apps are told | `prompt/SummaryPrompt.kt` |
 | What each app gets on the phone | `Phone` in `MainActivity.kt`, and `OneFile.kt` for the PDF |

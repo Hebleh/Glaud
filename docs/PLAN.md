@@ -26,6 +26,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | When the app dies | It starts again and continues the same recording. On computers a small helper watches over it | A crash costs about 2 seconds instead of the rest of the class. |
 | Quitting | Refused while recording. Stopping comes first. Force Quit on a Mac ends the recording properly | Cmd+Q, the Dock and logging out of a Mac would end a class by accident. |
 | Updates on a Mac | `scripts/install-mac.sh` signs every build with the same certificate, which each Mac makes for itself | macOS ties the permission for the microphone to the signature. An update without it can leave Glaud with nothing but silence. |
+| Updates on the phone | The computers of the same owner share one key, in a file outside the repository, see [DEVELOPING.md](DEVELOPING.md#the-phones-key) | Android only accepts updates with the key of the first installation, and removing the app would delete its recordings. |
 | A hidden window on a Mac | Glaud asks macOS not to slow it down, and keeps 20 seconds of sound in reserve | App Nap can delay a hidden app by seconds. |
 | When no sound comes in | The phone says so within 10 seconds and computers within 25, and again every 3 minutes. The phone vibrates like an alarm, computers show it in the tray, on a Mac the icon in the Dock also jumps, and the transcript notes what is missing | In class the phone is on silent and nobody looks at it. Notifications can be switched off, and macOS hides them while the screen is shared. |
 | Phone settings that could stop a recording | A red card on the first screen, and a warning within a second if it happens while recording | Android does not tell the app that it has been restricted. |
@@ -65,15 +66,15 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 
 | Part | State |
 |---|---|
-| Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. **On a real phone only 23 minutes so far**, in four recordings. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed |
+| Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone 48 minutes in five recordings, 25 of them in one go while it browsed, played videos, rotated and went offline. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. **Never longer than 25 minutes yet, and no long one with the screen off** |
 | Windows app | Continues within 2 seconds when killed while recording. **No live microphone or full call recorded yet** |
 | Mac app | Recorded nearly three hours with nothing missing, and an hour of a pretend call. Continues within 2 seconds when killed. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
-| Transcripts and speakers | Work on Windows, on a Mac and on the emulator |
+| Transcripts and speakers | Work on Windows, on a Mac and on a real phone. There, 29 minutes became text in 2 minutes, and had speaker labels after 11 |
 | Pictures and names | Work on a real phone and on a Mac, during a recording and afterwards. **Never ran on Windows** |
 | Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. **Nothing has been sent yet**, and nobody has pasted several files into their websites |
 | Local summaries | Work on Windows. On the emulator the engine ran with a tiny model. On a Mac with 16 GB, a 29-minute lecture takes 6 minutes, but the memory gets tight. **Not tried on a phone** |
 | Own models | Works with LM Studio on the PC, including loading and unloading |
-| Phone to computer | Works between the emulator and both the PC and a Mac. **Not tried on real Wi-Fi or Tailscale** |
+| Phone to computer | Works between a real phone and a Mac over a cable, also when the connection breaks in the middle, and between the emulator and the PC. **Not tried on real Wi-Fi or Tailscale** |
 | Relay | Works against a stand-in for Google, from the PC and the emulator, also when the connection keeps failing. **Not tried on Google itself** |
 
 ### Measurements
@@ -105,7 +106,6 @@ The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big on
 4. Set up the relay with a real Google account, and send a recording from school Wi-Fi.
 5. Measure the summary models on the phone, then follow the list in [localModels](../localModels/README.md#what-to-try-next).
 6. Per-course word lists, so technical terms are recognized as they are spoken.
-7. Sign the phone app with one shared key, so that builds from different computers can replace each other.
 
 ## Known limits
 

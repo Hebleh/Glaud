@@ -116,7 +116,7 @@ Meetings also record what the Mac plays, and classes do not. The switch **Includ
   - [ ] The Mac's own speakers
   - [ ] AirPods
   - [ ] A USB headset, if you have one. An earlier version of the library recorded the headset's microphone instead of the other side
-- [ ] **Google Meet**, in the browser you usually use.
+- [ ] **Google Meet**, in the browser you usually use. A pretend call in Chrome worked, see the [results](#results).
 - [ ] **Connect or remove AirPods during a call.** The other side is back in the recording after about a second.
 - [ ] **Another speaker in Zoom.** Glaud records the speaker that is chosen in macOS. If Zoom's own settings use another one, the other side is missing, and the card should say "No sound from this computer yet." Leave Zoom at "Same as System".
 
@@ -292,11 +292,14 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2, on 25 December 2026. Write
 | **No sound coming in** | After about 25 s the Dock icon jumps, and macOS shows no notification if they are off. Nobody has looked at the orange dot yet |
 | **The Mac's own sound** | In the recording of a meeting, also with the volume at zero and muted. In a class recorded in the same minute it is missing, as it should be. **No real call yet** |
 | **An hour of a pretend call** | The muted Mac played a lecture for an hour. All of it is in the recording, always 10 to 20 ms behind the microphone, so nothing drifts apart |
+| **A pretend call in Chrome** | Twice for two minutes, with a pause. The sound went through WebRTC, as in Google Meet, with [a page made for that](../scripts/drive/call.html). The other person is complete in the recording, 0.12 to 0.15 s late, which is the delay of the call. Chrome heard the microphone just as well while Glaud recorded. The Mac was muted, and nobody spoke on this side |
 | **Changing the speaker during a call** | Twice. The other side was back in the recording in less than a second |
+| **A speaker that changes its quality** | As earbuds do when a call opens their microphone. A virtual one went from 48 to 16, 44.1 and back to 48 kHz while a tone played. The other side was missing for 0.4 to 0.5 s each time, and the pitch stayed right. **Not tried with real earbuds** |
 | **Transcripts** | Computer voices only, so real ones will be worse. 65 s: 1.0% of the words wrong up close and 2.9% from far away. 13 minutes: 1.9%. An hour, made of the same 65 seconds 55 times: 0.4%, with nothing missing, and the text was there after 3 minutes. 29 minutes of an old lecture, 34 dB quieter, with echo and noise: 2.4%, one speaker found, as it should be. Speaker labels take longer than the text: 9 more minutes for the hour |
 | **Interrupted transcripts** | A recording comes first, and the transcript goes on afterwards. Killed halfway, it continued where it was and came out the same |
 | **Files for chat apps** | What Java puts on the clipboard, Chrome found only in part: no file with a space in its name, and only one of two. Now Chrome and Safari's engine both get all of them, and a transcript of 30,000 characters as text. Later it turned out that macOS often lost all but the first one or two, because the program that copied them had ended too early. Now it waits until all are there: seven files, six times out of six. **Not tried in the chat apps themselves** |
 | **Pictures** | In the installed app, with the real clipboard: a screenshot file, a HEIC photo and two dropped files went to the right moments. Without a file, a picture goes to the current moment of a running recording. A helper pressed the keys, **not a person** |
+| **45 photos at once** | Dropped onto a class of nearly three hours. All were in their places after 4 s, and ready for a chat app after another second, nine to a sheet. 120 photos filled 4 GB of memory at first, and now half a gigabyte |
 | **Importing** | M4A, MP3, FLAC, MP4 and MOV work |
 | **Updates** | After `scripts/install-mac.sh` had replaced the version in Applications, the microphone and the Mac's sound still worked without a question. When something goes wrong halfway, the old version stays in place |
 | **Installer** for other Macs | Contains the tested app. Nobody has installed it by hand yet |

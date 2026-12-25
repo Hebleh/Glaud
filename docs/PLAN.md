@@ -46,8 +46,8 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | What is kept of a picture | At most 2,560 points wide or high, without anything hidden in it, such as the place | Small enough to send anywhere, and still readable. |
 | Names | Asked for when something is shared without one. Earlier names are offered, those from the same time of the week first | Files are called after the recording, and the same class comes back every week. |
 | Local summaries | One model per device: Gemma 4 E4B on the phone, Ternary Bonsai 27B on computers | Tested against ten others, see [localModels](../localModels/README.md). |
-| Local models are optional | A module of their own, which the app finds when it starts. The app also builds and works without it | Whatever goes wrong there cannot reach a recording or a transcript, and someone else can work on it separately. |
-| Order of work | Recordings, then transcripts, then summaries. A phone gets its transcript back before the computer starts on the summary | A slow or stuck summary never holds up a transcript. |
+| Local models are optional | A module of their own, which the app finds when it is first needed. The app also builds and works without it | Whatever goes wrong there cannot reach a recording or a transcript, and someone else can work on it separately. |
+| Order of work | Recordings, then the text, then speakers, then summaries. A phone gets its text back before the computer goes on with the rest | Telling speakers apart takes three to four times as long as the text, and a slow or stuck summary must never hold it up. |
 | Engine | The official llama.cpp server, packaged and pinned, run as a separate program | Works out of the box on all three, and a crash cannot reach the recording. |
 | Tasks and deadlines | Asked for separately from the summary | Models overlooked a deadline that was mentioned in passing. |
 | Pictures in a local summary | Glaud adds those that the model did not mention, with what was being said | The model is asked to mention them, and left out all three in the first try. |
@@ -61,15 +61,17 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Relay | A script in the user's own Google account, with files encrypted on the device | Free, no server to run, and school Wi-Fi does not block Google. See [RELAY.md](RELAY.md). |
 | If the computer stays away | The phone makes its own transcript after a while. The computer still gets its turn | There is always a transcript to work with. |
 | Processing | Pauses while recording | Recording always gets the device's full attention. |
+| In the background | Two threads at a low priority, unless someone has Glaud in front of them. A phone on battery only writes the text, and a laptop keeps speakers and summaries for the charger too. They also wait while the phone's battery has 38 °C, and everything waits at 42 °C, with a low battery or with power saving. A tap on "Do it now" does not wait | It has to be light, or the phone gets warm, the battery does not last the day, and OxygenOS suggests to restrict Glaud. |
+| Work that has to wait | Android wakes Glaud up on the charger, 15 minutes later at the earliest, and it goes on where it was | By then Android has put the app to sleep or closed it. |
 
 ## Status
 
 | Part | State |
 |---|---|
-| Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone 48 minutes in five recordings, 25 of them in one go while it browsed, played videos, rotated and went offline. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. **Never longer than 25 minutes yet, and no long one with the screen off** |
-| Windows app | Recorded ten minutes as a class and ten as a meeting with a real microphone, to the second. In a minute of a meeting, every sample of the computer's own sound that could be traced was in place. Continues within 2 seconds when killed, and finishes the recording when Windows shuts down. `scripts/check-windows.py` checks most of it without a person. **No real class or call yet** |
-| Mac app | Recorded nearly three hours with nothing missing, and an hour of a pretend call. Continues within 2 seconds when killed. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
-| Transcripts and speakers | Work on Windows, on a Mac and on a real phone. There, 29 minutes became text in 2 minutes, and had speaker labels after 11 |
+| Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone nearly two hours in seven recordings, an hour of them in one go. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. **Never more than half an hour with the screen off yet, and the lighter version has only run on an emulator** |
+| Windows app | Recorded ten minutes as a class and ten as a meeting with a real microphone, to the second. In a minute of a meeting, every sample of the computer's own sound that could be traced was in place. Continues within 2 seconds when killed, and finishes the recording when Windows shuts down. `scripts/check-windows.py` checks most of it without a person. Recording in the tray takes about 1% of one processor core. **No real class or call yet** |
+| Mac app | Earlier version: recorded nearly three hours with nothing missing, and an hour of a pretend call. Continues within 2 seconds when killed. **No real class or call yet**, and nobody has listened to a recording. The new background rules have not been measured on a Mac. What is left is in [MAC.md](MAC.md) |
+| Transcripts and speakers | Work on Windows, on a Mac and on a real phone. Old version on a real phone: 29 minutes became text in 2 minutes, and had speaker labels after 11 |
 | Pictures and names | Work on a real phone, on a Mac and on Windows, during a recording and afterwards |
 | Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On Windows, Chrome and Edge get every file byte for byte, on a page made for that. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
 | Local summaries | Work on Windows. On the emulator the engine ran with a tiny model. On a Mac with 16 GB, a 29-minute lecture takes 6 minutes, but the memory gets tight. **Not tried on a phone** |
@@ -96,6 +98,18 @@ On a MacBook Air with an M3, only computer voices have been measured, which are 
 
 An earlier version of this page said that the first summaries covered the lecture's main points. They had missed the homework: both said that no assignments were mentioned, although the professor had set two. That is why tasks are now asked for separately.
 
+### Light in the background
+
+| | Before | Now |
+|---|---|---|
+| Real phone, transcribing | 3.7 of 8 cores, 27 minutes long. 38 °C, and a warning from OxygenOS | Not measured |
+| Emulated phone, writing the text | Not measured | 1 core, and nothing at all once it is done |
+| Emulated phone on the charger, adding speakers | Not measured | 2 cores |
+| Windows PC, transcribing | 6 cores | 6 while the window is in use, and 2 after closing it |
+| Windows PC, recording | Not measured | 1% of one core |
+
+Recording alone took 2.5% of one core on the real phone. 75 to 80% of the rest was telling speakers apart, because the model looks at every moment ten times. How long the battery lasts can only be measured on a phone that is not plugged in, and nobody has done that yet.
+
 ## Next
 
 The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big ones:
@@ -109,7 +123,7 @@ The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big on
 
 ## Known limits
 
-- **Background recording.** OxygenOS may stop apps even when they follow Android's rules. The app asks for a battery exemption, but only a long test on the phone will tell.
+- **Background recording.** OxygenOS may stop apps even when they follow Android's rules. An hour went well. If it suggests to restrict Glaud, say no, or nothing is recorded once another app is in front.
 - **Restarts.** After a phone restarts, Android requires a tap before the microphone can be used. After a force stop, the app has to be opened.
 - **Updates.** Installing a new version ends a running recording, and continuing it takes a tap.
 - **One microphone.** Android gives it to an answered call, a video being filmed or a voice assistant, and Glaud gets silence until they are done. The other way round, other apps get silence while Glaud records.

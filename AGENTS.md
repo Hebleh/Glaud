@@ -12,7 +12,8 @@ Read `docs/PLAN.md` for decisions and status, and update it when one changes. Se
 
 1. **A recording is never lost**, during a class or afterwards, whatever crashes, fills up or gets killed.
 2. **The transcript**, and handing it or the audio to a chat app.
-3. Everything else. When local models, syncing or the relay fail, the first two must still work.
+3. **It is light in the background.** It must not warm up a phone, drain its battery or slow down a computer. Heavy work goes through `Processor`, which asks `Capacity` first. Measure a change before and after, on a phone with `scripts/measure-load.sh`.
+4. Everything else. When local models, syncing or the relay fail, the first two must still work.
 
 ## Commands
 

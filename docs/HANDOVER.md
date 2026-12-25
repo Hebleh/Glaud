@@ -19,7 +19,7 @@ Neither is merged, because the owner wants to decide that. Both change `shared/s
 
 | Device | What is on it |
 |---|---|
-| Phone | A version built on the PC, from before the fixes below. Only test recordings, which can go |
+| Phone | The version from before the light background work, and **Glaud Trial**, which can go. Only test recordings, which can go too |
 | Mac | The version from before the fixes below. `scripts/install-mac.sh` updates it. No recordings |
 | PC | Nothing installed. `.\gradlew.bat :desktopApp:packageMsi` makes the installer |
 
@@ -29,10 +29,11 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 ### Without anybody
 
-- [ ] **Update the Mac:** `scripts/install-mac.sh`, then `scripts/check-mac.sh`. The fixes below touch what all three apps share, and have not run there.
+- [ ] **Update the Mac:** `scripts/install-mac.sh`, then `scripts/check-mac.sh`. The fixes below touch what all three apps share, and have not run there. Then see whether it is light: macOS ignores Java's thread priorities, and whether Glaud notices that a MacBook is not plugged in was never tried (`Power.kt`).
 
 ### With the owner
 
+- [ ] **The light version on the real phone**, as soon as it is back on the cable: install it, record, and look at `scripts/measure-load.sh` while it writes the text. Then one recording without the cable, for the battery. Tell the owner before anything that warms it up.
 - [ ] **A real class**, with a few photos of the board, on the phone and a computer at the same time.
 - [ ] **A real call** in Zoom or Google Meet, on the PC and on the Mac. [A pretend one](DEVELOPING.md#a-call-without-a-second-person) works on the Mac.
 - [ ] **Press Send once in each chat app**, with a recording that has pictures. Does the answer mention each picture at the right place? Does Gemini follow the instructions inside the PDF? If not, `shareForChat` in `MainActivity.kt` is the place to change.
@@ -66,27 +67,36 @@ These turned up on the PC and the phone, and are only on `pictures`:
 - A picture that the paired computer could not take at first was never sent again.
 - If a virus scanner had a file open at the wrong moment, Glaud could have gone on recording by itself at the next start.
 
+- Transcribing warmed up the phone and drained it. What runs when is now in [PLAN.md](PLAN.md#decisions), under "In the background".
+- Work that became possible during a recording switched the phone's service away from the microphone, and Android may not allow the way back while another app is in front. **`pre-release` still does that.**
+
 ## What was tested
 
-All on 25 December 2026, with recordings of a made-up lecture, computer voices, noise or an empty room.
+Earlier recording tests used recordings of a made-up lecture, computer voices, noise or an empty room.
 
 | Where | What | Result |
 |---|---|---|
-| **PC** (Windows 11) | All automatic tests | 194, of which 3 are skipped because they need a Mac. All pass |
-| | `scripts/check-windows.py`: a crash, opening twice, shutting down, ten ways of adding pictures, handing over to Chrome and Edge, importing, saving notes | All pass |
+| **PC** (Windows 11) | `jvmTest` and `:desktopApp:test`, and the base app alone | All pass. 3 of 218 tests need a Mac |
+| | How much it uses in the background | See [PLAN.md](PLAN.md#light-in-the-background) |
+| | `scripts/check-windows.py`: recording, a crash, opening twice, shutting down, pictures, chat files, imports and saving | All passed. Since the light background work only the recording part has run |
 | | Ten minutes as a class and ten as a meeting, with a real microphone | 600.2 seconds went by and 600.2 are saved, in both. No gaps |
 | | A minute of a meeting while the PC played a known noise | Everything of it that could be told apart from louder sound was in its place, nothing lost or twice |
-| **Phone** (OnePlus, Android 17) | 25 minutes in use: 78 rounds of browsing, videos, maps, photos, rotating, power saving and flight mode | 1,528 seconds went by, 1,530 are saved. Android never muted the microphone |
+| **Phone** (OnePlus 15), before the light background work | An hour in one go, for half of it with the screen off, while a second app transcribed | 3,644 seconds went by and 3,646 are saved. Never muted |
+| | 25 minutes in use: 78 rounds of browsing, videos, maps, photos, rotating, power saving and flight mode | 1,528 seconds went by, 1,530 are saved. Android never muted the microphone |
 | | Pictures while recording: a photo, one from the gallery, a screenshot and one copied in Chrome | All where they belong. Only filming takes the microphone, and Glaud says so |
 | | Transcribing by itself, 29 minutes | Text after 2 minutes, speakers after 11. 99.7% of the words are the same as from the Mac. Up to 2 GB of memory and 43 °C |
 | | The three chat apps, up to the Send button, also with 45 photos | Everything arrives, see the [table](PICTURES.md#what-each-chat-app-gets) |
 | | To the Mac and back, over a cable, also cut off in the middle | Complete to the last byte, with pictures and names |
+| **Emulated phone**, with the light background work | Text on battery with the screen off, then speakers on the charger, unplugged halfway and plugged in again | Goes on where it was, and uses nothing in between. Android woke it only because the test told it to |
+| | Plugged in while it recorded behind another app, with work waiting | Keeps the microphone, and transcribes afterwards |
+| | `scripts/torture-recording.sh`, and five minutes of `scripts/stress-recording.sh` with calls, videos, flight mode and power saving | All good. 304 seconds went by and 307 are saved. Never muted |
 | **Mac** (M3, macOS 26.6.2) | `scripts/check-mac.sh`, adding pictures and handing over in the installed app, and nearly three hours of recording | See [MAC.md](MAC.md#results) |
 | **Relay** | Automatic tests, with a stand-in for Google | Pictures and names arrive, and a picture that fails holds up nothing |
 
 ## What was not tested
 
-- **More than 25 minutes on a real phone, with the screen off.** A test of 75 minutes is running while this is written.
+- **A whole class with the screen off on a real phone.** The longest stretch was half an hour.
+- **The light background work on a real phone and on a Mac**, and how long the battery lasts.
 - **Sending** in a chat app, and what the answer looks like.
 - **Real voices, a real class and a real call**, on any device.
 - **Real Wi-Fi, Tailscale and the relay with Google** itself.

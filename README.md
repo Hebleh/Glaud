@@ -2,7 +2,7 @@
 
 A Plaud-style recorder for hardware you already own. Record a class or meeting on an Android phone, a Mac or a Windows PC. Glaud transcribes it on your own device, then summarizes it with a local model or hands it to Gemini, ChatGPT or Claude.
 
-> **This is a pre-release.** Recording has been tested hard on Windows, on a Mac and on an emulated phone, but only briefly on a real phone, and never in a real class or call. Until you have tried it on your own devices, do not rely on it as your only recorder.
+> **This is a pre-release.** It was tested hard on Windows, on a Mac and on an emulated phone. A real phone recorded nearly two hours, one of them in one go, with nothing missing. It has never been in a real class or call. Until you have tried it on your own devices, do not rely on it as your only recorder.
 
 <p>
   <img src="docs/images/phone-recording.png" height="300" alt="Glaud on a phone while it records, with buttons to mark a moment, pause and stop">

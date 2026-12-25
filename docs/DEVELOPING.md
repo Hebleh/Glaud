@@ -28,7 +28,7 @@ Android only replaces an app with one that has the same key. Every computer make
 
 | Command | What it covers | Time |
 |---|---|---|
-| `gradlew jvmTest :desktopApp:test` | Everything except the large models. Draws each screen to `desktopApp/build/screens` | 1 min |
+| `gradlew jvmTest :desktopApp:test --parallel` | Everything except the large models. Draws each screen to `desktopApp/build/screens` | 1 min |
 | The same with `-PlocalModels=false` | The base app on its own, as it is when local models are left out | 1 min |
 | `node --test relay/test/*.test.mjs` | The relay script, against a stand-in for Google | 1 s |
 | `gradlew modelTest` | Real speech and language models. Set `GLAUD_LONG=1` to add a 13-minute class | 2 min, or 6 with the long class |
@@ -36,8 +36,9 @@ Android only replaces an app with one that has the same key. Every computer make
 | `scripts/torture-recording.sh emulator-5554` | Kills, crashes, restarts and fills up an emulator while it records | 3 min |
 | `scripts/stress-recording.sh <serial> 10` | Records while the phone browses, plays videos, rotates, goes offline and more, then checks that nothing is missing. **Safe on a real phone** | 10 min, or what you ask for |
 | `scripts/stress-recording.sh <serial> 0 75` | The same for a phone that lies there for 75 minutes with the screen off, which is when phones stop apps | 75 min |
+| `scripts/measure-load.sh <serial> 20` | Shows how much of the processor Glaud uses on a phone, thread by thread. Only looks, so it is **safe on a real phone** | as long as you ask for |
 | `scripts/check-mac.sh` | Builds the Mac app, then has it record silence while it is killed, asked to quit and opened twice. Only on a Mac | 1 min |
-| `python scripts/check-windows.py` | The same for the Windows app, and also pastes and drops pictures, hands files to Chrome and Edge, and imports and saves. Only on Windows | 4 min, or 1 min without the building |
+| `python scripts/check-windows.py` | The same for the Windows app. Also measures how much it uses in the background, pastes and drops pictures, hands files to Chrome and Edge, and imports and saves. Only on Windows | 4 min, or 1 min without the building |
 
 `connectedDebugAndroidTest` uninstalls the app when it finishes, **which deletes its recordings**. The torture script wipes the app's data, and refuses to run on a real phone. Use an emulator for both.
 
@@ -145,7 +146,8 @@ What only concerns Macs is in [MAC.md](MAC.md#testing-without-a-person).
 | Computer sound, and restarting after a crash | `native/capture`, a small Rust program. On a Mac it is built from `native/capture/macos`, with a newer version of its library |
 | Pictures, names and what each chat app gets | `shared/.../picture` and more, all listed in [PICTURES.md](PICTURES.md#in-the-code) |
 | Speech and speakers | `shared/.../speech` |
-| What is done when, one thing at a time | `Processor.kt`. Recordings come first, then transcripts, then summaries |
+| What is done when, one thing at a time | `Processor.kt`. Recordings come first, then the text, then speakers, then summaries |
+| How much may run in the background | `Capacity.kt` has the rules, `PhoneCapacity.kt` watches the phone, `DesktopApp.kt` and `Power.kt` the computer |
 | What chat apps are asked, and finding passages for a question | `shared/.../prompt` |
 | Summaries on the device | [`localModels/`](../localModels/README.md). The app finds it through `LocalModels.kt` |
 | Sending to another device | `shared/.../sync`: `Sender.kt` and `Mailbox.kt` for both, `Receiver.kt` and `SyncServer.kt` on computers. The script is in `relay/`, see [RELAY.md](RELAY.md) |

@@ -35,6 +35,7 @@ import app.glaud.ui.Tab
 import java.awt.Color
 import java.awt.Desktop
 import java.awt.RenderingHints
+import java.awt.Taskbar
 import java.awt.desktop.AppReopenedListener
 import java.awt.geom.Ellipse2D
 import java.awt.image.BufferedImage
@@ -152,7 +153,10 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
             app.glaud.finished.collect { tray.sendNotification(Notification(it.recording.title, it.message)) }
         }
         LaunchedEffect(Unit) {
-            app.alerts.collect { (title, text) -> tray.sendNotification(Notification(title, text, Notification.Type.Warning)) }
+            app.alerts.collect {
+                tray.sendNotification(Notification(it.title, it.text, Notification.Type.Warning))
+                jumpInDock(untilOpened = it.urgent)
+            }
         }
         LaunchedEffect(Unit) {
             if (continued) tray.sendNotification(Notification("Glaud had to restart", "Your recording is running again.", Notification.Type.Warning))
@@ -201,6 +205,13 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                 }
             }
         }
+    }
+}
+
+/** Only on a Mac. Notifications can be off there or hidden by a Focus, and macOS asks only once whether an app may send any. */
+private fun jumpInDock(untilOpened: Boolean) = attempt {
+    if (Taskbar.isTaskbarSupported() && Taskbar.getTaskbar().isSupported(Taskbar.Feature.USER_ATTENTION)) {
+        Taskbar.getTaskbar().requestUserAttention(true, untilOpened)
     }
 }
 

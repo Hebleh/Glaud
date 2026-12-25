@@ -73,14 +73,15 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         private set
     private val sendNow = Channel<Unit>(Channel.CONFLATED)
     private val exports = File(root, "exports")
-    private val _alerts = MutableSharedFlow<Pair<String, String>>(replay = 1)
+    /** What cannot wait until someone opens the window. It is [urgent] if sound is being lost, or soon will be. */
+    class Alert(val title: String, val text: String, val urgent: Boolean)
 
-    /** Titles and texts of what cannot wait until someone opens the window. */
+    private val _alerts = MutableSharedFlow<Alert>(replay = 1)
     val alerts = _alerts.asSharedFlow()
 
-    private fun alert(title: String, text: String) {
+    private fun alert(title: String, text: String, urgent: Boolean = true) {
         model.message = text
-        scope.launch { _alerts.emit(title to text) }
+        scope.launch { _alerts.emit(Alert(title, text, urgent)) }
     }
 
     init {
@@ -89,7 +90,9 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
             val silence = "No sound is coming in. Check the microphone, and whether this computer lets Glaud use it."
             val permission = if (CaptureHelper.isMac) " Also check that Glaud is on under System Settings, Privacy & Security, Screen & System Audio Recording." else ""
             val computerSilence = "This computer has been silent. If you can hear a call, play it through the speakers, so that the microphone picks it up.$permission"
-            val watch = RecordingWatch(silenceMs = 20_000, silence, computerSilence, freeBytes = { root.usableSpace }, alert = ::alert)
+            val watch = RecordingWatch(silenceMs = 20_000, silence, computerSilence, freeBytes = { root.usableSpace }) { title, text ->
+                alert(title, text, urgent = text != computerSilence) // which is normal in a meeting without a call
+            }
             while (true) {
                 watch.check(glaud.recorder.live.value)
                 delay(1_000)

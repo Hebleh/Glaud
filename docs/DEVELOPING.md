@@ -37,7 +37,7 @@ Android only replaces an app with one that has the same key. Every computer make
 | `scripts/stress-recording.sh <serial> 10` | Records while the phone browses, plays videos, rotates, goes offline and more, then checks that nothing is missing. **Safe on a real phone** | 10 min, or what you ask for |
 | `scripts/stress-recording.sh <serial> 0 75` | The same for a phone that lies there for 75 minutes with the screen off, which is when phones stop apps | 75 min |
 | `scripts/check-mac.sh` | Builds the Mac app, then has it record silence while it is killed, asked to quit and opened twice. Only on a Mac | 1 min |
-| `python scripts/check-windows.py` | The same for the Windows app, and also pastes and drops pictures, hands files to Chrome and Edge, and imports and saves. Only on Windows | 4 min, or half a minute without the building |
+| `python scripts/check-windows.py` | The same for the Windows app, and also pastes and drops pictures, hands files to Chrome and Edge, and imports and saves. Only on Windows | 4 min, or 1 min without the building |
 
 `connectedDebugAndroidTest` uninstalls the app when it finishes, **which deletes its recordings**. The torture script wipes the app's data, and refuses to run on a real phone. Use an emulator for both.
 

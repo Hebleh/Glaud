@@ -67,11 +67,11 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Part | State |
 |---|---|
 | Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone 48 minutes in five recordings, 25 of them in one go while it browsed, played videos, rotated and went offline. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. **Never longer than 25 minutes yet, and no long one with the screen off** |
-| Windows app | Continues within 2 seconds when killed while recording. **No live microphone or full call recorded yet** |
+| Windows app | Recorded ten minutes as a class and ten as a meeting with a real microphone, to the second. In a minute of a meeting, every sample of the computer's own sound that could be traced was in place. Continues within 2 seconds when killed, and finishes the recording when Windows shuts down. `scripts/check-windows.py` checks most of it without a person. **No real class or call yet** |
 | Mac app | Recorded nearly three hours with nothing missing, and an hour of a pretend call. Continues within 2 seconds when killed. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
 | Transcripts and speakers | Work on Windows, on a Mac and on a real phone. There, 29 minutes became text in 2 minutes, and had speaker labels after 11 |
-| Pictures and names | Work on a real phone and on a Mac, during a recording and afterwards. **Never ran on Windows** |
-| Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. **Nothing has been sent yet**, and nobody has pasted several files into their websites |
+| Pictures and names | Work on a real phone, on a Mac and on Windows, during a recording and afterwards |
+| Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On Windows, Chrome and Edge get every file byte for byte, on a page made for that. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
 | Local summaries | Work on Windows. On the emulator the engine ran with a tiny model. On a Mac with 16 GB, a 29-minute lecture takes 6 minutes, but the memory gets tight. **Not tried on a phone** |
 | Own models | Works with LM Studio on the PC, including loading and unloading |
 | Phone to computer | Works between a real phone and a Mac over a cable, also when the connection breaks in the middle, and between the emulator and the PC. **Not tried on real Wi-Fi or Tailscale** |
@@ -101,8 +101,8 @@ An earlier version of this page said that the first summaries covered the lectur
 The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big ones:
 
 1. Record a whole class on the OnePlus 15 while using other apps, with a few photos of the board. Done when it has no gaps, and a chat app has put every picture in the right place.
-2. Try everything from the Mac on Windows, above all pasting pictures.
-3. Do what is left in [MAC.md](MAC.md), including a call.
+2. Do what is left in [MAC.md](MAC.md), including a call.
+3. Pair the phone with a computer over real Wi-Fi, and over Tailscale.
 4. Set up the relay with a real Google account, and send a recording from school Wi-Fi.
 5. Measure the summary models on the phone, then follow the list in [localModels](../localModels/README.md#what-to-try-next).
 6. Per-course word lists, so technical terms are recognized as they are spoken.

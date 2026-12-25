@@ -56,7 +56,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 
 | Part | State |
 |---|---|
-| Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. **On a real phone only 6 minutes so far**, with nothing missing |
+| Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. **On a real phone only 10 minutes so far**, with nothing missing, not even after a force stop |
 | Windows app | Continues within 2 seconds when killed while recording. **No live microphone or full call recorded yet** |
 | Mac app | Recorded nearly three hours with nothing missing, and an hour of a pretend call. Continues within 2 seconds when killed. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
 | Transcripts and speakers | Work on Windows, on a Mac and on the emulator |

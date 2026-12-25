@@ -5,7 +5,7 @@
 #
 # Made for real phones: it needs no root, installs and deletes nothing, and puts every setting back. Install Glaud and
 # allow it to use the microphone first, then unlock the phone and leave it alone until this is done. It opens public
-# pages in the browser, with the sound off, and leaves one recording behind. On an emulator it also gets a call.
+# pages in the browser, with the sound off, and leaves a tab and a recording behind. On an emulator it also gets a call.
 set -u
 export MSYS_NO_PATHCONV=1 # stops Git Bash from rewriting Android paths
 
@@ -24,7 +24,8 @@ copies() { phone "content query --uri content://media/external/audio/media --pro
 microphone() { phone dumpsys audio | grep 'pack:app.glaud' | grep -E 'rec (start|update|stop)'; }
 tile() { phone "cmd statusbar expand-settings; sleep 1.5; cmd statusbar click-tile $TILE; sleep 1; cmd statusbar collapse"; }
 
-page() { phone "am start -a android.intent.action.VIEW -d '$1' >/dev/null 2>&1"; sleep "${2:-5}"; }
+# The browser shows all pages that name the same sender in one tab, so that this does not leave dozens behind.
+page() { phone "am start -a android.intent.action.VIEW -d '$1' --es com.android.browser.application_id app.glaud.test >/dev/null 2>&1"; sleep "${2:-5}"; }
 scroll() { for _ in 1 2 3 4; do phone input swipe $((width / 2)) $((height * 7 / 10)) $((width / 2)) $((height * 3 / 10)) 220; sleep 0.6; done; }
 
 reading() { for site in en.wikipedia.org/wiki/Glycolysis www.nasa.gov developer.mozilla.org/en-US/docs/Web www.gutenberg.org; do page "https://$site"; scroll; done; }

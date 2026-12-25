@@ -22,7 +22,7 @@ import javax.swing.SwingUtilities;
  *   click <text>   on the first thing with this text in it
  *   type <text>    into the field that has the focus
  *   key V          together with Cmd on a Mac, and Ctrl elsewhere
- *   drop           what is on the clipboard, as if someone had dragged it onto the window
+ *   drop <folder>  all files in it, as if someone had dragged them onto the window. Without a folder, what is on the clipboard
  *   nobrowser      from now on, only note which page would have been opened
  */
 public class Driver {
@@ -90,7 +90,7 @@ public class Driver {
                     for (KeyListener listener : into.getKeyListeners()) if (id == KeyEvent.KEY_PRESSED) listener.keyPressed(event); else listener.keyReleased(event);
                 });
             }
-            case "drop" -> drop(first(all, c -> c.getDropTarget() != null).getDropTarget(), Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null));
+            case "drop" -> drop(first(all, c -> c.getDropTarget() != null).getDropTarget(), text.isEmpty() ? Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null) : filesIn(text));
             case "nobrowser" -> {
                 var peer = Desktop.class.getDeclaredField("peer");
                 peer.setAccessible(true);
@@ -138,16 +138,27 @@ public class Driver {
         });
     }
 
+    private static Transferable filesIn(String folder) {
+        List<File> files = Arrays.stream(Objects.requireNonNull(new File(folder).listFiles())).sorted().toList();
+        return new Transferable() {
+            @Override public DataFlavor[] getTransferDataFlavors() { return new DataFlavor[] {DataFlavor.javaFileListFlavor}; }
+            @Override public boolean isDataFlavorSupported(DataFlavor flavor) { return flavor.equals(DataFlavor.javaFileListFlavor); }
+            @Override public Object getTransferData(DataFlavor flavor) { return files; }
+        };
+    }
+
     private static void drop(DropTarget target, Transferable what) throws Exception {
         Point at = new Point(400, 300);
         int copy = DnDConstants.ACTION_COPY;
         SwingUtilities.invokeAndWait(() -> {
-            target.dragEnter(new DropTargetDragEvent(target.getDropTargetContext(), at, copy, copy) {
+            DropTargetDragEvent drag = new DropTargetDragEvent(target.getDropTargetContext(), at, copy, copy) {
                 @Override public Transferable getTransferable() { return what; }
                 @Override public DataFlavor[] getCurrentDataFlavors() { return what.getTransferDataFlavors(); }
                 @Override public void acceptDrag(int action) { }
                 @Override public void rejectDrag() { log.println("  refused"); }
-            });
+            };
+            target.dragEnter(drag);
+            target.dragOver(drag); // only now does the window look what is under it
             target.drop(new DropTargetDropEvent(target.getDropTargetContext(), at, copy, copy) {
                 @Override public Transferable getTransferable() { return what; }
                 @Override public DataFlavor[] getCurrentDataFlavors() { return what.getTransferDataFlavors(); }

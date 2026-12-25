@@ -239,15 +239,13 @@ class ScreensTest {
     private fun prepareExport(name: String): File {
         val folders = ArrayList<File>()
         val prepared = CountDownLatch(1)
-        val copyFiles = DesktopApp::class.java.getDeclaredMethod("copyFiles", ChatApp::class.java, Function1::class.java)
-        copyFiles.isAccessible = true
         val prepare: (File) -> List<File> = { folder ->
             folders += folder
             File(folder, name).writeText(name)
             prepared.countDown()
             error("stop before the real clipboard and browser")
         }
-        copyFiles.invoke(app, ChatApp.Gemini, prepare)
+        app.copyFiles(ChatApp.Gemini, prepare)
         assertTrue(prepared.await(5, TimeUnit.SECONDS))
         return folders.single()
     }
@@ -257,11 +255,13 @@ class ScreensTest {
         val exports = File(root, "exports")
         val old = File(exports, (System.currentTimeMillis() - 2 * 60 * 60 * 1_000).toString()).apply { mkdirs() }
         File(old, "old.txt").writeText("old")
+        val oldFile = File(exports, "old-transcript.txt").apply { writeText("old") }
         val first = prepareExport("first.txt")
         val second = prepareExport("second.txt")
         assertTrue(File(first, "first.txt").exists())
         assertTrue(File(second, "second.txt").exists())
         assertFalse(old.exists())
+        assertFalse(oldFile.exists())
     }
 
     private fun pictureLines(text: String) = text.lines().count { pictureIn(it) != null }

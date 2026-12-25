@@ -329,7 +329,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     private fun clearOldExports() {
         val cutoff = System.currentTimeMillis() - 60 * 60 * 1_000
         exports.listFiles().orEmpty()
-            .filter { it.isDirectory && it.name.toLongOrNull()?.let { stamp -> stamp < cutoff } == true }
+            .filter { (it.name.toLongOrNull() ?: 0) < cutoff }
             .forEach { it.deleteRecursively() }
     }
 
@@ -343,7 +343,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     }
 
     /** Puts files on the clipboard, because a web page cannot be handed a file directly. */
-    private fun copyFiles(app: ChatApp, prepare: (File) -> List<File>) {
+    internal fun copyFiles(app: ChatApp, prepare: (File) -> List<File>) {
         scope.launch(Dispatchers.IO) {
             try {
                 val folder = newExportFolder()

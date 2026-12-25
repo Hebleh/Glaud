@@ -69,8 +69,10 @@ data class Recording(
     val isUnnamed: Boolean get() = title.endsWith(Library.defaultTitle(kind, Instant.ofEpochMilli(createdAtMs)))
 
     /** What to call a file that is made from it. Classes tend to have the same name every week. */
-    val fileName: String get() {
-        val shortTitle = title.take(60).dropLastWhile { it.code in 0xD800..0xDBFF }.trimEnd(' ')
+    val fileName: String
+    get() {
+        // Windows refuses paths that are too long.
+        val shortTitle = title.take(60).dropLastWhile(Char::isHighSurrogate).trimEnd(' ')
         return if (isUnnamed) shortTitle else "$shortTitle, ${FILE_DATE.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(createdAtMs))}"
     }
 }

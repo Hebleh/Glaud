@@ -76,5 +76,5 @@ tasks.register<JavaExec>("evaluate") {
     classpath(jvmTest.map { it.classpath })
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(libs.versions.jdk.get().toInt()) }
     jvmArgs("--enable-native-access=ALL-UNNAMED")
-    systemProperty("glaud.models", rootProject.file("models").path)
+    systemProperty("glaud.models", findProperty("models")?.toString() ?: rootProject.file("models").path)
 }

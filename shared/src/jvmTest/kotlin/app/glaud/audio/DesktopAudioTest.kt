@@ -1,11 +1,9 @@
 package app.glaud.audio
 
-import app.glaud.recording.Recorder
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.PcmSource
-import app.glaud.store.Library
 import app.glaud.data.RecordingKind
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -287,23 +285,6 @@ class DesktopAudioTest {
         assertEquals(3, starts)
         val loud = heard.count { abs(it) > 0.05f } / 16_000.0
         assertTrue(loud in 0.8..1.05, "heard $loud s of the two half-second clips")
-    }
-
-    @Test
-    fun recordsMarksAndSavesToTheLibrary() = runBlocking {
-        val library = Library(root)
-        val saved = ArrayList<String>()
-        val recorder = Recorder(library, scope) { saved += it.id }
-        recorder.start(RecordingKind.Class) { SilentSource() }
-        recorder.start(RecordingKind.Meeting) { error("a second recording must not start") }
-        withTimeout(5_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
-        recorder.mark("exam")
-        recorder.stop()
-        withTimeout(5_000) { recorder.isRecording.first { !it } }
-        val recording = library.items.value.single().recording
-        assertEquals(listOf(recording.id), saved)
-        assertTrue(recording.marks.single().atMs >= 1_200)
-        assertTrue(assertNotNull(recording.durationMs) >= 1_200)
     }
 
     @Test

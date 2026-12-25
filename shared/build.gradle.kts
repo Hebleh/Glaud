@@ -72,7 +72,7 @@ tasks.register<Test>("modelTest") {
 
 // Scores the transcript of a real recording: gradlew :shared:evaluate --args="..." (see docs/DEVELOPING.md).
 tasks.register<JavaExec>("evaluate") {
-    mainClass = "app.glaud.eval.EvaluateKt"
+    mainClass = "app.glaud.speech.EvaluateKt"
     classpath(jvmTest.map { it.classpath })
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(libs.versions.jdk.get().toInt()) }
     jvmArgs("--enable-native-access=ALL-UNNAMED")

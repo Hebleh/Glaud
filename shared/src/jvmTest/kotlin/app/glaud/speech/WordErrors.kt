@@ -1,4 +1,4 @@
-package app.glaud.eval
+package app.glaud.speech
 
 private val NUMBERS = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
 private val FILLERS = setOf("um", "uh", "hmm", "mm", "mmhmm", "uhhuh", "ah", "er", "eh")

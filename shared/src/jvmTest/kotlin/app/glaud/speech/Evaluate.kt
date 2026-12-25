@@ -1,4 +1,4 @@
-package app.glaud.eval
+package app.glaud.speech
 
 import app.glaud.data.Transcript
 import app.glaud.audio.OggOpusReader

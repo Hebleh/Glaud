@@ -132,7 +132,7 @@ class Library(val root: File) {
     /** Remembers which recording is running, so that it can be continued if the app dies. */
     fun setActive(id: String?) {
         interrupted = null
-        if (id == null) activeFile.delete() else activeFile.writeAtomically(id)
+        if (id == null) activeFile.deletePatiently() else activeFile.writeAtomically(id)
     }
 
     /** Sets aside enough room for about two more hours of audio, for when the storage fills up during a class. */

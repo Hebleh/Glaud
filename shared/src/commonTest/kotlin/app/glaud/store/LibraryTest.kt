@@ -6,6 +6,7 @@ import app.glaud.Transcript
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import java.io.File
+import java.io.FileInputStream
 import java.nio.file.Files
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
@@ -70,6 +71,26 @@ class LibraryTest {
         library.update(id) { it.copy(title = "Biology 101") }
         release.join()
         assertEquals("Biology 101", Library(root).get(id)?.title)
+    }
+
+    @Test
+    fun activeMarkerWaitsForAWindowsLock() {
+        val library = Library(root)
+        library.setActive(library.create(RecordingKind.Class).id)
+        val open = FileInputStream(library.activeFile)
+        root.setWritable(false)
+        val release = thread {
+            Thread.sleep(300)
+            open.close()
+            root.setWritable(true)
+        }
+        try {
+            library.setActive(null)
+        } finally {
+            release.join()
+            root.setWritable(true)
+        }
+        assertTrue(!library.activeFile.exists())
     }
 
     @Test

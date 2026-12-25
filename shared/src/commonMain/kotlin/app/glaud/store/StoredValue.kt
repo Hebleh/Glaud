@@ -41,9 +41,23 @@ internal fun File.writeAtomically(content: ByteArray) {
         it.fd.sync() // otherwise a dead battery can leave an empty file under the final name
     }
     // Windows refuses while anything has the file open, such as a virus scanner or Glaud itself. That passes within moments.
+    patiently {
+        Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+}
+
+internal fun File.deletePatiently() {
+    try {
+        patiently { Files.deleteIfExists(toPath()) }
+    } catch (_: FileSystemException) {
+        // The recording is already saved; do not turn a cleanup failure into a recording error.
+    }
+}
+
+private fun patiently(block: () -> Unit) {
     for (attempt in 1..MOVE_ATTEMPTS) {
         try {
-            Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            block()
             return
         } catch (e: FileSystemException) {
             if (attempt == MOVE_ATTEMPTS) throw e

@@ -131,6 +131,20 @@ class SyncTest {
     }
 
     @Test
+    fun textGoesBackWhileSpeakersAreStillRunning() {
+        val id = computer.create(RecordingKind.Class).id
+        computer.update(id) { it.copy(durationMs = 1_000) }
+        val text = Transcript(listOf(Segment(0, 1_000, "Words so far")))
+        computer.saveTranscript(id, text)
+        val paused = Processor(computer, MutableStateFlow(true), scope, { _, _, _, _, _ -> text }) { models }
+        paused.enqueue(id, Step.Transcribe)
+        val result = Receiver(computer, paused).result(id)
+        assertFalse(result!!.done)
+        assertEquals(text, result.transcript)
+        paused.cancel(id)
+    }
+
+    @Test
     fun picturesAndNewNamesTravelAlong() = runBlocking {
         val id = recordOnPhone(2)
         val board = phone.addPicture(id, byteArrayOf(1, 2, 3), "jpg", atMs = 1_000, takenAtMs = 5)

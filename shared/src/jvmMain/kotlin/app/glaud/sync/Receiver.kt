@@ -104,7 +104,7 @@ class Receiver(private val library: Library, private val processor: Processor) {
     fun result(id: String): RemoteResult? {
         val job = processor.jobs.value.find { it.recordingId == id }
         val recording = library.get(id) ?: return null
-        if (recording.durationMs == null || job?.step == Step.Transcribe) return RemoteResult(done = false)
+        if (recording.durationMs == null) return RemoteResult(done = false)
         val transcript = library.transcript(id)
         val done = job == null && (transcript != null || recording.error != null)
         return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError) else RemoteResult(done, transcript)

@@ -44,7 +44,6 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
-            implementation(libs.coroutines.core)
         }
         jvmTest.dependencies {
             runtimeOnly(libs.sherpa.native.windows)

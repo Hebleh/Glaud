@@ -4,7 +4,7 @@ Plaud-style recorder. An Android phone, a Mac or a Windows PC records, transcrib
 
 Read `docs/PLAN.md` for decisions and status, and update it when one changes. Setup and tests are in `docs/DEVELOPING.md`.
 
-**On a Mac, start with `docs/MAC.md`.** Nobody has run the Mac app yet, and it has a known bug that keeps it from recording. That page lists everything that is left to do.
+**On a Mac, start with `docs/MAC.md`.** It has the automatic checks, how to test without a person, and what still needs one.
 
 ## What matters most
 
@@ -25,6 +25,8 @@ On Windows. On a Mac, use `./gradlew`.
 - Build everything: `.\gradlew.bat jvmTest :desktopApp:test :androidApp:assembleRelease :desktopApp:createDistributable`
 - Run the desktop app: `.\gradlew.bat :desktopApp:run`
 - Install on a phone: `.\gradlew.bat :androidApp:installRelease`
+- Check the Mac app: `scripts/check-mac.sh`
+- Install on a Mac, or update: `scripts/install-mac.sh`
 
 **Never run `connectedDebugAndroidTest` on a phone that has real recordings on it.** It uninstalls the app, which deletes them. For the same reason, never uninstall Glaud to get around a signature error. Do not install a new version while the phone is recording either, because Android stops the old one.
 

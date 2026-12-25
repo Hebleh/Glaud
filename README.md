@@ -2,7 +2,7 @@
 
 A Plaud-style recorder for hardware you already own. Record a class or meeting on an Android phone, a Mac or a Windows PC. Glaud transcribes it on your own device, then summarizes it with a local model or hands it to Gemini, ChatGPT or Claude.
 
-> **This is a pre-release.** Recording has been tested hard on Windows and on an emulated phone, but not yet on a real phone or a Mac. Until you have tried it on your own devices, do not rely on it as your only recorder.
+> **This is a pre-release.** Recording has been tested hard on Windows, on a Mac and on an emulated phone, but only briefly on a real phone, and never in a real class or call. Until you have tried it on your own devices, do not rely on it as your only recorder.
 
 <p>
   <img src="docs/images/phone-recording.png" height="300" alt="Glaud on a phone while it records, with buttons to mark a moment, pause and stop">
@@ -30,7 +30,7 @@ There are no downloads yet, so you build it yourself. [Set up your computer](CON
 |---|---|---|
 | Phone | `.\gradlew.bat :androidApp:installRelease` | Installs on a phone connected with USB debugging on. Needs Android 14 |
 | Windows | `.\gradlew.bat :desktopApp:packageMsi` | Installer in `desktopApp/build/compose/binaries` |
-| Mac | `./gradlew :desktopApp:packageDmg` | Disk image in the same folder. Has to be run on a Mac with an Apple chip and macOS 14.6. **Read [docs/MAC.md](docs/MAC.md) first** |
+| Mac | `scripts/install-mac.sh` | Puts Glaud into Applications, also as an update. Needs an Apple chip and macOS 14.6. An installer for other Macs is in [docs/MAC.md](docs/MAC.md#1-install-it) |
 
 ## First steps
 
@@ -71,7 +71,7 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to get started and how we work
 - [docs/PLAN.md](docs/PLAN.md): decisions, status and what comes next
 - [docs/DEVELOPING.md](docs/DEVELOPING.md): setup, tests and how the parts fit
-- [docs/MAC.md](docs/MAC.md): what is left to do on a Mac
+- [docs/MAC.md](docs/MAC.md): installing and testing on a Mac, and what is left to do there
 - [localModels](localModels/README.md): which models were tested, and how they did
 
 ## Built on

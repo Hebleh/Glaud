@@ -6,8 +6,6 @@
 # Runs the tests, builds the app, and has it record while it is killed, asked to quit and opened twice. It records
 # silence into a folder of its own, so it touches neither the microphone nor your recordings. Quit Glaud first. macOS may
 # ask whether your terminal may record this Mac's sound and control Glaud. Allow both.
-#
-# Written on a PC, and not run on a Mac yet. When a check fails, make sure that the check itself is right.
 set -u
 cd "$(dirname "$0")/.."
 

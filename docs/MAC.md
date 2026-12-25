@@ -1,6 +1,6 @@
 # Finishing Glaud on a Mac
 
-**Glaud works on a Mac, but has not been in a real class or call yet.** Nearly everything that a Mac can test without anybody speaking, listening or carrying it around is done, see [Results](#results). Only pasting has not been tried again with the newest version. This page has what is left, in the order to do it. Tick things off as you go, and write down what you find.
+**Glaud works on a Mac, but has not been in a real class or call yet.** Everything that a Mac can test without anybody speaking, listening or carrying it around is done, see [Results](#results). This page has what is left, in the order to do it. Tick things off as you go, and write down what you find.
 
 | Step | What |
 |---|---|
@@ -237,6 +237,8 @@ Add `-Dglaud.fakeMicrophone=1` after the folder to record silence instead of the
 
 **Press buttons in the installed app.** A helper can do that from the inside, see [DEVELOPING.md](DEVELOPING.md#trying-the-installed-app-without-a-person). It can also close the window, and read what the icon in the menu bar says.
 
+**Copy and paste in a browser.** This takes the real clipboard, so ask first, and empty it afterwards. Start Chrome with a profile of its own and `--remote-debugging-pipe`. `Input.dispatchKeyEvent` with the command `paste` pastes into a page. With `copy`, on a page that is nothing but a picture, it does the same as **Copy image**. For Safari's engine, a few lines of Swift show a `WKWebView`. It takes the action `paste:`, and its menu has the item `WKMenuItemIdentifierCopyImage`.
+
 **Measure how light it is.** This shows the share of one processor core and the energy over 45 seconds. Wait until a recording has run for a minute, because it takes more until Java has warmed up:
 
 ```bash
@@ -251,6 +253,7 @@ top -l 2 -s 45 -pid "$(pgrep -f Glaud.app/Contents/MacOS/Glaud)" -stats command,
 **What already cost time**
 
 - A check only proves something if it can fail. Break the code once and see it fail. One check here kept passing because it looked at old results.
+- While a second copy of Glaud runs with a folder of its own, opening Glaud can bring up that copy. Tell the person, and look for their recordings before you delete the folder.
 - `open` gives Glaud its own permissions. The program inside the app, `./gradlew :desktopApp:run` and the call recorder by itself use the permissions of whatever started them, which is you.
 - Whatever is set with `launchctl setenv` ends up in every app that is opened meanwhile, also your own. `open --env` only reaches the one.
 - jpackage signs again when it makes the installer, without the entitlements, and Gradle's copying takes away the right to run from the helper programs. `desktopApp/build.gradle.kts` puts both right.
@@ -298,7 +301,9 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 | **Words** | Computer voices only, so real ones will be worse. 65 s: 1.0% wrong up close, and 2.4% from far away. 13 minutes from far away: 1.6%. 29 minutes of an old lecture, 34 dB quieter, with echo and noise: 2.4%. An hour, made of the same 65 seconds 55 times: 0.4%, with nothing missing |
 | **Speakers** | One in each of these lectures, as it should be. In a made-up talk between two voices, both were found, and 96% of the words went to the right one. With four voices, two women who sound alike became one person, and 85% of the words went to the right one, up close and from far away |
 | **The window** | Closed during a recording and opened again: the time goes on and is right. While it is closed and no sound comes in, the icon in the menu bar says so and has an orange dot. That was read from inside the app, **nobody has looked at it**. The level has not been checked |
-| **Pictures** | Dropped on the window while it recorded: a HEIC photo, a JPEG, two screenshots and a formula without a background. All went to the right second, the formula is on white, no place or other hidden data is left, and the same ones again were recognized. **Not tried again:** pasting, and a picture copied in a browser |
+| **Pictures** | Dropped on the window while it recorded: a HEIC photo, a JPEG, two screenshots and a formula without a background. All went to the right second, the formula is on white, no place or other hidden data is left, and the same ones again were recognized. |
+| **Pasting pictures** | With the real clipboard. As files, a HEIC photo, a screenshot, and three at once went to the right second of a lecture from the day before. Without a file, a picture goes to the current moment of a running recording, within a second: a screenshot, and photos and formulas copied in Chrome and in Safari's engine, also out of web apps. Formulas without a background are on white. Cells of a spreadsheet and plain text are not taken for pictures. What Firefox copies was only imitated |
+| **Text and files for chat apps** | Copied in the installed app, and pasted into a page made for that, in Chrome 159 and in Safari's engine. The text of three hours, 189,000 characters, arrived whole. So did ten files at once, 8 out of 8 times, and five with 56 MB of sound, 3 out of 3 times. All of it is still there after Glaud has been closed. **Not tried in Safari itself, or in the chat apps** |
 
 ### Earlier versions
 
@@ -322,8 +327,6 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 | **Changing the speaker during a call** | Twice. The other side was back in the recording in less than a second |
 | **A speaker that changes its quality** | As earbuds do when a call opens their microphone. A virtual one went from 48 to 16, 44.1 and back to 48 kHz while a tone played. The other side was missing for 0.4 to 0.5 s each time, and the pitch stayed right. **Not tried with real earbuds** |
 | **Interrupted transcripts** | A recording comes first, and the transcript goes on afterwards. Killed halfway, it continued where it was and came out the same |
-| **Files for chat apps** | What Java puts on the clipboard, Chrome found only in part: no file with a space in its name, and only one of two. Now Chrome and Safari's engine both get all of them, and a transcript of 30,000 characters as text. Later it turned out that macOS often lost all but the first one or two, because the program that copied them had ended too early. Now it waits until all are there: seven files, six times out of six. **Not tried in the chat apps themselves** |
-| **Pasting pictures** | In the installed app, with the real clipboard: a screenshot file and a HEIC photo went to the right moments. Without a file, a picture goes to the current moment of a running recording. A helper pressed the keys, **not a person** |
 | **45 photos at once** | Dropped onto a class of nearly three hours. All were in their places after 4 s, and ready for a chat app after another second, nine to a sheet. 120 photos filled 4 GB of memory at first, and now half a gigabyte |
 | **Importing** | M4A, MP3, FLAC, MP4 and MOV work |
 | **Updates** | After `scripts/install-mac.sh` had replaced the version in Applications, the microphone and the Mac's sound still worked without a question. When something goes wrong halfway, the old version stays in place |

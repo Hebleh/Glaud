@@ -42,7 +42,6 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 - [ ] **A phone call that comes in** while the phone records, answered and not answered. `scripts/stress-recording.sh` can only do that on an emulator.
 - [ ] **Pair the phone with a computer over Wi-Fi**, then record with pictures. Windows asks whether Glaud may receive connections, and has to be allowed to on public networks too. Over a cable it works.
 - [ ] **Speak, listen, and try to lose a recording on the Mac**: earbuds, lid and restart. The steps are in [MAC.md](MAC.md#2-record-with-the-microphone).
-- [ ] **Paste on the Mac**, which takes its real clipboard: a picture copied in a browser, a long text for a chat app, and several files into Chrome and Safari. Files and a long text worked with the version before.
 
 ### For the owner to decide
 
@@ -57,6 +56,8 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 - A PDF with the pictures on computers too. The library that draws the app cannot make one, so this takes another library.
 - Read HEIC on Windows.
 - Fewer pictures on a sheet. Chat apps make large pictures smaller, so nine photos of a board on one may be hard to read.
+- A photo from the time between two parts of a continued recording goes into that one while it runs, even if another recording was running back then.
+- The last sheet of pictures can be called "Pictures 9 to 9".
 - One gentle thread instead of two on a Mac. It would use less than half the power and hardly slow anything down, but take twice as long. The numbers are in [PLAN.md](PLAN.md#light-in-the-background).
 
 ## Fixed on the PC and the phone
@@ -90,7 +91,9 @@ These turned up after the first night on the Mac:
 | | Recording with the window closed, after the first minute, with the microphone | 3.5% of one processor core |
 | | The text and the speakers of an hour, in the installed app | 3 minutes and 49 seconds with 2.0 cores. macOS never reported heat |
 | | Words and speakers in made-up lectures and talks | At most 2.4% of the words wrong. Two of four voices, who sound alike, became one person |
-| | Pictures dropped on the window, and the window closed and opened again during a recording | All good. More in [MAC.md](MAC.md#this-version) |
+| | Pictures dropped and pasted, also copied in Chrome and in Safari's engine | All in the right place |
+| | A text of three hours and ten files at once, copied in Glaud and pasted into both of them | Complete every time |
+| | The window closed and opened again during a recording | The time goes on, and the icon warns when no sound comes in. More in [MAC.md](MAC.md#this-version) |
 | **Emulated phone** | `scripts/torture-recording.sh`: killed, crashed, microphone off, storage full, force-stopped, restarted | All good |
 | | Five minutes of `scripts/stress-recording.sh` with calls, videos, flight mode and power saving, and one with the screen off | 365 seconds went by and 367 are saved. Never muted |
 | | The text after a class, with the screen off. A new class that starts meanwhile. Android killing Glaud in the text, and in the speakers | The text comes by itself, waits for a recording, and goes on where it was. Afterwards nothing keeps running |
@@ -112,14 +115,13 @@ They used recordings of a made-up lecture, computer voices, noise or an empty ro
 | | Text in the background, 20 minutes of a lecture | A minute and a half with 1.9 processor cores, at 36 °C |
 | | The three chat apps, up to the Send button, also with 45 photos | Everything arrives, see the [table](PICTURES.md#what-each-chat-app-gets) |
 | | To the Mac and back, over a cable, also cut off in the middle | Complete to the last byte, with pictures and names |
-| **Mac** | Pasting pictures and handing over in the installed app, and nearly three hours of recording | See [MAC.md](MAC.md#earlier-versions) |
+| **Mac** | Nearly three hours of recording, and an hour of a pretend call | See [MAC.md](MAC.md#earlier-versions) |
 | **Relay** | Automatic tests, with a stand-in for Google | Pictures and names arrive, and a picture that fails holds up nothing |
 
 ## What was not tested
 
 - **Recording with this version on a real phone**, and a whole class with the screen off with any version. The longest stretch was half an hour.
 - **Telling speakers apart on a real phone** in the new way.
-- **Pasting on a Mac with this version**, pictures as well as files for chat apps.
 - **How long the battery of a phone lasts.**
 - **Sending** in a chat app, and what the answer looks like.
 - **Real voices, a real class and a real call**, on any device.

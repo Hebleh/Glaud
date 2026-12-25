@@ -22,8 +22,10 @@ import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.TargetDataLine
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -61,6 +63,30 @@ class DesktopAudioTest {
         }
         val tooHigh = Resampler(48_000, 1).process(tone(12_000.0, 48_000, 1.0))
         assertTrue(rms(tooHigh.copyOfRange(1_000, 15_000)) < 0.005f)
+    }
+
+    /** The weights are worked out once and then used again, also for the next block. That must not change the sound. */
+    @Test
+    fun resamplingInBlocksMatchesTheFormula() {
+        for (rate in listOf(8_000, 11_025, 44_100, 48_000, 96_000)) {
+            val random = Random(rate)
+            val input = FloatArray(rate / 5) { random.nextFloat() * 2 - 1 }
+            val resampler = Resampler(rate, 1)
+            var used = 0
+            val out = generateSequence { minOf(1 + random.nextInt(900), input.size - used).takeIf { it > 0 } }
+                .flatMap { size -> resampler.process(input.copyOfRange(used, used + size)).toList().also { used += size } }.toList()
+            val cutoff = minOf(1.0, 16_000.0 / rate) * 0.94
+            val reach = (12 / cutoff).toInt() + 1
+            assertTrue(out.size > 3_000, "$rate Hz gave ${out.size} samples")
+            for ((k, sample) in out.withIndex()) {
+                val at = k * rate / 16_000.0
+                val expected = input.indices.filter { abs(it - at) < reach }.sumOf {
+                    val angle = PI * (it - at) * cutoff
+                    input[it] * (if (abs(angle) < 1e-9) 1.0 else sin(angle) / angle) * cutoff * (0.5 + 0.5 * cos(PI * (it - at) / reach))
+                }
+                assertEquals(expected, sample.toDouble(), 1e-5, "$rate Hz, sample $k")
+            }
+        }
     }
 
     /** Plays the part of the helper: a header, then a tone of [loudness] for so many seconds each. Ends with [code] at once, or when told to. */

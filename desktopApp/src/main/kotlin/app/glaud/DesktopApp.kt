@@ -28,14 +28,12 @@ import app.glaud.work.Device
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
-import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.io.IOException
 import java.lang.management.ManagementFactory
-import java.net.URI
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -183,9 +181,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     }
 
     override fun copyRelayScript() {
-        copy(relayScript())
-        Desktop.getDesktop().browse(URI("https://script.google.com/create"))
-        model.message = "Copied. Replace everything on the page that opens with it."
+        model.message = chat.copyAndOpen(relayScript(), "https://script.google.com/create", "Copied. Replace everything on the page that opens with it.")
     }
 
     /** `relay/Code.gs`, ready to use with this computer. */
@@ -252,7 +248,9 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
 
     override fun pastePictures(): Boolean = pictures.paste()
 
-    override fun copy(text: String) = putOnClipboard(StringSelection(text))
+    override fun copy(text: String) {
+        if (!putOnClipboard(StringSelection(text))) model.message = CLIPBOARD_BUSY
+    }
 
     override fun openChat(text: String, app: ChatApp): String = chat.open(text, app)
 

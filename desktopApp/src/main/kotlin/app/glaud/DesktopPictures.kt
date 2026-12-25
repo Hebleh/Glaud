@@ -30,11 +30,8 @@ internal class DesktopPictures(private val model: AppModel) {
         add(dialog.files.toList())
     }
 
-    fun paste(): Boolean = try {
-        add(Toolkit.getDefaultToolkit().systemClipboard.getContents(null))
-    } catch (_: IllegalStateException) { // Windows: another program is using it at this moment
-        false
-    }
+    /** Windows refuses while another program is using the clipboard, or if the one that copied something is gone. */
+    fun paste(): Boolean = runCatching { add(Toolkit.getDefaultToolkit().systemClipboard.getContents(null)) }.getOrDefault(false)
 
     /** From the clipboard, or dropped on the window: files, or a picture without one. Returns false if there is no picture. */
     fun add(from: Transferable?): Boolean {

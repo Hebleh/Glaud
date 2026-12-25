@@ -96,7 +96,8 @@ class SyncTest {
         assertContentEquals(phone.audioFile(id).readBytes(), computer.audioFile(id).readBytes())
         assertEquals("Biology 101", computer.get(id)?.title)
         assertEquals("Dr. Lee", computer.voices.value.single().name)
-        assertTrue(client.send(host, phone.get(id)!!, phone.audioFile(id), emptyList())) // sending twice is harmless
+        assertTrue(client.send(host, phone.get(id)!!, phone.audioFile(id), listOf(KnownVoice("Ana", listOf(0f, 1f))))) // sending twice is harmless
+        assertEquals(listOf("Dr. Lee", "Ana"), computer.voices.value.map { it.name })
     }
 
     @Test

@@ -6,19 +6,23 @@ import app.glaud.data.Pairing
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
 import app.glaud.data.Transcript
+import app.glaud.store.Library
 import app.glaud.work.Device
 import app.glaud.work.Step
 import java.io.File
 import java.nio.file.Files
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -26,10 +30,18 @@ import kotlinx.coroutines.withTimeout
 
 /** Whatever else is broken, a recording is made and kept. Add anything new that can fail. */
 class GlaudTest {
+    private val root = Files.createTempDirectory("glaud").toFile()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val away = Pairing("Away", listOf("127.0.0.1"), 1, "0".repeat(64), "x".repeat(32))
+
+    @AfterTest
+    fun cleanUp() {
+        runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
+        root.deleteRecursively()
+    }
+
     @Test
     fun recordingSurvivesBrokenExtras(): Unit = runBlocking {
-        val root = Files.createTempDirectory("glaud").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var app: Glaud? = null
         try {
             val old = "20260101-090000-abcd"
@@ -45,7 +57,6 @@ class GlaudTest {
             assertTrue(glaud.library.voices.value.isEmpty())
             File(root, "settings.json").deleteRecursively()
             File(root, "voices.json").deleteRecursively()
-            val away = Pairing("Away", listOf("127.0.0.1"), 1, "0".repeat(64), "x".repeat(32))
             glaud.library.updateSettings { it.copy(computer = away, transcribeAutomatically = false) }
             glaud.onRecorded = { error("a notification that fails") }
             glaud.processor.enqueue(old, Step.Transcribe) // without a speech model, and from a damaged file
@@ -74,9 +85,20 @@ class GlaudTest {
         } finally {
             app?.recorder?.stop()
             app?.player?.stop()
-            scope.cancel()
-            root.deleteRecursively()
         }
+    }
+
+    /** Glaud died before anything was saved, and nobody went on with that recording. */
+    @Test
+    fun aRecordingWithoutSoundWaitsForNothing() {
+        val id = Library(root).run {
+            updateSettings { it.copy(computer = away) }
+            create(RecordingKind.Class).id.also(::setActive)
+        }
+        val glaud = Glaud(root, Device(false, 2, 0, root), scope) { NoSpeaker }
+        assertEquals(id, glaud.endInterrupted()?.id)
+        assertNull(glaud.library.interrupted)
+        assertFalse(glaud.library.get(id)!!.sendToComputer)
     }
 
     private object NoSpeaker : PcmSink {

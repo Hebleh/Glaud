@@ -70,7 +70,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     fun endInterrupted(): Recording? {
         val recording = library.interrupted?.let(library::get) ?: return null
         attempt { library.setActive(null) }
-        processNew(recording)
+        if (recording.durationMs != null) processNew(recording) // otherwise there is no sound in it yet
         return recording
     }
 

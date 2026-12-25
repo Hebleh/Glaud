@@ -26,7 +26,9 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val id = upload.recording.id
         val size = upload.audioBytes
         require(size in 1..MAX_AUDIO)
-        if (library.audioFile(id).length() >= size) { // refuses ids that are not ids
+        val here = library.audioFile(id).length() // refuses ids that are not ids
+        library.addVoices(upload.voices)
+        if (here >= size) {
             // Already here, for example when the sender missed the last reply. Make sure it gets processed. A recording
             // only ever grows, so a longer one is not for the sender to replace.
             if (library.transcript(id) == null) processor.enqueue(id, Step.Transcribe)
@@ -42,7 +44,6 @@ class Receiver(private val library: Library, private val processor: Processor) {
                 durationMs = null, sendToComputer = false, received = true, error = null, attempts = 0, sentDetails = null,
             ),
         )
-        library.addVoices(upload.voices)
         val part = partFile(id)
         if (sizeFile(id).takeIf { it.exists() }?.readText() != "$size") part.delete()
         sizeFile(id).writeText("$size")

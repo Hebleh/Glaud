@@ -151,7 +151,8 @@ class Sender(
 
     private fun save(recording: Recording, result: RemoteResult) {
         val known = library.transcript(recording.id)
-        val transcript = result.transcript?.withNamesFrom(known)
+        // Text comes ahead of its speakers. Without them it must not replace what is here, where someone may have a name already.
+        val transcript = result.transcript?.takeIf { result.done || known == null || it.speakers.isNotEmpty() }?.withNamesFrom(known)
         if (transcript != null && transcript != known) library.saveTranscript(recording.id, transcript)
         fun words(transcript: Transcript?) = transcript?.segments?.joinToString(" ") { it.text }
         val isNew = transcript != null && words(transcript) != words(known) // it comes again with the speakers in it

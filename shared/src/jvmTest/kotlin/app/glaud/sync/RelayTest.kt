@@ -134,6 +134,23 @@ class RelayTest {
         assertEquals(emptySet(), memory.files.keys)
     }
 
+    /** The computer sends its text ahead of the speakers, and somebody may have named one on the phone already. */
+    @Test
+    fun textWithoutSpeakersDoesNotCostAName() {
+        val id = recordOnPhone(3)
+        val voice = Speaker(0, voiceprint = listOf(1f, 0f))
+        phone.saveTranscript(id, Transcript(listOf(Segment(0, 1_000, "Hello", speaker = 0)), listOf(voice.copy(name = "Dr. Lee"))))
+        val names = RelayFiles(id, phone.audioFile(id).length())
+        fun answer(name: String, result: RemoteResult) = sealed().put(name, Library.JSON.encodeToString(RemoteResult.serializer(), result).encodeToByteArray())
+        answer(names.transcript, RemoteResult(done = false, Transcript(listOf(Segment(0, 1_000, "Hello there")))))
+        assertFalse(send())
+        assertEquals("Dr. Lee", phone.transcript(id)?.speakers?.single()?.name)
+        answer(names.result, RemoteResult(done = true, Transcript(listOf(Segment(0, 1_000, "Hello there", speaker = 0)), listOf(voice))))
+        assertTrue(send())
+        assertEquals("Hello there", phone.transcript(id)?.segments?.single()?.text)
+        assertEquals("Dr. Lee", phone.transcript(id)?.speakers?.single()?.name)
+    }
+
     @Test
     fun theTranscriptDoesNotWaitForTheSummary() {
         maySummarize = CompletableDeferred()

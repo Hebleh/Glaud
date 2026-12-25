@@ -13,6 +13,7 @@ import java.awt.Frame
 import java.awt.Toolkit
 import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
 import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
@@ -31,10 +32,13 @@ import kotlinx.coroutines.launch
 internal class DesktopChat(private val model: AppModel, private val scope: CoroutineScope, root: File) {
     private val exports = File(root, "exports")
 
-    fun open(text: String, app: ChatApp): String {
-        model.platform.copy(text)
-        Desktop.getDesktop().browse(URI(app.url))
-        return "Copied. Paste it into ${app.label}."
+    fun open(text: String, app: ChatApp): String = copyAndOpen(text, app.url, "Copied. Paste it into ${app.label}.")
+
+    /** Returns what to tell the user: [next], or that it did not work. */
+    fun copyAndOpen(text: String, address: String, next: String): String {
+        if (!putOnClipboard(StringSelection(text))) return CLIPBOARD_BUSY
+        Desktop.getDesktop().browse(URI(address))
+        return next
     }
 
     fun share(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) =
@@ -58,7 +62,7 @@ internal class DesktopChat(private val model: AppModel, private val scope: Corou
             try {
                 val folder = newExportFolder()
                 val files = prepare(folder)
-                if (!CaptureHelper.isMac || !copyOnMac(files)) putOnClipboard(CopiedFiles(files))
+                if (!(CaptureHelper.isMac && copyOnMac(files)) && !putOnClipboard(CopiedFiles(files))) throw IOException(CLIPBOARD_BUSY)
                 Desktop.getDesktop().browse(URI(app.url))
                 val what = if (files.size == 1) "one file" else "${files.size} files"
                 model.message = "Copied as $what. Paste into ${app.label} and send."
@@ -104,16 +108,19 @@ internal class DesktopChat(private val model: AppModel, private val scope: Corou
     private fun fileName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), "-")
 }
 
-/** Windows lets only one program at a time use the clipboard, and says no while it is another one's turn. That is over in a moment. */
-internal fun putOnClipboard(content: Transferable, clipboard: Clipboard = Toolkit.getDefaultToolkit().systemClipboard) {
+internal const val CLIPBOARD_BUSY = "Another program is using the clipboard. Try again."
+
+/** Windows lets only one program at a time use the clipboard. That is over in a moment, and if not, this returns false. */
+internal fun putOnClipboard(content: Transferable, clipboard: Clipboard = Toolkit.getDefaultToolkit().systemClipboard): Boolean {
     repeat(10) {
         try {
-            return clipboard.setContents(content, null)
+            clipboard.setContents(content, null)
+            return true
         } catch (_: IllegalStateException) {
             Thread.sleep(50)
         }
     }
-    clipboard.setContents(content, null)
+    return false
 }
 
 private class CopiedFiles(private val files: List<File>) : Transferable {

@@ -343,15 +343,17 @@ class ScreensTest {
 
     @Test
     fun waitsForAnotherProgramToFreeTheClipboard() {
-        var tries = 0
+        var busyFor = 2
         val clipboard = object : Clipboard("test") {
             override fun setContents(contents: Transferable?, owner: ClipboardOwner?) {
-                check(++tries > 2) { "cannot open system clipboard" }
+                check(busyFor-- <= 0) { "cannot open system clipboard" }
                 super.setContents(contents, owner)
             }
         }
-        putOnClipboard(StringSelection("a transcript"), clipboard)
+        assertTrue(putOnClipboard(StringSelection("a transcript"), clipboard))
         assertEquals("a transcript", clipboard.getData(DataFlavor.stringFlavor))
+        busyFor = Int.MAX_VALUE
+        assertFalse(putOnClipboard(StringSelection("another one"), clipboard))
     }
 
     /** Uses a clipboard of its own, so that a test never replaces what someone has just copied. */

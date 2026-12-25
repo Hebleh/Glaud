@@ -1,5 +1,6 @@
 package app.glaud.recording
 
+import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SilentSource
 import app.glaud.data.RecordingKind
 import app.glaud.store.Library
@@ -44,4 +45,20 @@ class RecorderTest {
         assertTrue(assertNotNull(recording.durationMs) >= 1_200)
     }
 
+    /** Someone who has already put the phone away would never know. */
+    @Test
+    fun goesOnAfterDyingInTheFirstSecond() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        library.setActive(id)
+        OggOpusWriter(library.audioFile(id)).abandon() // the start of a file, without any sound yet
+        val restarted = Library(root)
+        assertEquals(id, restarted.interrupted)
+        assertEquals(id, restarted.worthContinuing())
+        val recorder = Recorder(restarted, scope) {}
+        recorder.resume(id) { SilentSource() }
+        runBlocking { withTimeout(5_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_000 } } }
+        recorder.stop()
+        assertTrue(restarted.get(id)!!.durationMs!! >= 1_000)
+    }
 }

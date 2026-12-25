@@ -25,7 +25,10 @@ import app.glaud.ui.Tab
 import java.awt.Color
 import java.awt.Font
 import java.awt.RenderingHints
+import java.awt.datatransfer.Clipboard
+import java.awt.datatransfer.ClipboardOwner
 import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
 import java.awt.image.BufferedImage
 import java.io.File
@@ -331,6 +334,24 @@ class ScreensTest {
         val links = Regex("!?\\[Picture (\\d)]\\(<(.+?)>\\)").findAll(notes).map { it.groupValues[1] to it.groupValues[2] }.toList()
         assertEquals(listOf("2", "1", "2"), links.map { it.first }, "in the summary, and where they belong in the transcript:\n$notes")
         for ((number, link) in links) assertContentEquals(byteArrayOf(if (number == "1") 70_000L.toByte() else 90_000L.toByte()), File(root, "My notes/$link").readBytes())
+
+        assertTrue(app.glaud.library.pictureFile(id, app.glaud.library.get(id)!!.pictures.first().file).delete()) // lost on its way from the phone
+        File(root, "My notes").deleteRecursively()
+        model.exportNotes(id)
+        assertEquals(notes, File(root, "My notes/My notes.md").readText())
+    }
+
+    @Test
+    fun waitsForAnotherProgramToFreeTheClipboard() {
+        var tries = 0
+        val clipboard = object : Clipboard("test") {
+            override fun setContents(contents: Transferable?, owner: ClipboardOwner?) {
+                check(++tries > 2) { "cannot open system clipboard" }
+                super.setContents(contents, owner)
+            }
+        }
+        putOnClipboard(StringSelection("a transcript"), clipboard)
+        assertEquals("a transcript", clipboard.getData(DataFlavor.stringFlavor))
     }
 
     /** Uses a clipboard of its own, so that a test never replaces what someone has just copied. */

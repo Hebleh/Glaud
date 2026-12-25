@@ -256,6 +256,26 @@ class PicturesTest {
         assertTrue(sheet[853 + 200, 853 + 200].let { it.red > 0.9f && it.green > 0.9f }, "white in between")
     }
 
+    /** Such as one that got lost on its way from the phone. */
+    @Test
+    fun aMissingPictureHoldsUpNothing() {
+        val id = lecture("Biology", nine, 50)
+        repeat(3) { library.addPicture(id, picture(40, 30, Color(it)), "png", atMs = it * 60_000L, takenAtMs = null) }
+        val recording = library.get(id)!!
+        assertTrue(library.pictureFile(id, recording.pictures[1].file).delete())
+        fun filesFor(maxFiles: Int) = PicturesForChat(library, recording, maxFiles).writeTo(File(root, "chat-$maxFiles").apply { mkdirs() }).map { it.name }
+        assertEquals(listOf("Picture 1 at 00.00.png", "Picture 3 at 02.00.png"), filesFor(9))
+        assertEquals(listOf("Pictures 1 to 3.jpg"), filesFor(1))
+        assertNull(readForPdf(library.pictureFile(id, recording.pictures[1].file)))
+    }
+
+    @Test
+    fun aRecordingThatIsStillArrivingDoesNotAttractPictures() {
+        val id = library.create(RecordingKind.Class, nine, "Physics").id // its length is not known yet
+        assertNull(placer.placeFor(nine.plusSeconds(10 * 3_600).toEpochMilli(), null))
+        assertEquals(id, placer.placeFor(nine.plusSeconds(60).toEpochMilli(), id)?.recording?.id, "unless it is on the screen")
+    }
+
     @Test
     fun aFullStorageOnlyCostsThePicture() {
         val id = lecture("Biology", nine, 50)

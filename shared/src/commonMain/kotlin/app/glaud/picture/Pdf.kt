@@ -7,7 +7,7 @@ import java.io.OutputStream
 class PdfPicture(val width: Int, val height: Int, val jpeg: ByteArray)
 
 /** Null if the picture cannot be read. */
-fun readForPdf(file: File): PdfPicture? = decodePicture(file.readBytes(), 1600)?.let { PdfPicture(it.width, it.height, it.intoJpeg()) }
+fun readForPdf(file: File): PdfPicture? = decodePicture(file, 1600)?.let { PdfPicture(it.width, it.height, it.intoJpeg()) }
 
 /**
  * Swaps the pictures in a PDF for JPEGs. Android itself stores every pixel of them, which makes the file ten times as

@@ -52,7 +52,7 @@ internal fun writePdf(text: String, pictures: List<File>, target: File) {
     // Another version of Android may build its PDFs in another way. Then the pictures become less sharp and the file large.
     target.outputStream().use { out ->
         write(text, out) { number ->
-            pictures.getOrNull(number - 1)?.let { decodePicture(it.readBytes(), 900) }?.asAndroidBitmap()?.let { ToDraw(it, it.width, it.height) }
+            pictures.getOrNull(number - 1)?.let { decodePicture(it, 900) }?.asAndroidBitmap()?.let { ToDraw(it, it.width, it.height) }
         }
     }
 }

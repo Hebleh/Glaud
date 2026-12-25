@@ -31,7 +31,6 @@ import com.google.zxing.qrcode.QRCodeWriter
 import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
-import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.io.IOException
@@ -253,7 +252,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
 
     override fun pastePictures(): Boolean = pictures.paste()
 
-    override fun copy(text: String) = Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+    override fun copy(text: String) = putOnClipboard(StringSelection(text))
 
     override fun openChat(text: String, app: ChatApp): String = chat.open(text, app)
 

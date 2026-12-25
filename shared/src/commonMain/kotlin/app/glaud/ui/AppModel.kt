@@ -16,6 +16,7 @@ import app.glaud.prompt.pictureLabel
 import app.glaud.prompt.transcriptLines
 import app.glaud.store.ChatApp
 import app.glaud.work.Answer
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -158,7 +159,7 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
             }
             val summary = glaud.library.summary(id)?.let { linked(it) { label, name -> "([$label](<$name>))" } + "\n\n---\n\n" }.orEmpty()
             val text = linked(transcriptLines(transcript, recording).joinToString("\n\n")) { label, name -> "![$label](<$name>)" }
-            val files = names.zip(recording.pictures) { name, picture -> name to glaud.library.pictureFile(id, picture.file) }.toMap()
+            val files = names.zip(recording.pictures) { name, picture -> name to glaud.library.pictureFile(id, picture.file) }.toMap().filterValues(File::exists)
             platform.saveOrShareFile(recording.fileName, "# ${recording.title}\n\n$summary## Transcript\n\n$text\n", files)
         }
     }

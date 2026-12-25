@@ -70,7 +70,7 @@ class PicturePlacer(private val library: Library, private val recorder: Recorder
         if (running != null && timeMs != null && running.distanceTo(timeMs, Long.MAX_VALUE) == 0L) {
             return Place(running, running.positionOf(timeMs, live.elapsedMs), fits = true)
         }
-        val others = listOfNotNull(shown) + library.items.value.map { it.recording }.filter { it.id != running?.id }
+        val others = listOfNotNull(shown) + library.items.value.map { it.recording }.filter { it.id != running?.id && it.durationMs != null }
         val nearest = if (timeMs == null) null else others.minByOrNull { it.distanceTo(timeMs) }
         fun Recording.at(timeMs: Long) = Place(this, positionOf(timeMs), fits = distanceTo(timeMs) == 0L)
         return when {

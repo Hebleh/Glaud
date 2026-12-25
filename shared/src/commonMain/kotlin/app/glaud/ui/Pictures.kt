@@ -52,7 +52,7 @@ private val reading = Dispatchers.IO.limitedParallelism(2)
 
 @Composable
 private fun readPicture(file: File, maxSize: Int): ImageBitmap? = produceState<ImageBitmap?>(null, file) {
-    value = withContext(reading) { runCatching { decodePicture(file.readBytes(), maxSize) }.getOrNull() }
+    value = withContext(reading) { runCatching { decodePicture(file, maxSize) }.getOrNull() }
 }.value
 
 /** The pictures of a recording, small, with their times. */

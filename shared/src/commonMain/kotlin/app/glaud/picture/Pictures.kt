@@ -15,6 +15,9 @@ import kotlin.math.sqrt
 /** Reads a picture the right way up and on white, with its longest side no longer than [maxSize]. Null if it is not one, or of an unknown kind. */
 expect fun decodePicture(content: ByteArray, maxSize: Int): ImageBitmap?
 
+/** Also null if there is no such file. It may still be on its way from the phone, and must not hold up a transcript. */
+fun decodePicture(file: File, maxSize: Int): ImageBitmap? = if (file.exists()) decodePicture(file.readBytes(), maxSize) else null
+
 /** Makes a JPEG of a picture, which cannot be used after that. A large one takes 20 MB, which must not pile up while something is being recorded. */
 internal expect fun ImageBitmap.intoJpeg(): ByteArray
 
@@ -89,10 +92,10 @@ class PicturesForChat(private val library: Library, private val recording: Recor
     private fun original(picture: Picture) = library.pictureFile(recording.id, picture.file)
 
     fun writeTo(folder: File): List<File> {
-        if (side <= 1) return recording.pictures.map { original(it).copyTo(File(folder, recording.nameOf(it)), overwrite = true) }
+        if (side <= 1) return recording.pictures.filter { original(it).exists() }.map { original(it).copyTo(File(folder, recording.nameOf(it)), overwrite = true) }
         return recording.pictures.chunked(side * side).mapIndexed { index, some ->
             val first = index * side * side + 1
-            File(folder, "Pictures $first to ${first + some.size - 1}.jpg").apply { writeBytes(sheetOf(some.map { decodePicture(original(it).readBytes(), MAX_SIZE / side - 16) }, side)) }
+            File(folder, "Pictures $first to ${first + some.size - 1}.jpg").apply { writeBytes(sheetOf(some.map { decodePicture(original(it), MAX_SIZE / side - 16) }, side)) }
         }
     }
 

@@ -61,7 +61,7 @@ class Library(val root: File) {
     init {
         recoverInterrupted()
         refresh()
-        interrupted = runCatching { activeFile.readText().trim() }.getOrNull()?.takeIf { (get(it)?.durationMs ?: 0) > 0 }
+        interrupted = runCatching { activeFile.readText().trim() }.getOrNull()?.takeIf { get(it) != null }
     }
 
     /**

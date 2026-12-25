@@ -11,6 +11,7 @@ import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.Toolkit
+import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
 import java.awt.datatransfer.UnsupportedFlavorException
@@ -57,7 +58,7 @@ internal class DesktopChat(private val model: AppModel, private val scope: Corou
             try {
                 val folder = newExportFolder()
                 val files = prepare(folder)
-                if (!CaptureHelper.isMac || !copyOnMac(files)) Toolkit.getDefaultToolkit().systemClipboard.setContents(CopiedFiles(files), null)
+                if (!CaptureHelper.isMac || !copyOnMac(files)) putOnClipboard(CopiedFiles(files))
                 Desktop.getDesktop().browse(URI(app.url))
                 val what = if (files.size == 1) "one file" else "${files.size} files"
                 model.message = "Copied as $what. Paste into ${app.label} and send."
@@ -101,6 +102,18 @@ internal class DesktopChat(private val model: AppModel, private val scope: Corou
     }
 
     private fun fileName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), "-")
+}
+
+/** Windows lets only one program at a time use the clipboard, and says no while it is another one's turn. That is over in a moment. */
+internal fun putOnClipboard(content: Transferable, clipboard: Clipboard = Toolkit.getDefaultToolkit().systemClipboard) {
+    repeat(10) {
+        try {
+            return clipboard.setContents(content, null)
+        } catch (_: IllegalStateException) {
+            Thread.sleep(50)
+        }
+    }
+    clipboard.setContents(content, null)
 }
 
 private class CopiedFiles(private val files: List<File>) : Transferable {

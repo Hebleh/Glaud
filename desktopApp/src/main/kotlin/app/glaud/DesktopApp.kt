@@ -72,7 +72,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Everything Glaud does on a Mac or PC, apart from drawing its window. */
 class DesktopApp(root: File) : Platform, AutoCloseable {
     // A failure in one job must not take down the app, which may be recording.
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> model.message = e.message ?: "$e" })
+    internal val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> model.message = e.message ?: "$e" })
     val glaud: Glaud = Glaud(root, Device(isPhone = false, threads = 2, memoryBytes(), CaptureHelper.programs), scope, ::SpeakerSink)
     val model: AppModel = AppModel(glaud, this)
     private val identity by lazy { ReceiverIdentity(root) }
@@ -81,7 +81,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     override var relayProblem: String? by mutableStateOf(null)
         private set
     private val sendNow = Channel<Unit>(Channel.CONFLATED)
-    private val exports = File(root, "exports")
+    internal val exports = File(root, "exports")
     /** What cannot wait until someone opens the window. It is [urgent] if sound is being lost, or soon will be. */
     class Alert(val title: String, val text: String, val urgent: Boolean)
 
@@ -257,128 +257,35 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         }
     }
 
-    override fun choosePictures() {
-        val dialog = FileDialog(null as Frame?, "Add pictures").apply {
-            isMultipleMode = true
-            setFilenameFilter { _, name -> isPicture(name) }
-            isVisible = true
-        }
-        addPictures(dialog.files.toList())
-    }
+    override fun choosePictures() = choosePicturesTo()
 
     override val pictureHint = "Or paste one with ${if (CaptureHelper.isMac) "⌘V" else "Ctrl+V"}, or drop it here."
 
-    override fun pastePictures(): Boolean = try {
-        addPictures(Toolkit.getDefaultToolkit().systemClipboard.getContents(null))
-    } catch (_: IllegalStateException) { // Windows: another program is using it at this moment
-        false
-    }
+    override fun pastePictures(): Boolean = pastePicturesTo()
 
-    /** From the clipboard, or dropped on the window: files, or a picture without one. Returns false if there is no picture. */
-    internal fun addPictures(from: Transferable?): Boolean {
-        fun has(flavor: DataFlavor) = from?.isDataFlavorSupported(flavor) == true
-        if (has(DataFlavor.javaFileListFlavor)) {
-            return addPictures((from!!.getTransferData(DataFlavor.javaFileListFlavor) as List<*>).filterIsInstance<File>().filter { isPicture(it.name) })
-        }
-        if (!has(DataFlavor.imageFlavor)) return false
-        // Text that comes with a picture of itself, such as from a spreadsheet, is meant as text. Firefox only adds where a picture is from.
-        val text = if (has(DataFlavor.stringFlavor)) from!!.getTransferData(DataFlavor.stringFlavor) as String else null
-        if (text != null && !WEB_ADDRESS.matches(text.trim())) return false
-        val image = from!!.getTransferData(DataFlavor.imageFlavor) as Image
-        model.addPictures(listOf { NewPicture("", null, pngOf(image)) })
-        return true
-    }
+    internal fun addPictures(from: Transferable?): Boolean = addPicturesTo(from)
 
-    private fun addPictures(files: List<File>): Boolean {
-        model.addPictures(
-            files.map { file ->
-                { NewPicture(file.name, madeAt(file), file.readBytes()) }
-            },
-        )
-        return files.isNotEmpty()
-    }
+    internal fun addPictures(files: List<File>): Boolean = addPicturesTo(files)
 
     override fun copy(text: String) = Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
 
-    override fun openChat(text: String, app: ChatApp): String {
-        copy(text)
-        Desktop.getDesktop().browse(URI(app.url))
-        return "Copied. Paste it into ${app.label}."
-    }
+    override fun openChat(text: String, app: ChatApp): String = openChatTo(text, app)
 
-    override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) =
-        copyFiles(app ?: glaud.library.settings.value.chatApp) { folder ->
-            val about = pictures.about.takeIf { app != null }
-            listOf(File(folder, fileName(name) + ".txt").apply { writeText(text(about)) }) + if (about == null) emptyList() else pictures.writeTo(folder)
-        }
+    override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) = shareForChatTo(name, pictures, app, text)
 
-    override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) = copyFiles(app) { folder ->
-        model.preparing = 0f
-        try {
-            listOf(File(folder, "Instructions.txt").apply { writeText(prompt) }) + exportWav(audio, folder, fileName(name)) { model.preparing = it } +
-                pictures?.writeTo(folder).orEmpty()
-        } finally {
-            model.preparing = null
-        }
-    }
+    override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) = openChatWithAudioTo(name, audio, prompt, pictures, app)
 
-    /** They can be large, but a browser may still be uploading the ones from the last hour. Each has a folder with its time as the name. */
-    @Synchronized
-    private fun clearOldExports() {
-        val anHourAgo = System.currentTimeMillis() - 3_600_000
-        exports.listFiles().orEmpty().filter { (it.name.toLongOrNull() ?: 0) < anHourAgo }.forEach { it.deleteRecursively() }
-    }
+    internal fun clearOldExports() = clearOldExportsTo()
 
-    @Synchronized
-    private fun newExportFolder(): File {
-        clearOldExports()
-        return generateSequence(System.currentTimeMillis()) { it + 1 }.map { File(exports, "$it") }.first { it.mkdirs() }
-    }
+    internal fun newExportFolder(): File = newExportFolderTo()
 
-    /** Puts files on the clipboard, because a web page cannot be handed a file directly. */
-    internal fun copyFiles(app: ChatApp, prepare: (File) -> List<File>) {
-        scope.launch(Dispatchers.IO) {
-            try {
-                val folder = newExportFolder()
-                val files = prepare(folder)
-                if (!CaptureHelper.isMac || !copyOnMac(files)) Toolkit.getDefaultToolkit().systemClipboard.setContents(CopiedFiles(files), null)
-                Desktop.getDesktop().browse(URI(app.url))
-                val what = if (files.size == 1) "one file" else "${files.size} files"
-                model.message = "Copied as $what. Paste into ${app.label} and send."
-            } catch (e: Exception) {
-                model.message = "Could not prepare that: ${e.message}"
-            }
-        }
-    }
+    internal fun copyFiles(app: ChatApp, prepare: (File) -> List<File>) = copyFilesTo(app, prepare)
 
-    private class CopiedFiles(private val files: List<File>) : Transferable {
-        override fun getTransferDataFlavors(): Array<DataFlavor> = arrayOf(DataFlavor.javaFileListFlavor)
-        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.javaFileListFlavor
-        override fun getTransferData(flavor: DataFlavor): Any =
-            if (isDataFlavorSupported(flavor)) files else throw UnsupportedFlavorException(flavor)
-    }
+    internal fun fileName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), "-")
 
-    private fun fileName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), "-")
+    override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) = saveOrShareFileTo(name, text, pictures)
 
-    override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) {
-        val dialog = FileDialog(null as Frame?, "Save notes", FileDialog.SAVE).apply {
-            file = fileName(name) + ".md"
-            isVisible = true
-        }
-        saveNotes(dialog.files.firstOrNull() ?: return, text, pictures)
-    }
-
-    /** With pictures, everything goes into a folder of its own. */
-    internal fun saveNotes(chosen: File, text: String, pictures: Map<String, File>) {
-        try {
-            val target = if (pictures.isEmpty()) chosen else File(File(chosen.parentFile, chosen.nameWithoutExtension).apply { mkdir() }, chosen.name)
-            for ((pictureName, file) in pictures) file.copyTo(File(target.parentFile, pictureName), overwrite = true)
-            target.writeText(text)
-            model.message = if (pictures.isEmpty()) "Saved ${target.name}" else "Saved the folder ${target.parentFile.name}"
-        } catch (e: IOException) {
-            model.message = "Could not save: ${e.message}"
-        }
-    }
+    internal fun saveNotes(chosen: File, text: String, pictures: Map<String, File>) = saveNotesTo(chosen, text, pictures)
 
     override fun pairing(): Pairing? = server?.pairing()
 
@@ -395,62 +302,3 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         scope.cancel()
     }
 }
-
-private val WEB_ADDRESS = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
-private val PICTURES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif", "tif", "tiff")
-
-private fun isPicture(name: String) = name.substringAfterLast('.').lowercase() in PICTURES
-
-/** Editing a picture changes the second of these, and copying it on Windows the first. */
-private fun madeAt(file: File): Long? = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
-    .run { listOf(creationTime(), lastModifiedTime()) }.map { it.toMillis() }.filter { it > 0 }.minOrNull()
-
-private fun pngOf(image: Image): ByteArray {
-    val drawn = image as? BufferedImage ?: BufferedImage(image.getWidth(null), image.getHeight(null), BufferedImage.TYPE_INT_ARGB)
-        .apply { createGraphics().run { drawImage(image, 0, 0, null); dispose() } }
-    return ByteArrayOutputStream().also { ImageIO.write(drawn, "png", it) }.toByteArray()
-}
-
-private fun memoryBytes(): Long = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize
-
-/**
- * Puts files on the clipboard like the Finder does. What Java puts there works in Safari, but Chrome finds no file with a
- * space in its name, and never more than one.
- *
- * macOS only collects the files a moment later, and often lost all but the first one or two when the program that copied
- * them had ended by then. So that program waits until another one has seen them all.
- */
-internal fun copyOnMac(files: List<File>, clipboard: String = "Apple CFPasteboard general"): Boolean {
-    fun run(script: String, arguments: List<String> = emptyList()): Process =
-        ProcessBuilder(listOf("osascript", "-l", "JavaScript", "-e", "ObjC.import('AppKit')\n$script", clipboard) + arguments).redirectErrorStream(true).start()
-    return try {
-        fun same(paths: List<String>) = paths.map { Normalizer.normalize(it, Normalizer.Form.NFC) } // macOS takes letters like é apart
-        val paths = files.map { it.path }
-        val copying = run(COPY, paths)
-        try {
-            if (copying.inputReader().readLine() != "true") return false
-            while (copying.isAlive) if (same(run(LOOK).inputReader().readLines()) == same(paths)) return true
-            false
-        } finally {
-            copying.destroy()
-        }
-    } catch (_: IOException) {
-        false
-    }
-}
-
-private const val COPY = $$"""
-    function run([name, ...paths]) {
-        const clipboard = $.NSPasteboard.pasteboardWithName(name)
-        clipboard.clearContents
-        console.log(clipboard.writeObjects($(paths.map(path => $.NSURL.fileURLWithPath(path)))))
-        delay(5)
-    }
-"""
-
-private const val LOOK = $$"""
-    function run([name]) {
-        const files = $.NSPasteboard.pasteboardWithName(name).readObjectsForClassesOptions($([$.NSURL]), $())
-        return ObjC.unwrap(files).map(file => ObjC.unwrap(file.path)).join('\n')
-    }
-"""

@@ -73,7 +73,7 @@ public class Driver {
                     places.add(new Point((int) place.getCenterX(), (int) place.getCenterY()));
                 });
                 if (places.isEmpty()) throw new IllegalStateException("Nothing says " + text);
-                click(first(all, c -> c.getMouseListeners().length > 0), places.getFirst());
+                click(first(all, c -> c.getMouseListeners().length > 0), places.get(0));
             }
             case "type" -> {
                 Component into = first(all, c -> c.getKeyListeners().length > 0);

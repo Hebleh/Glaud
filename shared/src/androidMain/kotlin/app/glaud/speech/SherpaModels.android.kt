@@ -2,14 +2,9 @@ package app.glaud.speech
 
 import android.os.Process
 import app.glaud.audio.SAMPLE_RATE
-import com.k2fsa.sherpa.onnx.FastClusteringConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarization
-import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarizationConfig
-import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationModelConfig
-import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationPyannoteModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor
@@ -68,25 +63,6 @@ actual fun sherpaModels(modelsDir: File, threads: Int): SpeechModels = object : 
     private fun embeddingConfig() =
         SpeakerEmbeddingExtractorConfig(model = path(ModelFiles.EMBEDDING), numThreads = threads)
 
-    override fun turnDetector() = object : TurnDetector {
-        private val diarizer = OfflineSpeakerDiarization(
-            config = OfflineSpeakerDiarizationConfig(
-                segmentation = OfflineSpeakerSegmentationModelConfig(
-                    pyannote = OfflineSpeakerSegmentationPyannoteModelConfig(path(ModelFiles.SEGMENTATION)),
-                    numThreads = threads,
-                ),
-                embedding = embeddingConfig(),
-                clustering = FastClusteringConfig(numClusters = -1, threshold = ModelFiles.CLUSTER_THRESHOLD),
-            ),
-        )
-
-        override fun turns(samples: FloatArray) = diarizer.process(samples).map {
-            Turn((it.start * 1000).toLong(), (it.end * 1000).toLong(), it.speaker)
-        }
-
-        override fun close() = diarizer.release()
-    }
-
     override fun voiceprintReader() = object : VoiceprintReader {
         private val extractor = SpeakerEmbeddingExtractor(config = embeddingConfig())
 
@@ -105,7 +81,7 @@ actual fun sherpaModels(modelsDir: File, threads: Int): SpeechModels = object : 
     }
 }
 
-/** Android then gives it only what other apps leave over. The threads that a model starts inherit this. */
+/** Android gives model threads the background priority; they inherit it from this thread. */
 internal actual fun <T> quietly(work: () -> T): T {
     val usual = Process.getThreadPriority(Process.myTid())
     Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)

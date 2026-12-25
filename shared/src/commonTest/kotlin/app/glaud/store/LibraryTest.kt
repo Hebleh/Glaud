@@ -157,6 +157,25 @@ class LibraryTest {
     }
 
     @Test
+    fun startsWithFoldersThatSomeoneCopiedOrRenamed() {
+        val id = Library(root).create(RecordingKind.Class, title = "Biology").id
+        val folder = File(root, "recordings")
+        File(folder, id).copyRecursively(File(folder, "$id copy"))
+        File(folder, "Biology").mkdir()
+        File(folder, "Biology/recording.json").writeText(File(folder, "$id/recording.json").readText().replace(id, "Biology"))
+        File(folder, id).copyRecursively(File(folder, "20260101-090000-copy")) // only the name fits, so it is a recording of its own
+
+        val library = Library(root)
+        assertEquals(setOf(id, "20260101-090000-copy"), library.items.value.map { it.recording.id }.toSet())
+        assertEquals(2, library.items.value.size)
+        assertTrue(File(folder, "Biology").exists() && File(folder, "$id copy").exists())
+
+        library.delete("20260101-090000-copy")
+        library.restore("20260101-090000-copy")
+        assertEquals(2, library.items.value.size)
+    }
+
+    @Test
     fun surviveDamagedFiles() {
         File(root, "settings.json").writeText("{ not json")
         File(root, "recordings/20260101-000000-abcd").mkdirs()

@@ -235,8 +235,8 @@ class Library(val root: File) {
     fun restore(id: String) {
         require(ID_PATTERN.matches(id)) { "Invalid recording id" }
         Files.move(File(trashDir, id).toPath(), dir(id).toPath())
-        metaFile(id).readJson(Recording.serializer())?.let { add(it.copy(deletedAtMs = null)) }
         refresh()
+        update(id) { it.copy(deletedAtMs = null) }
     }
 
     @Synchronized
@@ -256,9 +256,8 @@ class Library(val root: File) {
 
     fun emptyOldTrash() {
         val limit = System.currentTimeMillis() - KEEP_DELETED_DAYS * 24 * 3_600_000L
-        for (folder in trashDir.listFiles().orEmpty()) {
-            val deletedAt = File(folder, "recording.json").readJson(Recording.serializer())?.deletedAtMs ?: continue
-            if (deletedAt < limit) deleteForever(folder.name)
+        for (recording in trash.value) {
+            if ((recording.deletedAtMs ?: continue) < limit) deleteForever(recording.id)
         }
     }
 
@@ -331,15 +330,17 @@ class Library(val root: File) {
     private fun timeIn(name: String): Instant? =
         runCatching { LocalDateTime.parse(name.take(15), STAMP).atZone(ZoneId.systemDefault()).toInstant() }.getOrNull()
 
-    private fun readAll() = recordingsDir.listFiles().orEmpty().mapNotNull { File(it, "recording.json").readJson(Recording.serializer()) }
+    /** Leaves out folders that someone has copied or renamed. Two recordings with the same id would crash the list, on every start. */
+    private fun readAll(folder: File) = folder.listFiles().orEmpty().filter { ID_PATTERN.matches(it.name) }.mapNotNull {
+        File(it, "recording.json").readJson(Recording.serializer())?.copy(id = it.name)
+    }
 
     @Synchronized
     private fun refresh() {
-        _items.value = readAll().sortedByDescending { it.createdAtMs }.map {
+        _items.value = readAll(recordingsDir).sortedByDescending { it.createdAtMs }.map {
             LibraryItem(it, transcriptFile(it.id).exists(), summaryFile(it.id).exists())
         }
-        _trash.value = trashDir.listFiles().orEmpty().mapNotNull { File(it, "recording.json").readJson(Recording.serializer()) }
-            .sortedByDescending { it.deletedAtMs }
+        _trash.value = readAll(trashDir).sortedByDescending { it.deletedAtMs }
     }
 
     companion object {

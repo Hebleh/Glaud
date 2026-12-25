@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import app.glaud.store.Library
+import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
@@ -44,6 +45,30 @@ class SecondCopy(private val context: Context, private val library: Library) {
             val out = FileOutputStream(descriptor.fileDescriptor)
             source.copyTo(out)
             out.fd.sync()
+        }
+    }
+
+    /** Puts a photo that was taken in Glaud into the gallery, in full size, because that is where people look for them. */
+    fun keepPhoto(photo: File): Boolean {
+        if (!library.settings.value.keepSecondCopy) return false
+        val target = try {
+            resolver.insert(
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, photo.name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Glaud/")
+                },
+            )
+        } catch (_: Exception) {
+            null
+        } ?: return false
+        try {
+            resolver.openOutputStream(target)!!.use { out -> photo.inputStream().use { it.copyTo(out) } }
+            return true
+        } catch (_: Exception) { // a full storage, for example
+            attempt { resolver.delete(target, null, null) }
+            return false
         }
     }
 

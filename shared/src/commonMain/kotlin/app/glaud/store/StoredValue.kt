@@ -32,10 +32,12 @@ internal fun <T> File.readJson(serializer: KSerializer<T>): T? =
 internal fun <T> File.writeJson(serializer: KSerializer<T>, value: T) = writeAtomically(Library.JSON.encodeToString(serializer, value))
 
 /** The file has either its old content or all of the new one, whatever happens in between. */
-internal fun File.writeAtomically(text: String) {
+internal fun File.writeAtomically(text: String) = writeAtomically(text.encodeToByteArray())
+
+internal fun File.writeAtomically(content: ByteArray) {
     val temp = File(parentFile, "$name.tmp")
     FileOutputStream(temp).use {
-        it.write(text.encodeToByteArray())
+        it.write(content)
         it.fd.sync() // otherwise a dead battery can leave an empty file under the final name
     }
     // Windows refuses while anything has the file open, such as a virus scanner or Glaud itself. That passes within moments.

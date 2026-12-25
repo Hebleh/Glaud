@@ -60,8 +60,9 @@ class Hello(val hosts: List<String> = emptyList(), val relay: String? = null)
 @Serializable
 class Upload(val recording: Recording, val audioBytes: Long, val voices: List<KnownVoice>)
 
+/** [missingPictures] are the ones that the recording mentions but the computer does not have yet. */
 @Serializable
-class UploadStatus(val receivedBytes: Long)
+class UploadStatus(val receivedBytes: Long, val missingPictures: List<String> = emptyList())
 
 /** What the computer has so far. The transcript comes as soon as it is written, and [done] says that nothing will follow. */
 @Serializable

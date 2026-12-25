@@ -1,5 +1,7 @@
 package app.glaud
 
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -11,9 +13,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.graphics.toPainter
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.KeyShortcut
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ApplicationScope
@@ -197,11 +208,20 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                     title = if (recording) "Glaud, recording" else "Glaud",
                     icon = status,
                     state = rememberWindowState(size = DpSize(1120.dp, 760.dp)),
+                    onPreviewKeyEvent = { key -> // ahead of the text fields, which cannot do anything with a picture
+                        val pasting = key.type == KeyEventType.KeyDown && key.key == Key.V && (if (CaptureHelper.isMac) key.isMetaPressed else key.isCtrlPressed)
+                        pasting && app.pastePictures()
+                    },
                 ) {
                     if (CaptureHelper.isMac) {
                         MenuBar { Menu("Window") { Item("Close", onClick = { visible = false }, shortcut = KeyShortcut(Key.W, meta = true)) } }
                     }
-                    App(app.model)
+                    val drop = remember {
+                        object : DragAndDropTarget {
+                            override fun onDrop(event: DragAndDropEvent) = app.addPictures(event.awtTransferable)
+                        }
+                    }
+                    Box(Modifier.dragAndDropTarget({ true }, drop)) { App(app.model) }
                 }
             }
         }

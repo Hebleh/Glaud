@@ -157,6 +157,9 @@ class RelayFiles(val id: String, val audioBytes: Long) {
     /** Parts are numbered from zero. */
     fun part(number: Long) = "$id.audio-$audioBytes-$number"
 
+    /** The relay only takes names with a single dot. */
+    fun picture(name: String) = "$id.picture-$audioBytes-${name.replace('.', '-')}"
+
     companion object {
         const val PART_BYTES = 2L shl 20
 

@@ -261,6 +261,46 @@ class RecordingEngineTest {
         }
     }
 
+    /** Pictures find their place through this. */
+    @Test
+    fun notesTheTimeAtTheStartAndAfterEveryPause() {
+        var clock = 1_000_000_000_000
+        var served = 0
+        val times = ArrayList<Pair<Long, Long>>()
+        val outcome = Outcome()
+        lateinit var engine: RecordingEngine
+        // Half a minute of a lecture, five minutes of pause, and another half minute. Then someone sets the clock back.
+        val source = object : PcmSource {
+            override fun read(buffer: ShortArray): Int {
+                when (served++) {
+                    300 -> {
+                        waitUntil("the first part") { engine.state.value.elapsedMs == 30_000L }
+                        engine.setPaused(true)
+                    }
+                    3_300 -> engine.setPaused(false)
+                    3_600 -> clock -= 3_600_000
+                    3_650 -> return -1
+                }
+                clock += 100
+                buffer.fill(5_000)
+                return buffer.size
+            }
+            override fun close() = Unit
+        }
+        fun late() = if (served % 40 == 0) 1_500 else 0 // some sound takes longer to arrive, which is not worth a note
+        val timing = RecordingEngine.Timing(stalledMs = 60_000, wallClock = { clock + late() })
+        engine = RecordingEngine("test", file, source, { throw IOException() }, timing = timing, onClock = { at, time -> times += at to time }) { ms, _ ->
+            outcome.durationMs = ms
+            outcome.done.countDown()
+        }
+        engine.start()
+        outcome.await()
+        assertEquals(65_000, outcome.durationMs)
+        assertEquals(listOf(0L, 30_000L, 60_000L), times.map { it.first })
+        assertEquals(330_000, times[1].second - times[0].second)
+        assertEquals(30_000 - 3_600_000, times[2].second - times[1].second)
+    }
+
     @Test
     fun continuesAfterACrashAndAfterAStop() {
         val writer = OggOpusWriter(file)

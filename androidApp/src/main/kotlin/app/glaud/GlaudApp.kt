@@ -95,4 +95,5 @@ class GlaudApp : Application() {
     }
 }
 
-val android.content.Context.glaud: Glaud get() = (applicationContext as GlaudApp).glaud
+val android.content.Context.app: GlaudApp get() = applicationContext as GlaudApp
+val android.content.Context.glaud: Glaud get() = app.glaud

@@ -7,6 +7,9 @@ import app.glaud.audio.CaptureHelper
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.picture.PicturesForChat
+import app.glaud.prompt.pictureIn
+import app.glaud.store.ChatApp
 import app.glaud.store.Gap
 import app.glaud.store.Mark
 import app.glaud.store.RecordingKind
@@ -16,15 +19,25 @@ import app.glaud.ui.AppModel
 import app.glaud.ui.Platform
 import app.glaud.ui.Tab
 import java.awt.Color
+import java.awt.Font
+import java.awt.RenderingHints
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
+import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
-import java.time.Instant
+import java.nio.file.attribute.FileTime
 import java.text.Normalizer
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
@@ -73,7 +86,7 @@ class ScreensTest {
     private fun draw(name: String, width: Int, height: Int, model: AppModel = app.model) {
         ImageComposeScene(width, height, Density(1.5f)) { App(model) }.use { scene ->
             var time = 0L
-            repeat(20) { scene.render(time); time += 50_000_000 } // let animations settle
+            repeat(20) { scene.render(time); time += 50_000_000; Thread.sleep(10) } // let animations settle, and pictures load
             val image = scene.render(time)
             val target = File("build/screens/$name.png").apply { parentFile.mkdirs() }
             target.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
@@ -102,6 +115,115 @@ class ScreensTest {
         app.glaud.library.updateSettings { it.copy(computer = null) }
         draw("computer-settings-receiving", 1680, 3000, receiving)
     }
+
+    /** As someone in front of a board would photograph it. */
+    private fun board(text: String): BufferedImage = BufferedImage(1_600, 1_200, BufferedImage.TYPE_INT_RGB).apply {
+        createGraphics().run {
+            setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            color = Color(0x2C5F50)
+            fillRect(0, 0, width, height)
+            color = Color.WHITE
+            font = Font(Font.SANS_SERIF, Font.PLAIN, 120)
+            drawString(text, 120, 600)
+            dispose()
+        }
+    }
+
+    private fun waitForPictures(id: String, count: Int) = runBlocking {
+        withTimeout(10_000) { app.glaud.library.items.first { items -> items.find { it.recording.id == id }!!.recording.pictures.size == count } }
+    }
+
+    private class Copied(private val what: Any, private val flavor: DataFlavor, private val text: String? = null) : Transferable {
+        override fun getTransferDataFlavors() = listOfNotNull(flavor, text?.let { DataFlavor.stringFlavor }).toTypedArray()
+        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor in transferDataFlavors
+        override fun getTransferData(flavor: DataFlavor): Any = if (flavor == DataFlavor.stringFlavor) text!! else what
+    }
+
+    @Test
+    fun picturesShowWhereTheyBelong() {
+        val id = addLecture() // from 9:00 to 10:23 UTC
+        app.model.open(id)
+        val name = DateTimeFormatter.ofPattern("'Screenshot 'yyyy-MM-dd' at 'HH.mm.ss'.png'").withZone(ZoneId.systemDefault()).format(Instant.parse("2026-09-01T09:01:10Z"))
+        val file = File(root, name).apply { ImageIO.write(board("6 CO₂ + 6 H₂O → …"), "png", this) }
+        assertTrue(app.addPictures(Copied(listOf(file, File(root, "settings.json")), DataFlavor.javaFileListFlavor)))
+        waitForPictures(id, 1)
+        assertEquals(70_000, app.glaud.library.get(id)!!.pictures.single().atMs)
+        assertTrue(app.addPictures(Copied(board("Calvin cycle"), DataFlavor.imageFlavor)), "a picture without a file")
+        waitForPictures(id, 2)
+        assertFalse(app.addPictures(Copied(board("A1"), DataFlavor.imageFlavor, "copied cells")), "text stays text")
+        assertFalse(app.addPictures(Copied(listOf(File(root, "notes.txt")), DataFlavor.javaFileListFlavor)))
+        // Nothing in this one says when it was taken, and it was copied here later.
+        val copied = File(root, "board.png").apply { ImageIO.write(board("ATP"), "png", this) }
+        copied.setLastModified(Instant.parse("2026-09-01T09:01:15Z").toEpochMilli())
+        Files.setAttribute(copied.toPath(), "creationTime", FileTime.from(Instant.now()))
+        assertTrue(app.addPictures(Copied(listOf(copied), DataFlavor.javaFileListFlavor)))
+        waitForPictures(id, 3)
+        assertEquals(75_000, app.glaud.library.get(id)!!.pictures.maxOf { it.atMs })
+        app.glaud.library.removePicture(id, app.glaud.library.get(id)!!.pictures.last().file)
+        app.glaud.library.movePicture(id, app.glaud.library.get(id)!!.pictures.first().file, 85_000)
+
+        draw("phone-pictures", 630, 1290)
+        draw("computer-pictures", 1680, 1110)
+        File(root, "recordings/$id/summary.md").delete()
+        draw("phone-transcript-pictures", 630, 1290)
+    }
+
+    @Test
+    fun aRecordingIsEasyToName() {
+        addLecture()
+        app.startRecording(RecordingKind.Class)
+        val id = runBlocking { withTimeout(5_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 500 } } }!!.id
+        assertTrue(app.addPictures(Copied(board("Now"), DataFlavor.imageFlavor)))
+        waitForPictures(id, 1)
+        draw("computer-running-unnamed", 1680, 1110)
+        draw("phone-running-unnamed", 630, 1290, AppModel(app.glaud, object : Platform by app { override val isPhone = true; override val pictureHint = null }))
+        app.glaud.recorder.stop()
+
+        // Whatever makes a file asks for the name first, and goes on afterwards.
+        app.model.sendFileToChat(id)
+        val waiting = assertNotNull(app.model.naming)
+        draw("computer-asks-for-a-name", 1680, 1110)
+        app.model.naming = null
+        app.glaud.rename(waiting.id, "  Biology 101 ")
+        assertEquals("Biology 101", app.glaud.library.get(id)?.title)
+        app.model.onceNamed(id) { app.glaud.rename(id, "asked again") }
+        assertEquals("asked again", app.glaud.library.get(id)?.title)
+        assertNull(app.model.naming)
+    }
+
+    /** What a chat app gets, and how, on a system that hands over short texts directly. */
+    @Test
+    fun handsOverEverythingThatBelongsToARecording() {
+        val id = addLecture()
+        val handedOver = ArrayList<String>()
+        var tooLong = false
+        val model = AppModel(app.glaud, object : Platform by app {
+            override fun openChat(text: String, app: ChatApp) = "Sent as text".also { handedOver += "text for ${app.label}, ${pictureLines(text)} pictures" }
+            override fun takesAsText(text: String, app: ChatApp) = !tooLong
+            override fun takesPicturesWithAudio(app: ChatApp) = app != ChatApp.Gemini
+            override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) {
+                handedOver += "$name for ${app?.label ?: "anyone"}, ${pictureLines(text(pictures.about))} pictures"
+            }
+            override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) {
+                handedOver += "sound for ${app.label}, " + if ("I took pictures" in prompt) "with pictures" else "without"
+            }
+        })
+        fun getsAfter(action: (String) -> Unit): String = handedOver.apply { clear() }.let { action(id); it.single() }
+        assertEquals("text for Gemini, 0 pictures", getsAfter(model::sendToChat))
+        assertEquals("Sent as text", model.message)
+        tooLong = true
+        assertEquals("Biology 101: Photosynthesis, 1 Sep 2026 for Gemini, 0 pictures", getsAfter(model::sendToChat))
+        tooLong = false
+        app.glaud.library.addPicture(id, byteArrayOf(1), "jpg", atMs = 70_000, takenAtMs = null)
+        assertEquals("Biology 101: Photosynthesis, 1 Sep 2026 for Gemini, 1 pictures", getsAfter(model::sendToChat))
+        assertEquals("Biology 101: Photosynthesis, 1 Sep 2026 for anyone, 1 pictures", getsAfter(model::sendFileToChat))
+        assertEquals("sound for Gemini, without", getsAfter(model::sendAudioToChat))
+        assertTrue("the pictures stay here" in model.message!!)
+        app.glaud.library.updateSettings { it.copy(chatApp = ChatApp.Claude) }
+        assertEquals("sound for Claude, with pictures", getsAfter(model::sendAudioToChat))
+    }
+
+    private fun pictureLines(text: String) = text.lines().count { pictureIn(it) != null }
 
     @Test
     fun onlyFinishedRecordingsCanBeDeleted() {
@@ -147,6 +269,21 @@ class ScreensTest {
         val script = app.relayScript()
         assertTrue(Regex("const SECRET = '[0-9a-f]{64}';").containsMatchIn(script), script.take(600))
         assertTrue("function doPost(" in script)
+    }
+
+    @Test
+    fun exportedNotesShowTheirPictures() {
+        val id = addLecture()
+        for (at in listOf(70_000L, 90_000L)) app.glaud.library.addPicture(id, byteArrayOf(at.toByte()), "png", atMs = at, takenAtMs = null)
+        app.glaud.library.saveSummary(id, "## Key ideas\nLight becomes sugar (Picture 2).")
+        val model = AppModel(app.glaud, object : Platform by app {
+            override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) = app.saveNotes(File(root, "My notes.md"), text, pictures)
+        })
+        model.exportNotes(id)
+        val notes = File(root, "My notes/My notes.md").readText()
+        val links = Regex("!?\\[Picture (\\d)]\\(<(.+?)>\\)").findAll(notes).map { it.groupValues[1] to it.groupValues[2] }.toList()
+        assertEquals(listOf("2", "1", "2"), links.map { it.first }, "in the summary, and where they belong in the transcript:\n$notes")
+        for ((number, link) in links) assertContentEquals(byteArrayOf(if (number == "1") 70_000L.toByte() else 90_000L.toByte()), File(root, "My notes/$link").readBytes())
     }
 
     /** Uses a clipboard of its own, so that a test never replaces what someone has just copied. */

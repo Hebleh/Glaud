@@ -50,17 +50,36 @@ data class Recording(
     /** Why there is no summary from this device. The recording and its transcript are fine. */
     val summaryError: String? = null,
     val deletedAtMs: Long? = null,
+    /** What the clock said at the start, and again after every pause and gap. */
+    val clock: List<ClockPoint> = emptyList(),
+    /** Made by another app, so [createdAtMs] only says when it came here. */
+    val imported: Boolean = false,
+    /** In the order of the recording. */
+    val pictures: List<Picture> = emptyList(),
+    /** The [details] that the paired computer has, or null if it does not have this recording. */
+    val sentDetails: Int? = null,
 ) {
     /** The [gaps] that are long enough to mention. */
     val missing: List<Gap> get() = gaps.filter { it.lostMs >= 1_000 }
+
+    /** Stands for everything that people can still change once a recording has ended. */
+    val details: Int get() = listOf(title, pictures).hashCode()
+
+    /** True for as long as it has the name that Glaud gave it. */
+    val isUnnamed: Boolean get() = title.endsWith(Library.defaultTitle(kind, Instant.ofEpochMilli(createdAtMs)))
+
+    /** What to call a file that is made from it. Classes tend to have the same name every week. */
+    val fileName: String get() = if (isUnnamed) title else "$title, ${FILE_DATE.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(createdAtMs))}"
 }
+
+private val FILE_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
 /** A recording plus what has been produced from it so far. */
 data class LibraryItem(val recording: Recording, val hasTranscript: Boolean, val hasSummary: Boolean)
 
 /**
  * Everything the app knows, stored as plain files so it stays readable without the app:
- * `recordings/<id>/{recording.json, audio.opus, transcript.json, summary.md}`.
+ * `recordings/<id>/{recording.json, audio.opus, transcript.json, summary.md, pictures/}`.
  *
  * The audio is the one thing that cannot be made again. It is never deleted by anything but the user, and then only
  * after [KEEP_DELETED_DAYS] days in `trash/`. A recording whose details are damaged is rebuilt from its audio.
@@ -137,6 +156,12 @@ class Library(val root: File) {
     private fun transcriptFile(id: String) = File(dir(id), "transcript.json")
     private fun summaryFile(id: String) = File(dir(id), "summary.md")
     private fun metaFile(id: String) = File(dir(id), "recording.json")
+    private fun picturesDir(id: String) = File(dir(id), "pictures")
+
+    fun pictureFile(id: String, name: String): File {
+        require(isPictureName(name)) { "Invalid picture name" } // these also arrive over the network
+        return File(picturesDir(id), name)
+    }
 
     private fun dir(id: String): File {
         require(ID_PATTERN.matches(id)) { "Invalid recording id" } // ids also arrive over the network
@@ -145,10 +170,11 @@ class Library(val root: File) {
 
     @Synchronized
     fun create(kind: RecordingKind, now: Instant = Instant.now(), title: String = defaultTitle(kind, now)): Recording {
-        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneId.systemDefault()).format(now)
-        val id = "$stamp-${(0 until 4).map { ID_CHARS.random() }.joinToString("")}"
-        return Recording(id, title, kind, now.toEpochMilli()).also(::add)
+        return Recording(newId(now), title, kind, now.toEpochMilli()).also(::add)
     }
+
+    private fun newId(at: Instant): String =
+        "${STAMP.withZone(ZoneId.systemDefault()).format(at)}-${(0 until 4).map { ID_CHARS.random() }.joinToString("")}"
 
     /** Adds or replaces a recording, for example one received from the phone. */
     @Synchronized
@@ -165,6 +191,33 @@ class Library(val root: File) {
         val current = get(id) ?: return // deleted in the meantime
         add(change(current))
     }
+
+    /** Adds a picture to a recording, unless it has the very same one already. */
+    fun addPicture(id: String, content: ByteArray, extension: String, atMs: Long, takenAtMs: Long?): Picture {
+        val same = get(id)?.pictures?.find { known -> pictureFile(id, known.file).let { it.length() == content.size.toLong() && it.readBytes().contentEquals(content) } }
+        if (same != null) return same
+        val picture = Picture("${newId(Instant.ofEpochMilli(takenAtMs ?: System.currentTimeMillis()))}.$extension", atMs, takenAtMs)
+        savePicture(id, picture.file, content)
+        updatePictures(id) { it + picture }
+        return picture
+    }
+
+    /** Only the file. The details mention it already, or are about to. */
+    fun savePicture(id: String, name: String, content: ByteArray) {
+        val target = pictureFile(id, name)
+        target.parentFile.mkdir() // fails below if the recording has been deleted
+        target.writeAtomically(content)
+    }
+
+    fun movePicture(id: String, name: String, atMs: Long) = updatePictures(id) { all -> all.map { if (it.file == name) it.copy(atMs = atMs) else it } }
+
+    fun removePicture(id: String, name: String) {
+        updatePictures(id) { all -> all.filterNot { it.file == name } }
+        pictureFile(id, name).delete()
+    }
+
+    private fun updatePictures(id: String, change: (List<Picture>) -> List<Picture>) =
+        update(id) { recording -> recording.copy(pictures = change(recording.pictures).sortedBy { it.atMs }) }
 
     /** Moves a recording to the trash. Works on a full storage too, because that is when people clean up. */
     @Synchronized
@@ -265,11 +318,18 @@ class Library(val root: File) {
     }
 
     private fun rebuild(id: String): Recording {
-        val started = runCatching {
-            LocalDateTime.parse(id.take(15), DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")).atZone(ZoneId.systemDefault()).toInstant()
-        }.getOrDefault(Instant.now())
-        return Recording(id, "Recovered, ${defaultTitle(RecordingKind.Class, started)}", RecordingKind.Class, started.toEpochMilli())
+        val started = timeIn(id) ?: Instant.now()
+        val bare = Recording(id, "Recovered, ${defaultTitle(RecordingKind.Class, started)}", RecordingKind.Class, started.toEpochMilli())
+        val pictures = picturesDir(id).list().orEmpty().filter(::isPictureName).map { name ->
+            val takenAt = timeIn(name)?.toEpochMilli()
+            Picture(name, bare.positionOf(takenAt ?: 0), takenAt)
+        }
+        return bare.copy(pictures = pictures.sortedBy { it.atMs })
     }
+
+    /** The time that the name of a recording or picture starts with. */
+    private fun timeIn(name: String): Instant? =
+        runCatching { LocalDateTime.parse(name.take(15), STAMP).atZone(ZoneId.systemDefault()).toInstant() }.getOrNull()
 
     private fun readAll() = recordingsDir.listFiles().orEmpty().mapNotNull { File(it, "recording.json").readJson(Recording.serializer()) }
 
@@ -289,6 +349,10 @@ class Library(val root: File) {
         private const val RESERVE_BYTES = 32 shl 20
         private const val ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"
         private val ID_PATTERN = Regex("[0-9]{8}-[0-9]{6}-[a-z0-9]{4}")
+        private val PICTURE_NAME = Regex("[0-9]{8}-[0-9]{6}-[a-z0-9]{4}\\.(jpg|png)")
+        private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+
+        fun isPictureName(name: String) = PICTURE_NAME.matches(name)
 
         fun defaultTitle(kind: RecordingKind, at: Instant): String =
             "${kind.label}, ${DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(at)}"

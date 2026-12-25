@@ -4,6 +4,7 @@ import app.glaud.audio.OggOpusReader
 import app.glaud.audio.PcmSink
 import app.glaud.audio.Player
 import app.glaud.audio.Recorder
+import app.glaud.picture.PicturePlacer
 import app.glaud.prompt.buildAudioPrompt
 import app.glaud.prompt.buildSummaryPrompt
 import app.glaud.prompt.transcriptLines
@@ -39,6 +40,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     }) { localModels }
 
     val player = Player(openSpeaker)
+    val pictures = PicturePlacer(library, recorder, player)
 
     /** Called when a recording has just been saved, before anything is done with it. */
     var onRecorded: (Recording) -> Unit = {}
@@ -89,7 +91,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
         val recording = library.create(library.settings.value.defaultKind, title = name)
         try {
             convert(library.audioFile(recording.id))
-            library.update(recording.id) { it.copy(durationMs = OggOpusReader.durationMs(library.audioFile(recording.id))) }
+            library.update(recording.id) { it.copy(durationMs = OggOpusReader.durationMs(library.audioFile(recording.id)), imported = true) }
         } catch (e: Throwable) {
             library.discard(recording.id)
             throw e
@@ -128,14 +130,26 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
         processor.enqueue(id, Step.Transcribe)
     }
 
-    /** What to ask a chat app that gets the audio itself, for when there is no transcript. */
-    fun audioPrompt(id: String): String? = library.get(id)?.let(::buildAudioPrompt)
+    /** Gives a recording another name, here and on the paired computer. */
+    fun rename(id: String, title: String) {
+        if (title.isBlank()) return
+        library.update(id) { it.copy(title = title.trim()) }
+        tellComputer(id)
+    }
 
-    /** The full prompt and transcript, ready to paste into any chat app. */
-    fun exportPrompt(id: String): String? {
+    /** Lets the paired computer know that the name or the pictures have changed, if it has this recording. */
+    fun tellComputer(id: String) {
+        if (library.get(id)?.sentDetails != null) onSendToComputer()
+    }
+
+    /** What to ask a chat app that gets the audio itself, for when there is no transcript. */
+    fun audioPrompt(id: String, aboutPictures: String? = null): String? = library.get(id)?.let { buildAudioPrompt(it, aboutPictures) }
+
+    /** The full prompt and transcript, ready to paste into any chat app. [aboutPictures] says that it gets the pictures as well. */
+    fun exportPrompt(id: String, aboutPictures: String? = null): String? {
         val recording = library.get(id) ?: return null
         val transcript = library.transcript(id) ?: return null
-        return buildSummaryPrompt(recording, transcriptLines(transcript, recording.marks, recording.missing).joinToString("\n"))
+        return buildSummaryPrompt(recording, transcriptLines(transcript, recording).joinToString("\n"), aboutPictures)
     }
 
     companion object {

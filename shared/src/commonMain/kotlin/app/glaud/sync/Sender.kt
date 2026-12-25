@@ -32,12 +32,16 @@ class Sender(
     private val onFinished: (Finished) -> Unit = {},
     private val onRefused: (Recording) -> Unit = {},
 ) {
-    private fun waiting(): List<Recording> = library.items.value.map { it.recording }.filter { it.sendToComputer && it.durationMs != null }
+    private fun finished() = library.items.value.map { it.recording }.filter { it.durationMs != null }
+    private fun waiting(): List<Recording> = finished().filter { it.sendToComputer }
+
+    /** Recordings that the computer has, but that got another name or other pictures since. */
+    private fun changed(): List<Recording> = finished().filter { !it.sendToComputer && it.sentDetails != null && it.sentDetails != it.details }
 
     /** Does what it can within [limit]. Returns false if something is still waiting, so try again later. */
     suspend fun run(limit: Duration = 8.minutes): Boolean = withContext(Dispatchers.IO) {
         val pairing = library.settings.value.computer ?: return@withContext true
-        if (waiting().isEmpty()) return@withContext true
+        if (waiting().isEmpty() && changed().isEmpty()) return@withContext true
         try {
             val client = SyncClient(pairing)
             val host = runInterruptible { client.findHost() }
@@ -45,6 +49,7 @@ class Sender(
             if (host != null) {
                 refresh(pairing, host, runInterruptible { client.hello(host) })
                 sendDirectly(client, host, limit)
+                for (recording in changed()) runInterruptible { sendDetails(client, host, recording) }
             } else {
                 openRelay(pairing)?.let { sendThroughRelay(it) }
             }
@@ -53,7 +58,25 @@ class Sender(
         } catch (_: SerializationException) { // such as an answer from a much newer version
             return@withContext false
         }
-        waiting().isEmpty()
+        waiting().isEmpty() // changes are not worth waking up for, they go along with the next recording
+    }
+
+    /** Null if its file is gone or damaged, which must not hold up anything. */
+    private fun picture(recording: Recording, name: String): ByteArray? = try {
+        library.pictureFile(recording.id, name).readBytes()
+    } catch (_: IOException) {
+        null
+    }
+
+    private fun sendDetails(client: SyncClient, host: String, recording: Recording) {
+        val sent = try {
+            client.sendDetails(host, recording) { picture(recording, it) }
+            recording.details
+        } catch (e: Refused) {
+            if (e.code == 507) return // a full disk over there, so try again next time
+            null // it was deleted there, or that Glaud is too old
+        }
+        library.update(recording.id) { it.copy(sentDetails = sent) }
     }
 
     /** Learns where else the computer can be reached, such as through a relay that was set up after pairing. */
@@ -71,7 +94,10 @@ class Sender(
             for (recording in left()) {
                 try {
                     runInterruptible {
-                        if (sent.add(recording.id)) client.send(host, recording, library.audioFile(recording.id), library.voices.value) { stopIfAsked() }
+                        if (sent.add(recording.id)) {
+                            client.send(host, recording, library.audioFile(recording.id), library.voices.value, { picture(recording, it) }) { stopIfAsked() }
+                            library.update(recording.id) { it.copy(sentDetails = recording.details) }
+                        }
                         save(recording, client.result(host, recording.id))
                     }
                 } catch (e: Refused) {
@@ -110,8 +136,14 @@ class Sender(
                 relay.put(name, part)
             }
         }
+        for (picture in recording.pictures) {
+            stopIfAsked()
+            val name = names.picture(picture.file)
+            if (name !in files) picture(recording, picture.file)?.let { relay.put(name, it) }
+        }
         val upload = Upload(recording, names.audioBytes, library.voices.value)
         relay.put(names.job, Library.JSON.encodeToString(Upload.serializer(), upload).encodeToByteArray())
+        library.update(recording.id) { it.copy(sentDetails = recording.details) }
     }
 
     private fun save(recording: Recording, result: RemoteResult) {

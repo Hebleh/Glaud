@@ -2,6 +2,7 @@ package app.glaud.sync
 
 import app.glaud.audio.CaptureHelper
 import app.glaud.store.Library
+import app.glaud.store.Recording
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
@@ -143,13 +144,15 @@ class SyncServer(
         if (!MessageDigest.isEqual(given, expectedToken)) return exchange.reply(401)
         try {
             val path = exchange.requestURI.path
-            val match = Regex("/v1/recordings/([0-9a-z-]+)(/audio|/result)?").matchEntire(path)
+            val match = Regex("/v1/recordings/([0-9a-z-]+)(/audio|/details|/result|/pictures/([0-9a-z.-]+))?").matchEntire(path)
             val id = match?.groupValues?.get(1)
             when (exchange.requestMethod to match?.groupValues?.get(2)) {
                 "GET" to null -> if (path == "/v1/hello") exchange.reply(200, pairing().let { Hello(it.hosts, it.relay) }) else exchange.reply(404)
                 "PUT" to "" -> begin(exchange, id!!)
                 "POST" to "/audio" -> receive(exchange, id!!)
                 "GET" to "/result" -> result(exchange, id!!)
+                "PUT" to "/details" -> update(exchange, id!!)
+                "PUT" to "/pictures/${match?.groupValues?.get(3)}" -> picture(exchange, id!!, match.groupValues[3])
                 else -> exchange.reply(404)
             }
         } catch (_: IllegalArgumentException) { // malformed JSON or id
@@ -166,7 +169,24 @@ class SyncServer(
         } catch (_: IOException) {
             return exchange.reply(507)
         }
-        exchange.reply(200, UploadStatus(received))
+        exchange.reply(200, UploadStatus(received, receiver.missingPictures(id)))
+    }
+
+    private fun update(exchange: HttpExchange, id: String) {
+        val changed = Library.JSON.decodeFromString(Recording.serializer(), exchange.requestBody.readNBytes(MAX_JSON).decodeToString())
+        require(changed.id == id)
+        if (receiver.update(changed)) exchange.reply(200, UploadStatus(0, receiver.missingPictures(id))) else exchange.reply(404)
+    }
+
+    private fun picture(exchange: HttpExchange, id: String, name: String) {
+        val content = exchange.requestBody.readNBytes(MAX_PICTURE + 1)
+        if (content.size > MAX_PICTURE) return exchange.reply(413)
+        val known = try {
+            receiver.addPicture(id, name, content)
+        } catch (_: IOException) {
+            return exchange.reply(507)
+        }
+        if (known) exchange.reply(200, "{}") else exchange.reply(404)
     }
 
     private fun receive(exchange: HttpExchange, id: String) {
@@ -204,6 +224,7 @@ class SyncServer(
     companion object {
         private const val MAX_JSON = 4 shl 20
         private const val MAX_CHUNK = 1 shl 20
+        private const val MAX_PICTURE = 16 shl 20
 
         /** Includes VPN addresses such as Tailscale's, which is what makes the link work between different networks. */
         fun localAddresses(): List<InetAddress> = NetworkInterface.getNetworkInterfaces().toList()

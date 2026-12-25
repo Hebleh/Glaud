@@ -5,8 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.glaud.Answer
 import app.glaud.Glaud
+import app.glaud.picture.NewPicture
+import app.glaud.picture.PicturesForChat
+import app.glaud.picture.nameOf
 import app.glaud.prompt.PassageSearch
 import app.glaud.prompt.buildQuestionPrompt
+import app.glaud.prompt.pictureLabel
+import app.glaud.prompt.transcriptLines
 import app.glaud.store.ChatApp
 import app.glaud.store.Recording
 import app.glaud.store.RecordingKind
@@ -31,21 +36,43 @@ interface Platform {
     fun startRecording(kind: RecordingKind)
     fun importAudio()
 
-    /** Copies the text and opens the chosen chat app, ready to paste. */
-    fun openChat(text: String, app: ChatApp)
-    fun saveOrShareFile(name: String, text: String)
+    /** Lets people choose pictures for [AppModel.addPictures]. */
+    fun choosePictures()
 
-    /** Hands over [text] as a single file, ready to drop into a chat app. */
-    fun shareForChat(name: String, text: String, app: ChatApp)
+    /** Adds the pictures on the clipboard. Returns false if there are none. */
+    fun pastePictures(): Boolean
+
+    /** Opens [app] with [text]. Returns what is left to do there. */
+    fun openChat(text: String, app: ChatApp): String
+
+    /** False if [text] is too long for [app] that way, so that it has to be a file. */
+    fun takesAsText(text: String, app: ChatApp) = true
+
+    /** Lets people keep [text], with the [pictures] it mentions next to it under these names. */
+    fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>)
+
+    /**
+     * Hands over [text] as a file, together with the [pictures]. It depends on how they come along what [text] has to say
+     * about them. Without an [app], this makes one single file for any app.
+     */
+    fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (aboutPictures: String?) -> String)
 
     /** Hands the recording itself and [prompt] to a chat app, for when there is no transcript. */
-    fun openChatWithAudio(name: String, audio: File, prompt: String, app: ChatApp)
+    fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp)
+
+    /** False if [app] would keep the pictures and drop the sound. */
+    fun takesPicturesWithAudio(app: ChatApp) = true
 
     /** Adds to a recording that was interrupted, or stopped by accident. */
     fun continueRecording(id: String)
 
     /** Phone only. */
     fun scanPairingCode() = Unit
+    fun takePicture() = Unit
+    val canPastePictures: Boolean get() = false
+
+    /** Computers only: other ways to add a picture. */
+    val pictureHint: String? get() = null
     val obstacles: List<Obstacle> get() = emptyList()
 
     /** Computers only: null while receiving is off. Rows of dark squares, for drawing as a QR code. */
@@ -151,25 +178,74 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
         }
     }
 
-    fun sendAudioToChat(id: String) {
-        if (preparing != null) return
-        val recording = glaud.library.get(id) ?: return
-        platform.openChatWithAudio(recording.title, glaud.library.audioFile(id), glaud.audioPrompt(id) ?: return, glaud.library.settings.value.chatApp)
+    /** The files that this makes are called like the recording. So this asks for its name first, if it has none yet. */
+    fun onceNamed(id: String, action: () -> Unit) {
+        if (glaud.library.get(id)?.isUnnamed == true) naming = Naming(id, action) else action()
     }
 
-    fun sendFileToChat(id: String) {
-        val title = glaud.library.get(id)?.title ?: return
-        platform.shareForChat(title, glaud.exportPrompt(id) ?: return, glaud.library.settings.value.chatApp)
+    /** A recording that needs a name, and what to do afterwards. */
+    class Naming(val id: String, val action: () -> Unit)
+
+    var naming by mutableStateOf<Naming?>(null)
+
+    fun sendAudioToChat(id: String) = onceNamed(id) {
+        val recording = glaud.library.get(id)
+        if (recording != null && preparing == null) {
+            val app = glaud.library.settings.value.chatApp
+            val pictures = if (!platform.takesPicturesWithAudio(app)) null
+            else PicturesForChat(glaud.library, recording, maxFiles = 5) // next to the instructions and up to four parts of audio
+            if (pictures == null && recording.pictures.isNotEmpty()) message = "${app.label} takes either sound or pictures, so the pictures stay here. Once there is a transcript, it gets them along with that."
+            platform.openChatWithAudio(recording.fileName, glaud.library.audioFile(id), glaud.audioPrompt(id, pictures?.about)!!, pictures, app)
+        }
     }
+
+    fun sendFileToChat(id: String) = onceNamed(id) { shareForChat(id, app = null) }
 
     fun sendToChat(id: String) {
-        openChat(glaud.exportPrompt(id) ?: return)
+        val app = glaud.library.settings.value.chatApp
+        val text = glaud.exportPrompt(id) ?: return
+        if (glaud.library.get(id)?.pictures.isNullOrEmpty() && platform.takesAsText(text, app)) openChat(text)
+        else onceNamed(id) { shareForChat(id, app) }
+    }
+
+    private fun shareForChat(id: String, app: ChatApp?) {
+        val recording = glaud.library.get(id) ?: return
+        val pictures = PicturesForChat(glaud.library, recording, maxFiles = 9) // ten at once is the most that some apps take
+        platform.shareForChat(recording.fileName, pictures, app) { about -> glaud.exportPrompt(id, about).orEmpty() }
+    }
+
+    /** The summary and the transcript as Markdown. The pictures become files next to it. */
+    fun exportNotes(id: String) = onceNamed(id) {
+        val recording = glaud.library.get(id)
+        val transcript = glaud.library.transcript(id)
+        if (recording != null && transcript != null) {
+            val names = recording.pictures.map(recording::nameOf)
+            fun linked(text: String, link: (label: String, name: String) -> String) = names.foldIndexed(text) { index, all, name ->
+                val label = pictureLabel(index + 1)
+                all.replace("($label)", link(label, name))
+            }
+            val summary = glaud.library.summary(id)?.let { linked(it) { label, name -> "([$label](<$name>))" } + "\n\n---\n\n" }.orEmpty()
+            val text = linked(transcriptLines(transcript, recording).joinToString("\n\n")) { label, name -> "![$label](<$name>)" }
+            val files = names.zip(recording.pictures) { name, picture -> name to glaud.library.pictureFile(id, picture.file) }.toMap()
+            platform.saveOrShareFile(recording.fileName, "# ${recording.title}\n\n$summary## Transcript\n\n$text\n", files)
+        }
+    }
+
+    /** Puts pictures where they belong, and says where that is. */
+    fun addPictures(pictures: List<() -> NewPicture>) {
+        if (pictures.isEmpty()) return
+        val shown = openRecording.takeIf { tab == Tab.Recordings }
+        glaud.scope.launch(Dispatchers.IO) {
+            val result = glaud.pictures.add(pictures, shown)
+            message = result.message
+            val id = result.recordingId ?: return@launch
+            glaud.tellComputer(id)
+            if (!isRunning(id)) open(id)
+        }
     }
 
     private fun openChat(text: String) {
-        val app = glaud.library.settings.value.chatApp
-        platform.openChat(text, app)
-        message = "Copied. Paste it into ${app.label}."
+        message = platform.openChat(text, glaud.library.settings.value.chatApp)
     }
 
     fun pair(link: String) {

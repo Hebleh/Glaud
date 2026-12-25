@@ -130,6 +130,85 @@ class SyncTest {
     }
 
     @Test
+    fun picturesAndNewNamesTravelAlong() = runBlocking {
+        val id = recordOnPhone(2)
+        val board = phone.addPicture(id, byteArrayOf(1, 2, 3), "jpg", atMs = 1_000, takenAtMs = 5)
+        phone.update(id) { it.copy(sendToComputer = true) }
+        phone.updateSettings { it.copy(computer = pairing) }
+        withTimeout(30.seconds) { assertTrue(Sender(phone).run()) }
+        assertEquals(listOf(board), computer.get(id)?.pictures)
+        assertContentEquals(byteArrayOf(1, 2, 3), computer.pictureFile(id, board.file).readBytes())
+
+        // Later, both devices get a picture, and the phone a new name.
+        val mine = computer.addPicture(id, byteArrayOf(9), "png", atMs = 500, takenAtMs = null)
+        val slide = phone.addPicture(id, byteArrayOf(4, 5), "png", atMs = 1_500, takenAtMs = null)
+        phone.update(id) { it.copy(title = "Photosynthesis") }
+        assertTrue(Sender(phone).run())
+        assertEquals("Photosynthesis", computer.get(id)?.title)
+        assertEquals(listOf(mine, board, slide), computer.get(id)?.pictures)
+        assertContentEquals(byteArrayOf(4, 5), computer.pictureFile(id, slide.file).readBytes())
+        assertEquals("Hello from the computer", computer.transcript(id)?.segments?.single()?.text)
+
+        // Whoever deletes it on the computer does not want it back because of a new name.
+        computer.delete(id)
+        phone.update(id) { it.copy(title = "Biology") }
+        assertTrue(Sender(phone).run())
+        assertNull(computer.get(id))
+        assertNull(phone.get(id)!!.sentDetails)
+    }
+
+    @Test
+    fun keepsTheNameThatItGotOnTheComputer() {
+        val id = recordOnPhone(2)
+        phone.update(id) { it.copy(title = Library.defaultTitle(it.kind, java.time.Instant.ofEpochMilli(it.createdAtMs))) }
+        val client = SyncClient(pairing)
+        client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
+        computer.update(id) { it.copy(title = "Biology") }
+        client.sendDetails("127.0.0.1", phone.get(id)!!) { null }
+        assertEquals("Biology", computer.get(id)?.title)
+    }
+
+    /** One recording is over there already, and the other one still has to get there. Both have a picture that cannot be read. */
+    @Test
+    fun aBrokenPictureHoldsUpNothing() = runBlocking {
+        phone.updateSettings { it.copy(computer = pairing) }
+        val old = recordOnPhone(2)
+        SyncClient(pairing).send("127.0.0.1", phone.get(old)!!, phone.audioFile(old), emptyList())
+        phone.update(old) { it.copy(sentDetails = it.details) }
+        val new = recordOnPhone(3)
+        phone.update(new) { it.copy(sendToComputer = true) }
+        for (id in listOf(old, new)) {
+            val picture = phone.addPicture(id, byteArrayOf(1), "jpg", atMs = 0, takenAtMs = null)
+            phone.pictureFile(id, picture.file).run { delete(); mkdir() }
+        }
+        withTimeout(30.seconds) { assertTrue(Sender(phone).run()) }
+        assertEquals("Hello from the computer", phone.transcript(new)?.segments?.single()?.text)
+        assertEquals(1, computer.get(old)?.pictures?.size)
+    }
+
+    @Test
+    fun aComputerThatRefusesAPictureStillReturnsTheTranscript() = runBlocking {
+        val id = recordOnPhone(2)
+        phone.addPicture(id, byteArrayOf(1), "jpg", atMs = 0, takenAtMs = null)
+        phone.update(id) { it.copy(sendToComputer = true) }
+        phone.updateSettings { it.copy(computer = pairing) }
+        File(computer.root, "recordings/$id").mkdirs()
+        File(computer.root, "recordings/$id/pictures").writeText("in the way") // stands in for a disk that refuses everything
+        withTimeout(30.seconds) { assertTrue(Sender(phone).run()) }
+        assertEquals("Hello from the computer", phone.transcript(id)?.segments?.single()?.text)
+    }
+
+    @Test
+    fun strangePicturesAreNotAccepted() {
+        val id = recordOnPhone(2)
+        val client = SyncClient(pairing)
+        val odd = phone.get(id)!!.copy(pictures = listOf(app.glaud.store.Picture("../../settings.json", 0), app.glaud.store.Picture("20260901-090000-abcd.jpg", 0)))
+        client.send("127.0.0.1", odd, phone.audioFile(id), emptyList())
+        assertEquals(listOf("20260901-090000-abcd.jpg"), computer.get(id)?.pictures?.map { it.file })
+        assertNotNull(computer.get(id)?.durationMs, "the recording itself arrives anyway")
+    }
+
+    @Test
     fun continuesAnInterruptedUpload() {
         val id = recordOnPhone(600)
         val client = SyncClient(pairing)

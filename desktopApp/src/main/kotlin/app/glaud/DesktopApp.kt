@@ -11,6 +11,8 @@ import app.glaud.audio.guardAgainstCrashes
 import app.glaud.audio.importAudioFile
 import app.glaud.audio.keepAwake
 import app.glaud.audio.openDesktopSource
+import app.glaud.picture.NewPicture
+import app.glaud.picture.PicturesForChat
 import app.glaud.store.ChatApp
 import app.glaud.store.ModelState
 import app.glaud.store.RecordingKind
@@ -30,16 +32,22 @@ import com.google.zxing.qrcode.QRCodeWriter
 import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
+import java.awt.Image
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
 import java.awt.datatransfer.UnsupportedFlavorException
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.lang.management.ManagementFactory
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 import java.text.Normalizer
+import javax.imageio.ImageIO
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -249,21 +257,64 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         }
     }
 
+    override fun choosePictures() {
+        val dialog = FileDialog(null as Frame?, "Add pictures").apply {
+            isMultipleMode = true
+            setFilenameFilter { _, name -> isPicture(name) }
+            isVisible = true
+        }
+        addPictures(dialog.files.toList())
+    }
+
+    override val pictureHint = "Or paste one with ${if (CaptureHelper.isMac) "⌘V" else "Ctrl+V"}, or drop it here."
+
+    override fun pastePictures(): Boolean = try {
+        addPictures(Toolkit.getDefaultToolkit().systemClipboard.getContents(null))
+    } catch (_: IllegalStateException) { // Windows: another program is using it at this moment
+        false
+    }
+
+    /** From the clipboard, or dropped on the window: files, or a picture without one. Returns false if there is no picture. */
+    internal fun addPictures(from: Transferable?): Boolean {
+        fun has(flavor: DataFlavor) = from?.isDataFlavorSupported(flavor) == true
+        if (has(DataFlavor.javaFileListFlavor)) {
+            return addPictures((from!!.getTransferData(DataFlavor.javaFileListFlavor) as List<*>).filterIsInstance<File>().filter { isPicture(it.name) })
+        }
+        // Text that comes with a picture of itself, such as from a spreadsheet, is meant as text.
+        if (!has(DataFlavor.imageFlavor) || has(DataFlavor.stringFlavor)) return false
+        val image = from!!.getTransferData(DataFlavor.imageFlavor) as Image
+        model.addPictures(listOf { NewPicture("", null, pngOf(image)) })
+        return true
+    }
+
+    private fun addPictures(files: List<File>): Boolean {
+        model.addPictures(
+            files.map { file ->
+                { NewPicture(file.name, madeAt(file), file.readBytes()) }
+            },
+        )
+        return files.isNotEmpty()
+    }
+
     override fun copy(text: String) = Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
 
-    override fun openChat(text: String, app: ChatApp) {
+    override fun openChat(text: String, app: ChatApp): String {
         copy(text)
         Desktop.getDesktop().browse(URI(app.url))
+        return "Copied. Paste it into ${app.label}."
     }
 
-    override fun shareForChat(name: String, text: String, app: ChatApp) = copyFiles(app) { folder ->
-        listOf(File(folder, fileName(name) + ".txt").apply { writeText(text) })
-    }
+    override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) =
+        copyFiles(app ?: glaud.library.settings.value.chatApp) { folder ->
+            val about = pictures.about.takeIf { app != null }
+            listOf(File(folder, fileName(name) + ".txt").apply { writeText(text(about)) }) + if (about == null) emptyList() else pictures.writeTo(folder)
+        }
 
-    override fun openChatWithAudio(name: String, audio: File, prompt: String, app: ChatApp) = copyFiles(app) { folder ->
+    override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) = copyFiles(app) { folder ->
         model.preparing = 0f
         try {
-            listOf(File(folder, "Instructions.txt").apply { writeText(prompt) }) + exportWav(audio, folder, fileName(name)) { model.preparing = it }
+            listOf(File(folder, "Instructions.txt").apply { writeText(prompt) }) + exportWav(audio, folder, fileName(name)) { model.preparing = it } +
+                pictures?.writeTo(folder).orEmpty()
         } finally {
             model.preparing = null
         }
@@ -295,15 +346,21 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
 
     private fun fileName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), "-")
 
-    override fun saveOrShareFile(name: String, text: String) {
+    override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) {
         val dialog = FileDialog(null as Frame?, "Save notes", FileDialog.SAVE).apply {
             file = fileName(name) + ".md"
             isVisible = true
         }
-        val target = dialog.files.firstOrNull() ?: return
+        saveNotes(dialog.files.firstOrNull() ?: return, text, pictures)
+    }
+
+    /** With pictures, everything goes into a folder of its own. */
+    internal fun saveNotes(chosen: File, text: String, pictures: Map<String, File>) {
         try {
+            val target = if (pictures.isEmpty()) chosen else File(File(chosen.parentFile, chosen.nameWithoutExtension).apply { mkdir() }, chosen.name)
+            for ((pictureName, file) in pictures) file.copyTo(File(target.parentFile, pictureName), overwrite = true)
             target.writeText(text)
-            model.message = "Saved ${target.name}"
+            model.message = if (pictures.isEmpty()) "Saved ${target.name}" else "Saved the folder ${target.parentFile.name}"
         } catch (e: IOException) {
             model.message = "Could not save: ${e.message}"
         }
@@ -323,6 +380,20 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         server?.close()
         scope.cancel()
     }
+}
+
+private val PICTURES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif", "tif", "tiff")
+
+private fun isPicture(name: String) = name.substringAfterLast('.').lowercase() in PICTURES
+
+/** Editing a picture changes the second of these, and copying it on Windows the first. */
+private fun madeAt(file: File): Long? = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+    .run { listOf(creationTime(), lastModifiedTime()) }.map { it.toMillis() }.filter { it > 0 }.minOrNull()
+
+private fun pngOf(image: Image): ByteArray {
+    val drawn = image as? BufferedImage ?: BufferedImage(image.getWidth(null), image.getHeight(null), BufferedImage.TYPE_INT_ARGB)
+        .apply { createGraphics().run { drawImage(image, 0, 0, null); dispose() } }
+    return ByteArrayOutputStream().also { ImageIO.write(drawn, "png", it) }.toByteArray()
 }
 
 private fun memoryBytes(): Long = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize

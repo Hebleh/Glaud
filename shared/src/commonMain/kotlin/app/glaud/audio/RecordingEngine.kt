@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,20 +73,27 @@ class RecordingEngine(
     private val openWriter: (File) -> OggOpusWriter = { if (append) OggOpusWriter.append(it) else OggOpusWriter(it) },
     private val timing: Timing = Timing(),
     private val onGap: (atMs: Long, lostMs: Long) -> Unit = { _, _ -> },
+    private val onClock: (atMs: Long, timeMs: Long) -> Unit = { _, _ -> },
     private val onFinished: (durationMs: Long, error: Throwable?) -> Unit,
 ) {
     /** Shortened in tests. */
-    class Timing(val syncMs: Long = 5_000, val stalledMs: Long = 4_000, val retryMs: Long = 1_000, val giveUpMs: Long = 10_000)
+    class Timing(
+        val syncMs: Long = 5_000, val stalledMs: Long = 4_000, val retryMs: Long = 1_000, val giveUpMs: Long = 10_000,
+        val wallClock: () -> Long = System::currentTimeMillis,
+    )
 
     private val _state = MutableStateFlow(LiveRecording(id))
     val state: StateFlow<LiveRecording> = _state.asStateFlow()
 
-    /** [lostMs] is how long nothing was heard before this block. */
-    private class Block(val samples: ShortArray, val lostMs: Long, val muted: Boolean, val computerHeard: Boolean?, val microphoneName: String?)
+    /** [lostMs] is how long nothing was heard before this block, and [timeMs] what the clock on the wall said when it began. */
+    private class Block(val samples: ShortArray, val timeMs: Long, val lostMs: Long, val muted: Boolean, val computerHeard: Boolean?, val microphoneName: String?)
 
     private val queue = LinkedBlockingQueue<Block>(MAX_QUEUED_BLOCKS)
     @Volatile private var lastHeard = steadyClockMs()
     private var mutedFromMs: Long? = null
+    /** The place in the recording whose time was noted last, and that time. */
+    private var clockAtMs = 0L
+    private var clockTimeMs = 0L
     private var nextCleanup = 0L
     @Volatile private var capture = Capture { source }
     @Volatile private var stopping = false
@@ -139,8 +147,9 @@ class RecordingEngine(
                     if (count == 0) continue
                     lastAudio = System.nanoTime()
                     val now = steadyClockMs()
+                    val time = timing.wallClock() - count * 1000L / SAMPLE_RATE
                     // Keep draining the source while paused so stale audio is not recorded on resume.
-                    val taken = _state.value.paused || queue.offer(Block(buffer.copyOf(count), now - lastHeard, source.muted, source.computerHeard, source.microphoneName))
+                    val taken = _state.value.paused || queue.offer(Block(buffer.copyOf(count), time, now - lastHeard, source.muted, source.computerHeard, source.microphoneName))
                     if (taken) lastHeard = now // or else the next block notes what did not fit
                 }
             } catch (_: Throwable) {
@@ -247,6 +256,7 @@ class RecordingEngine(
             }
         }
         if (block.lostMs > GAP_MS) attempt { onGap(at, block.lostMs) }
+        noteClock(at, block.timeMs)
         noteMuted(block.muted, at)
         val (level, signal) = meter.measure(block.samples, block.samples.size)
         _state.update {
@@ -270,6 +280,18 @@ class RecordingEngine(
         val from = mutedFromMs ?: atMs
         mutedFromMs = if (muted) from else null
         if (!muted && atMs - from > GAP_MS) attempt { onGap(from, atMs - from) }
+    }
+
+    /**
+     * Notes what the clock on the wall says at the start, and again whenever a pause or a gap has set the recording back.
+     * This is how pictures find their place later. Not more often than needed, because each note is saved at once.
+     */
+    private fun noteClock(atMs: Long, timeMs: Long) {
+        val expected = clockTimeMs + atMs - clockAtMs
+        if (abs(timeMs - expected) < CLOCK_OFF_MS || timeMs - clockTimeMs in 0..<CLOCK_EVERY_MS) return
+        clockAtMs = atMs
+        clockTimeMs = timeMs
+        attempt { onClock(atMs, timeMs) }
     }
 
     private fun reportStorage(full: Boolean) {
@@ -308,6 +330,8 @@ class RecordingEngine(
         /** Ten minutes, for when the disk is busy. A full disk does not fill this, because the writer keeps that audio compressed. */
         const val MAX_QUEUED_BLOCKS = 10 * 60 * 10
         const val GAP_MS = 3_000
+        const val CLOCK_OFF_MS = 2_000
+        const val CLOCK_EVERY_MS = 10_000
     }
 }
 
@@ -324,7 +348,7 @@ internal class SignalMeter {
     fun measure(buffer: ShortArray, count: Int): Pair<Float, Signal> {
         val floats = buffer.toFloats(count)
         leveler.observe(floats)
-        val peak = floats.fold(0f) { m, x -> max(m, kotlin.math.abs(x)) }
+        val peak = floats.fold(0f) { m, x -> max(m, abs(x)) }
         silentSamples = if (peak < 2f / 32768f) silentSamples + count else 0
         val speech = leveler.speechLevelDb
         val signal = when {

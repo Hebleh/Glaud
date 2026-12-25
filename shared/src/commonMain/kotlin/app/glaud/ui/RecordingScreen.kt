@@ -2,6 +2,7 @@ package app.glaud.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -46,15 +47,16 @@ import app.glaud.Transcript
 import app.glaud.formatTimestamp
 import app.glaud.prompt.missingFrom
 import app.glaud.prompt.missingNote
-import app.glaud.prompt.transcriptLines
 import app.glaud.store.Gap
 import app.glaud.store.Library
 import app.glaud.store.LibraryItem
+import app.glaud.store.Picture
+import app.glaud.store.Recording
 
 private sealed interface Dialog {
-    data object Rename : Dialog
     data object Delete : Dialog
     data class NameSpeaker(val speaker: Speaker) : Dialog
+    data class ShowPicture(val picture: Picture) : Dialog
 }
 
 @Composable
@@ -80,7 +82,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) IconButton(onBack) { Icon(Icons.Back, "Back") }
                 Column(Modifier.weight(1f)) {
-                    Text(item.recording.title, Modifier.clickable { dialog = Dialog.Rename }, style = MaterialTheme.typography.headlineSmall)
+                    Name(model, item.recording, MaterialTheme.typography.headlineSmall)
                     Text(
                         listOfNotNull(dateOf(item.recording.createdAtMs), item.recording.durationMs?.let(::formatTimestamp), if (running) "Recording" else statusOf(item, job)).joinToString("  ·  "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -110,18 +112,20 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
                 }
             }
         }
+        val open = { picture: Picture -> dialog = Dialog.ShowPicture(picture) }
         if (summary != null && !showTranscript) {
+            if (item.recording.pictures.isNotEmpty()) item { PictureStrip(model, item.recording, onOpen = open) }
             item { Markdown(summary) }
         } else if (transcript != null) {
-            transcriptItems(transcript, item, position, onPlay = ::play, onSpeaker = { dialog = Dialog.NameSpeaker(it) })
+            transcriptItems(transcript, item, position, onPlay = ::play, onSpeaker = { dialog = Dialog.NameSpeaker(it) }) { PictureStrip(model, item.recording, it, open) }
+        } else if (item.recording.pictures.isNotEmpty()) {
+            item { PictureStrip(model, item.recording, onOpen = open) }
         }
     }
 
     when (val open = dialog) {
         null -> Unit
-        Dialog.Rename -> TextDialog("Rename recording", item.recording.title, "Title", onDismiss = { dialog = null }) { title ->
-            if (title.isNotBlank()) model.change { model.glaud.library.update(id) { it.copy(title = title.trim()) } }
-        }
+        is Dialog.ShowPicture -> PictureDialog(model, item.recording, open.picture, onPlay = ::play, onClose = { dialog = null })
         is Dialog.NameSpeaker -> TextDialog(
             "Who is ${open.speaker.label}?", open.speaker.name.orEmpty(), "Name", onDismiss = { dialog = null },
             note = "Glaud will recognize this voice in later recordings.",
@@ -164,13 +168,7 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
                 if (localModel && !busy) OutlinedButton(onClick = { model.glaud.processor.enqueue(id, Step.Summarize) }) {
                     Text(if (item.hasSummary) "Summarize again" else "Summarize on this device")
                 }
-                OutlinedButton(onClick = {
-                    model.glaud.library.transcript(id)?.let { transcript ->
-                        val summary = model.glaud.library.summary(id)?.let { "$it\n\n---\n\n" }.orEmpty()
-                        val text = transcriptLines(transcript, item.recording.marks, item.recording.missing).joinToString("\n\n")
-                        model.platform.saveOrShareFile(item.recording.title, "# ${item.recording.title}\n\n$summary## Transcript\n\n$text\n")
-                    }
-                }) { Text("Export notes") }
+                OutlinedButton(onClick = { model.exportNotes(id) }) { Text("Export notes") }
             }
         }
         if (item.recording.durationMs != null) {
@@ -180,6 +178,8 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
             }
             if (model.canContinue(item.recording)) OutlinedButton(onClick = { model.platform.continueRecording(id) }) { Text("Continue recording") }
         }
+        OutlinedButton(onClick = model.platform::choosePictures) { Text("Add pictures") }
+        if (model.platform.canPastePictures) OutlinedButton(onClick = { model.platform.pastePictures() }) { Text("Paste picture") }
         TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
     }
 }
@@ -201,12 +201,12 @@ private fun ErrorCard(text: String) = Surface(shape = RoundedCornerShape(12.dp),
 
 private fun androidx.compose.foundation.lazy.LazyListScope.transcriptItems(
     transcript: Transcript, item: LibraryItem, position: Long?, onPlay: (Long) -> Unit, onSpeaker: (Speaker) -> Unit,
+    showPictures: @Composable (List<Picture>) -> Unit,
 ) {
     if (transcript.segments.isEmpty()) {
         item { Text("No speech was found in this recording.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-    val firstMs = transcript.segments.firstOrNull()?.startMs ?: 0
-    items(item.recording.missing.filter { it.atMs < firstMs }) { MissingRow(it) }
+    item { NotSpoken(item.recording, 0, transcript.segments.firstOrNull()?.startMs ?: Long.MAX_VALUE, showPictures) }
     itemsIndexed(transcript.segments) { index, segment ->
         val end = transcript.segments.getOrNull(index + 1)?.startMs ?: Long.MAX_VALUE
         val from = if (index == 0) 0 else segment.startMs
@@ -220,7 +220,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.transcriptItems(
             onPlay = { onPlay(segment.startMs) },
             onSpeaker = onSpeaker,
         )
-        for (gap in item.recording.missing) if (gap.atMs in segment.startMs until end) MissingRow(gap)
+        NotSpoken(item.recording, segment.startMs, end, showPictures)
+    }
+}
+
+/** The pictures from this part of a recording, and what is missing there, in their order. */
+@Composable
+private fun NotSpoken(recording: Recording, fromMs: Long, untilMs: Long, showPictures: @Composable (List<Picture>) -> Unit) {
+    var shownUntil = fromMs
+    for (gap in recording.missing.filter { it.atMs in fromMs until untilMs } + null) {
+        val next = gap?.atMs ?: untilMs
+        val pictures = recording.pictures.filter { it.atMs in shownUntil until next }
+        if (pictures.isNotEmpty()) Box(Modifier.padding(start = 64.dp, top = 4.dp, bottom = 4.dp)) { showPictures(pictures) }
+        if (gap != null) MissingRow(gap)
+        shownUntil = next
     }
 }
 

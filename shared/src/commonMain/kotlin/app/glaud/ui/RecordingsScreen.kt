@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,7 +76,7 @@ fun RecordingsScreen(model: AppModel) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
             val current = live
-            if (current == null) StartPanel(model) else LivePanel(model, current)
+            if (current == null) StartPanel(model) else LivePanel(model, current, items.find { it.recording.id == current.id }?.recording)
             Spacer(Modifier.height(12.dp))
         }
         items(model.platform.obstacles) { HintCard(it.text, it.button, warning = true, it.remove) }
@@ -171,9 +173,11 @@ private fun StartPanel(model: AppModel) = Panel {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LivePanel(model: AppModel, live: LiveRecording) = Panel {
+private fun LivePanel(model: AppModel, live: LiveRecording, recording: Recording?) = Panel {
     val recorder = model.glaud.recorder
+    if (recording != null) Name(model, recording, MaterialTheme.typography.titleMedium)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(if (live.paused) MaterialTheme.colorScheme.outline else RecordRed))
         Spacer(Modifier.width(10.dp))
@@ -182,6 +186,10 @@ private fun LivePanel(model: AppModel, live: LiveRecording) = Panel {
         if (live.markCount > 0) {
             Icon(Icons.Star, contentDescription = null, Modifier.size(18.dp), tint = MarkAmber)
             Text(" ${live.markCount}")
+        }
+        if (!recording?.pictures.isNullOrEmpty()) {
+            Icon(Icons.Picture, "Pictures", Modifier.padding(start = 12.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(" ${recording.pictures.size}")
         }
     }
     val level by animateFloatAsState(live.level)
@@ -217,6 +225,15 @@ private fun LivePanel(model: AppModel, live: LiveRecording) = Panel {
             Icon(Icons.Stop, contentDescription = null, Modifier.size(18.dp))
             Text(" Stop")
         }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+        if (model.platform.isPhone) OutlinedButton(onClick = model.platform::takePicture, contentPadding = PaddingValues(horizontal = 16.dp)) {
+            Icon(Icons.Camera, contentDescription = null, Modifier.size(18.dp))
+            Text("  Take photo")
+        }
+        OutlinedButton(onClick = model.platform::choosePictures, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Add pictures") }
+        if (model.platform.canPastePictures) OutlinedButton(onClick = { model.platform.pastePictures() }, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Paste picture") }
+        model.platform.pictureHint?.let { Box(Modifier.height(40.dp), contentAlignment = Alignment.CenterStart) { Hint(it) } }
     }
 }
 

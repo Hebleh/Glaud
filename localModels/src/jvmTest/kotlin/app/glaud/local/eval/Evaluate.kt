@@ -20,7 +20,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 
 /**
- * Summarizes one transcript exactly like the app does and scores the result, to compare models, settings and wording.
+ * Summarizes one transcript exactly like the app does and scores the result, to compare models, settings and wording. If
+ * the `recording.json` is next to it, its marks, gaps and pictures count as well.
  * Arguments: `transcript.json`, output folder, then any of these options:
  * `facts=facts.txt`, `kind=Meeting`, `ask=question`, `model=phone`, `model=computer` or `model=some.gguf` for the packaged
  * llama.cpp, `device=none` to use the processor alone, `threads=4`, `server=http://127.0.0.1:1234/v1` with `model=`, `key=`
@@ -31,7 +32,9 @@ fun main(args: Array<String>) {
     val out = File(args[1]).apply { mkdirs() }
     val options = args.drop(2).map { it.substringBefore('=') to it.substringAfter('=') }
     fun option(name: String) = options.lastOrNull { it.first == name }?.second
-    val recording = Recording("20260101-000000-eval", "Recording", RecordingKind.valueOf(option("kind") ?: "Class"), 0)
+    val saved = File(args[0]).resolveSibling("recording.json").takeIf { it.exists() }?.readText()
+    val recording = saved?.let { Library.JSON.decodeFromString(Recording.serializer(), it) }
+        ?: Recording("20260101-000000-eval", "Recording", RecordingKind.valueOf(option("kind") ?: "Class"), 0)
     runBlocking {
         Logged(open(::option), out).use { model ->
             val started = System.nanoTime()

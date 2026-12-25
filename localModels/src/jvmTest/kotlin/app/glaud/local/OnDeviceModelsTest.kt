@@ -9,6 +9,7 @@ import app.glaud.LocalModels
 import app.glaud.Segment
 import app.glaud.Transcript
 import app.glaud.audio.PcmSink
+import app.glaud.picture.PicturesForChat
 import app.glaud.prompt.Passage
 import app.glaud.store.ChatApp
 import app.glaud.store.Recording
@@ -112,10 +113,12 @@ class OnDeviceModelsTest {
         override val isPhone = false
         override fun startRecording(kind: RecordingKind) = Unit
         override fun importAudio() = Unit
-        override fun openChat(text: String, app: ChatApp) = Unit
-        override fun saveOrShareFile(name: String, text: String) = Unit
-        override fun shareForChat(name: String, text: String, app: ChatApp) = Unit
-        override fun openChatWithAudio(name: String, audio: File, prompt: String, app: ChatApp) = Unit
+        override fun choosePictures() = Unit
+        override fun pastePictures() = false
+        override fun openChat(text: String, app: ChatApp) = ""
+        override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) = Unit
+        override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) = Unit
+        override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) = Unit
         override fun continueRecording(id: String) = Unit
         override fun copy(text: String) = Unit
     }

@@ -115,6 +115,24 @@ class RelayTest {
     }
 
     @Test
+    fun carriesPicturesToo() {
+        val id = recordOnPhone(3)
+        val here = phone.addPicture(id, byteArrayOf(1, 2, 3), "jpg", atMs = 1_000, takenAtMs = null)
+        val gone = phone.addPicture(id, byteArrayOf(4), "png", atMs = 2_000, takenAtMs = null)
+        phone.pictureFile(id, gone.file).delete()
+        send()
+        assertTrue(memory.files.keys.all { Regex("[0-9a-z-]{1,64}\\.[0-9a-z-]{1,64}").matches(it) }, "the script refuses other names: ${memory.files.keys}")
+        poll()
+        finishWork()
+        poll()
+        assertTrue(send(), "a picture that is gone holds up nothing")
+        assertContentEquals(byteArrayOf(1, 2, 3), computer.pictureFile(id, here.file).readBytes())
+        assertEquals(listOf(here, gone), computer.get(id)?.pictures)
+        assertEquals("3 seconds", phone.transcript(id)?.segments?.single()?.text)
+        assertEquals(emptySet(), memory.files.keys)
+    }
+
+    @Test
     fun theTranscriptDoesNotWaitForTheSummary() {
         maySummarize = CompletableDeferred()
         val id = recordOnPhone(3)

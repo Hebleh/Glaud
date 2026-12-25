@@ -1,6 +1,7 @@
 package app.glaud.audio
 
 import app.glaud.attempt
+import app.glaud.store.ClockPoint
 import app.glaud.store.Gap
 import app.glaud.store.Library
 import app.glaud.store.Mark
@@ -66,7 +67,8 @@ class Recorder(
         }
         val id = recording.id
         val noteGap = { atMs: Long, lostMs: Long -> library.update(id) { it.copy(gaps = it.gaps + Gap(atMs, lostMs)) } }
-        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, append = continuing != null, onGap = noteGap) { duration, error ->
+        val noteClock = { atMs: Long, timeMs: Long -> library.update(id) { it.copy(clock = it.clock + ClockPoint(atMs, timeMs)) } }
+        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, append = continuing != null, onGap = noteGap, onClock = noteClock) { duration, error ->
             finished(id, duration, continuing, error)
         }
         this.engine = engine

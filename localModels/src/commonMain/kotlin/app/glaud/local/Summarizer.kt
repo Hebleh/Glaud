@@ -1,7 +1,9 @@
 package app.glaud.local
 
 import app.glaud.Transcript
+import app.glaud.formatTimestamp
 import app.glaud.prompt.buildSummaryPrompt
+import app.glaud.prompt.pictureLabel
 import app.glaud.prompt.tasksHeading
 import app.glaud.prompt.transcriptLines
 import app.glaud.store.Recording
@@ -14,8 +16,8 @@ class Summarizer(private val model: LanguageModel) {
     private val inputTokens = model.contextTokens - PROMPT_TOKENS - ANSWER_TOKENS
 
     suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit = {}): String {
-        var pieces = split(transcriptLines(transcript, recording.marks, recording.missing), inputTokens)
-        if (pieces.isEmpty()) return ""
+        var pieces = split(transcriptLines(transcript, recording), inputTokens)
+        if (transcript.segments.isEmpty() || pieces.isEmpty()) return "" // models make something up from pictures alone
         val calls = if (pieces.size == 1) 2 else pieces.size * 2 + 1
         var finished = 0
         suspend fun ask(prompt: String, maxTokens: Int): String {
@@ -45,7 +47,7 @@ class Summarizer(private val model: LanguageModel) {
         if (round == 0) tasks += tasksIn(ask(buildTasksPrompt(recording, text), TASK_TOKENS))
         val summary = ask(if (round == 0) buildSummaryPrompt(recording, text) else buildCombinePrompt(recording, text), ANSWER_TOKENS)
         onProgress(1f)
-        return plainFormulas(withTasks(summary, tasks, tasksHeading(recording.kind)))
+        return plainFormulas(withPictures(withTasks(summary, tasks, tasksHeading(recording.kind)), recording, transcript))
     }
 
     internal companion object {
@@ -53,6 +55,7 @@ class Summarizer(private val model: LanguageModel) {
         const val ANSWER_TOKENS = 2_500
         const val PART_TOKENS = 900
         const val TASK_TOKENS = 500
+        const val QUOTE_LENGTH = 160
 
         /** The list items in an answer to [buildTasksPrompt]. */
         fun tasksIn(answer: String): List<String> = answer.lines().map { it.trim() }
@@ -72,6 +75,17 @@ class Summarizer(private val model: LanguageModel) {
             if (from < 0) return summary.trimEnd() + "\n\n" + section
             val to = (from + 1..lines.lastIndex).firstOrNull { lines[it].startsWith("#") } ?: lines.size
             return (lines.take(from) + section.lines() + "" + lines.drop(to)).joinToString("\n").trimEnd()
+        }
+
+        /** Adds the pictures that [summary] does not mention, with what was being said. Models know where they belong, but tend to leave them out. */
+        fun withPictures(summary: String, recording: Recording, transcript: Transcript): String {
+            val missing = recording.pictures.mapIndexed { index, picture -> "(${pictureLabel(index + 1)})" to picture.atMs }.filter { (label, _) -> label !in summary }
+            if (missing.isEmpty()) return summary
+            return summary.trimEnd() + "\n\n## Pictures\n" + missing.joinToString("\n") { (label, atMs) ->
+                val said = (transcript.segments.lastOrNull { it.startMs <= atMs } ?: transcript.segments.first()).text.trim()
+                val quote = if (said.length <= QUOTE_LENGTH) said else said.take(QUOTE_LENGTH).substringBeforeLast(' ') + "…"
+                "- $label ${formatTimestamp(atMs)}: “$quote”"
+            }
         }
 
         /** Deliberately pessimistic: English averages four characters per token, timestamps and other languages fewer. */

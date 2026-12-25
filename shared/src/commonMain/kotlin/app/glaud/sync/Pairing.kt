@@ -64,10 +64,7 @@ class Upload(val recording: Recording, val audioBytes: Long, val voices: List<Kn
 @Serializable
 class UploadStatus(val receivedBytes: Long, val missingPictures: List<String> = emptyList())
 
-/**
- * What the computer has so far. The transcript comes as soon as it is written, and [done] says that nothing will follow.
- * [paused] says that it will take a while, for example because a laptop is not plugged in.
- */
+/** What the computer has so far. The transcript comes as soon as it is written, and [done] says that nothing will follow. */
 @Serializable
 class RemoteResult(
     val done: Boolean,
@@ -75,5 +72,4 @@ class RemoteResult(
     val summary: String? = null,
     val error: String? = null,
     val summaryError: String? = null,
-    val paused: Boolean = false,
 )

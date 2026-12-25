@@ -35,13 +35,12 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     /** Null if the app was built without them. Looked up late, so that they cannot get in the way of a recording. */
     val localModels: LocalModels? by lazy { LocalModels.find(root, device, scope) }
 
-    val processor = Processor(library, recorder.isRecording, scope, { audio, labelSpeakers, checkpoint, fast, onProgress ->
+    val processor = Processor(library, recorder.isRecording, scope, { audio, labelSpeakers, checkpoint, onText, onProgress ->
         check(speechModel.isReady) { "Download the speech model in Settings first" }
-        val write = {
-            Transcriber(sherpaModels(speechModel.dir, device.threads(fast)), library.voices.value).transcribe(audio, labelSpeakers, checkpoint, onProgress)
+        quietly {
+            Transcriber(sherpaModels(speechModel.dir, 2), library.voices.value).transcribe(audio, labelSpeakers, checkpoint, onText, onProgress)
         }
-        if (fast) write() else quietly(write)
-    }, capacity = device.capacity) { localModels }
+    }, isPhone = device.isPhone) { localModels }
 
     val player = Player(openSpeaker)
     val pictures = PicturePlacer(library, recorder, player)
@@ -57,7 +56,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
         val settings = library.settings.value
         when {
             settings.computer != null -> sendToComputer(recording.id)
-            settings.transcribeAutomatically && speechModel.isReady -> processHere(recording.id)
+            speechModel.isReady -> processHere(recording.id)
         }
     }
 
@@ -72,23 +71,20 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     /**
      * Picks up everything that should have a transcript by now but does not: work cut short when the app was closed or
      * killed, recordings made before the speech model was downloaded, and ones still waiting for a computer that is away.
-     * Speakers that are still missing are added, and summaries that were cut short start over.
+     * Summaries that were cut short start over.
      */
     fun resumeWork() {
         if (!speechModel.isReady) return
-        val automatic = library.settings.value.transcribeAutomatically
         val overdue = System.currentTimeMillis() - WAIT_FOR_COMPUTER_MS
         for (item in library.items.value) {
             val recording = item.recording
             val endedAt = recording.createdAtMs + (recording.durationMs ?: continue)
-            val givenUp = recording.attempts >= Processor.MAX_ATTEMPTS
-            // The computer still gets its turn, for the summary and a second opinion on the text.
-            val isTurn = !recording.sendToComputer || endedAt < overdue
-            when {
-                recording.error != null -> continue
-                !item.hasTranscript || library.checkpointFile(recording.id).exists() -> if (automatic && isTurn && !givenUp) processor.enqueue(recording.id, Step.Transcribe)
-                library.unlabelledFile(recording.id).exists() -> if (isTurn) processor.enqueue(recording.id, Step.LabelSpeakers)
-                recording.attempts > 0 && !givenUp && localModels?.ready?.value == true -> processor.enqueue(recording.id, Step.Summarize)
+            if (recording.error != null || recording.attempts >= Processor.MAX_ATTEMPTS) continue
+            if (!item.hasTranscript || library.checkpointFile(recording.id).exists()) {
+                // The computer still gets its turn, for the summary and a second opinion on the text.
+                if (!recording.sendToComputer || endedAt < overdue) processor.enqueue(recording.id, Step.Transcribe)
+            } else if (recording.attempts > 0 && localModels?.ready?.value == true) {
+                processor.enqueue(recording.id, Step.Summarize)
             }
         }
     }
@@ -123,7 +119,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     suspend fun sync(findOnNetwork: suspend (Pairing) -> String?): Boolean {
         fun received(finished: Finished) {
             val id = finished.recording.id
-            if (processor.jobs.value.any { it.recordingId == id && it.step != Step.Summarize }) processor.cancel(id) // the computer was faster
+            if (processor.jobs.value.any { it.recordingId == id && it.step == Step.Transcribe }) processor.cancel(id) // the computer was faster
             fromComputer.tryEmit(finished)
         }
         val done = Sender(library, findOnNetwork, onFinished = ::received, onRefused = { if (speechModel.isReady) processHere(it.id) }).run()
@@ -131,10 +127,10 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
         return done
     }
 
-    /** Transcribes on this device, at once if someone [asked] for it. A summary follows if that is switched on and possible. */
-    fun processHere(id: String, asked: Boolean = false) {
+    /** Transcribes on this device. A summary follows if that is switched on and possible. */
+    fun processHere(id: String) {
         library.update(id) { it.copy(sendToComputer = false, attempts = if (it.attempts >= Processor.MAX_ATTEMPTS) 0 else it.attempts) }
-        processor.enqueue(id, Step.Transcribe, asked)
+        processor.enqueue(id, Step.Transcribe)
     }
 
     /** Gives a recording another name, here and on the paired computer. */

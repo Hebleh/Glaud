@@ -157,9 +157,6 @@ class Library(val root: File) {
 
     /** Exists while a transcript is unfinished, see [app.glaud.speech.Checkpoint]. */
     fun checkpointFile(id: String) = File(dir(id), "transcript.partial")
-
-    /** The same, once the text is complete and only who said what is missing. */
-    fun unlabelledFile(id: String) = File(dir(id), "speakers.partial")
     private fun transcriptFile(id: String) = File(dir(id), "transcript.json")
     private fun summaryFile(id: String) = File(dir(id), "summary.md")
     private fun metaFile(id: String) = File(dir(id), "recording.json")

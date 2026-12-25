@@ -31,7 +31,7 @@ internal fun LocalModelSettings(models: OnDeviceModels, app: AppModel) = Column(
     val settings by app.glaud.library.settings.collectAsState()
     Section("Summaries on this device")
     ModelRow(models.download)
-    Toggle("Summarize automatically after transcribing", settings.summarizeAutomatically) { on ->
+    if (!app.platform.isPhone) Toggle("Summarize automatically after transcribing", settings.summarizeAutomatically) { on ->
         app.glaud.library.updateSettings { it.copy(summarizeAutomatically = on) }
     }
     if (!app.platform.isPhone) OwnServerSection(models, app)

@@ -32,8 +32,6 @@ class Sender(
     private val openRelay: (Pairing) -> Mailbox? = { pairing -> pairing.relay?.let { Relay.open(it, pairing.token) } },
     private val onFinished: (Finished) -> Unit = {},
     private val onRefused: (Recording) -> Unit = {},
-    /** How often it asks whether the computer is done. */
-    private val pause: Duration = 10.seconds,
 ) {
     private fun finished() = library.items.value.map { it.recording }.filter { it.durationMs != null }
     private fun waiting(): List<Recording> = finished().filter { it.sendToComputer }
@@ -102,16 +100,14 @@ class Sender(
                             // With any other number, changed() sends what is missing the next time.
                             library.update(recording.id) { it.copy(sentDetails = if (picturesSent) recording.details else recording.details - 1) }
                         }
-                        val result = client.result(host, recording.id)
-                        save(recording, result)
-                        if (result.paused) later += recording.id
+                        save(recording, client.result(host, recording.id))
                     }
                 } catch (e: Refused) {
                     // That answer is final. Others, such as for a full disk over there, are not.
                     if (e.code == 400) save(recording, RemoteResult(done = true, error = "The recording could not be read there")) else later += recording.id
                 }
             }
-            if (left().isNotEmpty()) delay(pause)
+            if (left().isNotEmpty()) delay(10.seconds)
         }
     }
 

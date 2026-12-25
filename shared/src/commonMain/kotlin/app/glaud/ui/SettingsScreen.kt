@@ -36,9 +36,6 @@ fun SettingsScreen(model: AppModel) = Column(
 
     Section("Transcripts", divider = model.platform.isPhone)
     ModelRow(model.glaud.speechModel)
-    Toggle("Transcribe new recordings automatically", settings.transcribeAutomatically) { on -> change { it.copy(transcribeAutomatically = on) } }
-    Toggle("Label who is speaking", settings.labelSpeakers) { on -> change { it.copy(labelSpeakers = on) } }
-    Hint("On battery, only the text is written right after a recording. Speakers and summaries are added while the ${if (model.platform.isPhone) "phone" else "computer"} charges.")
 
     Section("Chat app")
     Hint("Gets your transcripts when you ask it for a summary or an answer.")

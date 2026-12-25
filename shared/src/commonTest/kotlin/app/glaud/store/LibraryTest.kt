@@ -1,11 +1,15 @@
 package app.glaud.store
 
-import app.glaud.Segment
-import app.glaud.Speaker
-import app.glaud.Transcript
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.data.Gap
+import app.glaud.data.Mark
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Speaker
+import app.glaud.data.Transcript
 import java.io.File
+import java.io.FileInputStream
 import java.nio.file.Files
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
@@ -46,11 +50,11 @@ class LibraryTest {
     @Test
     fun settingsStillCountWhenTheyCannotBeSaved() {
         val library = Library(root)
-        library.updateSettings { it.copy(labelSpeakers = false) }
+        library.updateSettings { it.copy(summarizeAutomatically = false) }
         File(root, "settings.json.tmp").mkdirs() // nothing can be written there now, like on a full storage
         library.updateSettings { it.copy(chatApp = ChatApp.Claude) }
         assertEquals(ChatApp.Claude, library.settings.value.chatApp)
-        assertEquals(false, Library(root).settings.value.labelSpeakers, "what was saved before is still there")
+        assertEquals(false, Library(root).settings.value.summarizeAutomatically, "what was saved before is still there")
     }
 
     /** Windows refuses to replace a file that something has open. A folder that cannot be changed does the same elsewhere. */
@@ -70,6 +74,26 @@ class LibraryTest {
         library.update(id) { it.copy(title = "Biology 101") }
         release.join()
         assertEquals("Biology 101", Library(root).get(id)?.title)
+    }
+
+    @Test
+    fun activeMarkerWaitsForAWindowsLock() {
+        val library = Library(root)
+        library.setActive(library.create(RecordingKind.Class).id)
+        val open = FileInputStream(library.activeFile)
+        root.setWritable(false)
+        val release = thread {
+            Thread.sleep(300)
+            open.close()
+            root.setWritable(true)
+        }
+        try {
+            library.setActive(null)
+        } finally {
+            release.join()
+            root.setWritable(true)
+        }
+        assertTrue(!library.activeFile.exists())
     }
 
     @Test
@@ -154,6 +178,25 @@ class LibraryTest {
         writer.close()
         library.setActive(null)
         assertNull(Library(root).interrupted)
+    }
+
+    @Test
+    fun startsWithFoldersThatSomeoneCopiedOrRenamed() {
+        val id = Library(root).create(RecordingKind.Class, title = "Biology").id
+        val folder = File(root, "recordings")
+        File(folder, id).copyRecursively(File(folder, "$id copy"))
+        File(folder, "Biology").mkdir()
+        File(folder, "Biology/recording.json").writeText(File(folder, "$id/recording.json").readText().replace(id, "Biology"))
+        File(folder, id).copyRecursively(File(folder, "20260101-090000-copy")) // only the name fits, so it is a recording of its own
+
+        val library = Library(root)
+        assertEquals(setOf(id, "20260101-090000-copy"), library.items.value.map { it.recording.id }.toSet())
+        assertEquals(2, library.items.value.size)
+        assertTrue(File(folder, "Biology").exists() && File(folder, "$id copy").exists())
+
+        library.delete("20260101-090000-copy")
+        library.restore("20260101-090000-copy")
+        assertEquals(2, library.items.value.size)
     }
 
     @Test

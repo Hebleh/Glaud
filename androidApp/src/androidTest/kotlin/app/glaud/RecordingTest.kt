@@ -11,7 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
-import app.glaud.store.RecordingKind
+import app.glaud.data.RecordingKind
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.sin
@@ -51,7 +51,7 @@ class RecordingTest {
         for (permission in listOf("RECORD_AUDIO", "POST_NOTIFICATIONS")) shell("pm grant app.glaud android.permission.$permission")
         shell("input keyevent KEYCODE_WAKEUP")
         shell("wm dismiss-keyguard")
-        glaud.library.updateSettings { it.copy(transcribeAutomatically = false, computer = null) }
+        glaud.library.updateSettings { it.copy(computer = null) }
     }
 
     @After

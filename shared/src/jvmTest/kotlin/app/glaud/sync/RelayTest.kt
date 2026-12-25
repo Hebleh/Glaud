@@ -1,18 +1,19 @@
 package app.glaud.sync
 
-import app.glaud.FakeLocalModels
-import app.glaud.Processor
-import app.glaud.Segment
-import app.glaud.Speaker
-import app.glaud.Step
-import app.glaud.Transcript
-import app.glaud.attempt
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.data.Pairing
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Speaker
+import app.glaud.data.Transcript
+import app.glaud.data.attempt
 import app.glaud.store.Library
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.work.FakeLocalModels
+import app.glaud.work.Processor
+import app.glaud.work.Step
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -29,8 +30,9 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -76,7 +78,7 @@ class RelayTest {
 
     @AfterTest
     fun cleanUp() {
-        scope.cancel()
+        runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
         root.deleteRecursively()
     }
 
@@ -112,6 +114,41 @@ class RelayTest {
         assertEquals("A summary", phone.summary(id))
         assertFalse(phone.get(id)!!.sendToComputer)
         assertEquals(emptySet(), memory.files.keys, "nothing stays behind")
+    }
+
+    @Test
+    fun carriesPicturesToo() {
+        val id = recordOnPhone(3)
+        val here = phone.addPicture(id, byteArrayOf(1, 2, 3), "jpg", atMs = 1_000, takenAtMs = null)
+        val gone = phone.addPicture(id, byteArrayOf(4), "png", atMs = 2_000, takenAtMs = null)
+        phone.pictureFile(id, gone.file).delete()
+        send()
+        assertTrue(memory.files.keys.all { Regex("[0-9a-z-]{1,64}\\.[0-9a-z-]{1,64}").matches(it) }, "the script refuses other names: ${memory.files.keys}")
+        poll()
+        finishWork()
+        poll()
+        assertTrue(send(), "a picture that is gone holds up nothing")
+        assertContentEquals(byteArrayOf(1, 2, 3), computer.pictureFile(id, here.file).readBytes())
+        assertEquals(listOf(here, gone), computer.get(id)?.pictures)
+        assertEquals("3 seconds", phone.transcript(id)?.segments?.single()?.text)
+        assertEquals(emptySet(), memory.files.keys)
+    }
+
+    /** The computer sends its text ahead of the speakers, and somebody may have named one on the phone already. */
+    @Test
+    fun textWithoutSpeakersDoesNotCostAName() {
+        val id = recordOnPhone(3)
+        val voice = Speaker(0, voiceprint = listOf(1f, 0f))
+        phone.saveTranscript(id, Transcript(listOf(Segment(0, 1_000, "Hello", speaker = 0)), listOf(voice.copy(name = "Dr. Lee"))))
+        val names = RelayFiles(id, phone.audioFile(id).length())
+        fun answer(name: String, result: RemoteResult) = sealed().put(name, Library.JSON.encodeToString(RemoteResult.serializer(), result).encodeToByteArray())
+        answer(names.transcript, RemoteResult(done = false, Transcript(listOf(Segment(0, 1_000, "Hello there")))))
+        assertFalse(send())
+        assertEquals("Dr. Lee", phone.transcript(id)?.speakers?.single()?.name)
+        answer(names.result, RemoteResult(done = true, Transcript(listOf(Segment(0, 1_000, "Hello there", speaker = 0)), listOf(voice))))
+        assertTrue(send())
+        assertEquals("Hello there", phone.transcript(id)?.segments?.single()?.text)
+        assertEquals("Dr. Lee", phone.transcript(id)?.speakers?.single()?.name)
     }
 
     @Test

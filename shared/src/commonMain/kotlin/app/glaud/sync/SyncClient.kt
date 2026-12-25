@@ -1,8 +1,9 @@
 package app.glaud.sync
 
-import app.glaud.speech.KnownVoice
+import app.glaud.data.KnownVoice
+import app.glaud.data.Pairing
+import app.glaud.data.Recording
 import app.glaud.store.Library
-import app.glaud.store.Recording
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -42,12 +43,13 @@ class SyncClient(private val pairing: Pairing) {
 
     fun hello(host: String): Hello = Library.JSON.decodeFromString(Hello.serializer(), request(host, "GET", "/v1/hello"))
 
-    /** Uploads a recording, continuing a partial upload if there is one. */
-    fun send(host: String, recording: Recording, audio: File, voices: List<KnownVoice>, onProgress: (Float) -> Unit = {}) {
+    /** Uploads a recording, continuing a partial upload if there is one. False if a picture is still missing there. */
+    fun send(host: String, recording: Recording, audio: File, voices: List<KnownVoice>, picture: (name: String) -> ByteArray? = { null }, onProgress: (Float) -> Unit = {}): Boolean {
         val path = "/v1/recordings/${recording.id}"
         val size = audio.length()
-        val status = request(host, "PUT", path, Library.JSON.encodeToString(Upload.serializer(), Upload(recording, size, voices)))
-        var sent = Library.JSON.decodeFromString(UploadStatus.serializer(), status).receivedBytes
+        val answer = request(host, "PUT", path, Library.JSON.encodeToString(Upload.serializer(), Upload(recording, size, voices)))
+        val status = Library.JSON.decodeFromString(UploadStatus.serializer(), answer)
+        var sent = status.receivedBytes
         RandomAccessFile(audio, "r").use { file ->
             val buffer = ByteArray(CHUNK)
             while (sent < size) {
@@ -59,6 +61,27 @@ class SyncClient(private val pairing: Pairing) {
                 onProgress(sent.toFloat() / size)
             }
         }
+        return try {
+            sendPictures(host, path, status, picture)
+        } catch (_: Refused) { // the recording is there, and its transcript must not wait for them
+            false
+        }
+    }
+
+    /** Sends a new name and other pictures. Refused if the computer does not have the recording any more. */
+    fun sendDetails(host: String, recording: Recording, picture: (name: String) -> ByteArray?) {
+        val path = "/v1/recordings/${recording.id}"
+        val answer = request(host, "PUT", "$path/details", Library.JSON.encodeToString(Recording.serializer(), recording))
+        sendPictures(host, path, Library.JSON.decodeFromString(UploadStatus.serializer(), answer), picture)
+    }
+
+    private fun sendPictures(host: String, path: String, status: UploadStatus, picture: (name: String) -> ByteArray?): Boolean {
+        var allSent = true
+        for (name in status.missingPictures) {
+            val content = picture(name)
+            if (content == null) allSent = false else request(host, "PUT", "$path/pictures/$name", content, content.size)
+        }
+        return allSent
     }
 
     fun result(host: String, recordingId: String): RemoteResult =

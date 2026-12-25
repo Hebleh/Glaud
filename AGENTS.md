@@ -4,27 +4,35 @@ Plaud-style recorder. An Android phone, a Mac or a Windows PC records, transcrib
 
 Read `docs/PLAN.md` for decisions and status, and update it when one changes. Setup and tests are in `docs/DEVELOPING.md`.
 
+**To go on where the last person stopped, start with `docs/HANDOVER.md`.** It has the state of every branch and device, what was tested and what was not. How pictures, names and the chat apps work is in `docs/PICTURES.md`.
+
 **On a Mac, start with `docs/MAC.md`.** It has the automatic checks, how to test without a person, and what still needs one.
 
 ## What matters most
 
 1. **A recording is never lost**, during a class or afterwards, whatever crashes, fills up or gets killed.
 2. **The transcript**, and handing it or the audio to a chat app.
-3. Everything else. When local models, syncing or the relay fail, the first two must still work.
+3. **It is light in the background.** It must not warm up a phone, drain its battery or slow down a computer. Heavy work goes through `Processor`, which pauses it during a recording, and text and speakers only ever get two threads at a low priority. Measure a change before and after, on a phone with `scripts/measure-load.sh`.
+4. Everything else. When local models, syncing or the relay fail, the first two must still work.
+
+**Glaud is robust because it is simple.** When something keeps needing fixes, take it out or let it happen on a tap, instead of adding another rule.
 
 ## Commands
 
 On Windows. On a Mac, use `./gradlew`.
 
+- **Before every push: `scripts/check.sh`**, on Windows in Git Bash
 - Test: `.\gradlew.bat jvmTest :desktopApp:test`
 - Test the base app on its own: add `-PlocalModels=false`
 - Test the relay script: `node --test relay/test/*.test.mjs`
 - Test with real models: `.\gradlew.bat modelTest`
 - Try to break recording on an emulator: `scripts/torture-recording.sh emulator-5554`
-- Record while a phone is busy with other things, safe on a real one: `scripts/stress-recording.sh <serial> 10`
+- Record while a phone is busy with other things, safe on a real one: `scripts/stress-recording.sh <serial> 10`. With the screen off for 75 minutes: `scripts/stress-recording.sh <serial> 0 75`
 - Build everything: `.\gradlew.bat jvmTest :desktopApp:test :androidApp:assembleRelease :desktopApp:createDistributable`
 - Run the desktop app: `.\gradlew.bat :desktopApp:run`
 - Install on a phone: `.\gradlew.bat :androidApp:installRelease`
+- Try something on a phone that has recordings on it: add `-Ptrial`, which makes a second app with recordings of its own
+- Check the Windows app: `python scripts/check-windows.py`
 - Check the Mac app: `scripts/check-mac.sh`
 - Install on a Mac, or update: `scripts/install-mac.sh`
 
@@ -34,11 +42,10 @@ On Windows. On a Mac, use `./gradlew`.
 
 ## Structure
 
-- `shared/`: Kotlin Multiplatform (Android + JVM). The base app: recording, transcripts, chat app exports, syncing, UI. Put code here unless it needs a platform API.
-- `localModels/`: everything about summaries written on the device, including the packaged llama.cpp. An optional extra.
-- `androidApp/`, `desktopApp/`: entry points plus platform-only code such as the recording service and the tray.
-- `native/capture/`: Rust helper that records what a computer is playing, and restarts Glaud if it dies while recording.
-- `relay/`: Google Apps Script that passes encrypted recordings on between networks.
+**[docs/STRUCTURE.md](docs/STRUCTURE.md) shows what goes where.** Read it before you add or move anything, and keep it true.
+
+- The base app is in `shared/`, in parts with a fixed order. A part only uses the ones above it, so a change cannot break recording. `StructureTest` checks that.
+- Put code into `shared/src/commonMain` unless it needs a platform API.
 
 ## Rules
 

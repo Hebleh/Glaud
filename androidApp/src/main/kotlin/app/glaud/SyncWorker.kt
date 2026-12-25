@@ -10,7 +10,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import app.glaud.sync.Pairing
+import app.glaud.data.Pairing
 import java.net.Inet4Address
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds

@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.glaud.data.Pairing
 import app.glaud.store.Settings
 
 /** On the stronger computer: takes in recordings from other devices. */
@@ -39,6 +40,7 @@ internal fun ReceivingSection(model: AppModel, settings: Settings, change: ((Set
         val link = remember(pairing) { pairing.toLink() }
         QrCode(remember(link) { model.platform.qrCode(link) })
         Hint("On your phone, open Glaud, then Settings, then Scan pairing code. Anyone with this code can send recordings here, so keep it private.")
+        Hint("If this computer asks whether Glaud may receive connections, allow it, on public networks too. Otherwise nothing arrives.")
         TextButton(onClick = { model.platform.copy(link) }) { Text("Copy the code for another computer") }
     }
     RelayRow(model, settings, change)

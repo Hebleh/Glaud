@@ -1,0 +1,171 @@
+import java.awt.*;
+import java.awt.datatransfer.*;
+import java.awt.dnd.*;
+import java.awt.event.*;
+import java.io.*;
+import java.lang.instrument.Instrumentation;
+import java.lang.reflect.Proxy;
+import java.nio.file.*;
+import java.util.*;
+import java.util.List;
+import java.util.function.Consumer;
+import javax.accessibility.*;
+import javax.swing.SwingUtilities;
+
+/**
+ * Presses buttons in the installed Glaud from the inside, so that it can be tried without taking over anyone's mouse. It
+ * is not part of the app. How to start it is in docs/DEVELOPING.md, under "Trying the installed app without a person".
+ *
+ * It reads the file "commands" in Glaud's folder, one per line, and writes what happened to "driver.log" next to it:
+ *
+ *   says           everything that a screen reader finds in the window
+ *   click <text>   on the first thing with this text in it
+ *   type <text>    into the field that has the focus
+ *   key V          together with Cmd on a Mac, and Ctrl elsewhere
+ *   drop <folder>  all files in it, as if someone had dragged them onto the window. Without a folder, what is on the clipboard
+ *   nobrowser      from now on, only note which page would have been opened
+ */
+public class Driver {
+    private static PrintStream log;
+
+    public static void premain(String folder, Instrumentation java) throws Exception {
+        java.redefineModule(Desktop.class.getModule(), Set.of(), Map.of(), Map.of("java.awt", Set.of(Driver.class.getModule())), Set.of(), Map.of());
+        log = new PrintStream(new FileOutputStream(folder + "/driver.log"), true, "UTF-8");
+        Thread thread = new Thread(() -> follow(Path.of(folder, "commands")), "driver");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private static void follow(Path commands) {
+        for (int done = 0; ; pause()) {
+            try {
+                List<String> lines = Files.exists(commands) ? Files.readAllLines(commands) : List.of();
+                while (done < lines.size()) {
+                    String line = lines.get(done++);
+                    log.println("> " + line);
+                    act(line.split(" ", 2)[0], line.contains(" ") ? line.split(" ", 2)[1] : "");
+                }
+            } catch (Throwable e) {
+                log.println("failed: " + e);
+            }
+        }
+    }
+
+    private static void pause() {
+        try { Thread.sleep(100); } catch (InterruptedException e) { throw new RuntimeException(e); }
+    }
+
+    private static void act(String command, String text) throws Exception {
+        List<Component> all = new ArrayList<>();
+        for (Window window : Window.getWindows()) if (window.isShowing() && window instanceof Frame && window.getWidth() > 300) collect(window, all);
+        if (all.isEmpty()) throw new IllegalStateException("There is no window");
+        switch (command) {
+            case "says" -> {
+                Set<String> names = new LinkedHashSet<>();
+                onScreen(all, found -> names.add(found.getAccessibleName()));
+                names.forEach(name -> log.println("  " + name.replace("\n", " ")));
+            }
+            case "click" -> {
+                List<Point> places = new ArrayList<>();
+                onScreen(all, found -> {
+                    if (!found.getAccessibleName().contains(text) || found.getAccessibleComponent() == null) return;
+                    Rectangle place = found.getAccessibleComponent().getBounds();
+                    places.add(new Point((int) place.getCenterX(), (int) place.getCenterY()));
+                });
+                if (places.isEmpty()) throw new IllegalStateException("Nothing says " + text);
+                click(first(all, c -> c.getMouseListeners().length > 0), places.get(0));
+            }
+            case "type" -> {
+                Component into = first(all, c -> c.getKeyListeners().length > 0);
+                for (char letter : text.toCharArray()) SwingUtilities.invokeAndWait(() -> {
+                    KeyEvent event = new KeyEvent(into, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, KeyEvent.VK_UNDEFINED, letter);
+                    for (KeyListener listener : into.getKeyListeners()) listener.keyTyped(event);
+                });
+            }
+            case "key" -> {
+                Component into = first(all, c -> c.getKeyListeners().length > 0);
+                int with = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+                for (int id : new int[] {KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED}) SwingUtilities.invokeAndWait(() -> {
+                    KeyEvent event = new KeyEvent(into, id, System.currentTimeMillis(), with, KeyEvent.getExtendedKeyCodeForChar(text.charAt(0)), text.toLowerCase().charAt(0), KeyEvent.KEY_LOCATION_STANDARD);
+                    for (KeyListener listener : into.getKeyListeners()) if (id == KeyEvent.KEY_PRESSED) listener.keyPressed(event); else listener.keyReleased(event);
+                });
+            }
+            case "drop" -> drop(first(all, c -> c.getDropTarget() != null).getDropTarget(), text.isEmpty() ? Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null) : filesIn(text));
+            case "nobrowser" -> {
+                var peer = Desktop.class.getDeclaredField("peer");
+                peer.setAccessible(true);
+                peer.set(Desktop.getDesktop(), Proxy.newProxyInstance(null, new Class<?>[] {Class.forName("java.awt.peer.DesktopPeer")}, (self, method, given) -> {
+                    if (method.getName().equals("isSupported")) return true;
+                    log.println("  would open " + given[0]);
+                    return null;
+                }));
+            }
+            default -> throw new IllegalArgumentException("Unknown command");
+        }
+        log.println("done");
+    }
+
+    private static void collect(Component component, List<Component> into) {
+        into.add(component);
+        if (component instanceof Container container) for (Component inside : container.getComponents()) collect(inside, into);
+    }
+
+    private static Component first(List<Component> all, java.util.function.Predicate<Component> fits) {
+        return all.stream().filter(fits).findFirst().orElseThrow();
+    }
+
+    /** Goes through everything that has a name for screen readers. */
+    private static void onScreen(List<Component> all, Consumer<AccessibleContext> visit) throws Exception {
+        SwingUtilities.invokeAndWait(() -> { for (Component component : all) if (component instanceof Accessible accessible) walk(accessible.getAccessibleContext(), visit, 0); });
+    }
+
+    private static void walk(AccessibleContext context, Consumer<AccessibleContext> visit, int depth) {
+        if (context == null || depth > 40) return;
+        if (context.getAccessibleName() != null && !context.getAccessibleName().isBlank()) visit.accept(context);
+        for (int i = 0; i < context.getAccessibleChildrenCount(); i++) {
+            Accessible child = context.getAccessibleChild(i);
+            if (child != null) walk(child.getAccessibleContext(), visit, depth + 1);
+        }
+    }
+
+    private static void click(Component on, Point at) throws Exception {
+        for (int id : new int[] {MouseEvent.MOUSE_MOVED, MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED}) SwingUtilities.invokeAndWait(() -> {
+            boolean moved = id == MouseEvent.MOUSE_MOVED;
+            int held = id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0;
+            MouseEvent event = new MouseEvent(on, id, System.currentTimeMillis(), held, at.x, at.y, moved ? 0 : 1, false, moved ? 0 : MouseEvent.BUTTON1);
+            if (moved) for (MouseMotionListener listener : on.getMouseMotionListeners()) listener.mouseMoved(event);
+            else for (MouseListener listener : on.getMouseListeners()) if (id == MouseEvent.MOUSE_PRESSED) listener.mousePressed(event); else listener.mouseReleased(event);
+        });
+    }
+
+    private static Transferable filesIn(String folder) {
+        List<File> files = Arrays.stream(Objects.requireNonNull(new File(folder).listFiles())).sorted().toList();
+        return new Transferable() {
+            @Override public DataFlavor[] getTransferDataFlavors() { return new DataFlavor[] {DataFlavor.javaFileListFlavor}; }
+            @Override public boolean isDataFlavorSupported(DataFlavor flavor) { return flavor.equals(DataFlavor.javaFileListFlavor); }
+            @Override public Object getTransferData(DataFlavor flavor) { return files; }
+        };
+    }
+
+    private static void drop(DropTarget target, Transferable what) throws Exception {
+        Point at = new Point(400, 300);
+        int copy = DnDConstants.ACTION_COPY;
+        SwingUtilities.invokeAndWait(() -> {
+            DropTargetDragEvent drag = new DropTargetDragEvent(target.getDropTargetContext(), at, copy, copy) {
+                @Override public Transferable getTransferable() { return what; }
+                @Override public DataFlavor[] getCurrentDataFlavors() { return what.getTransferDataFlavors(); }
+                @Override public void acceptDrag(int action) { }
+                @Override public void rejectDrag() { log.println("  refused"); }
+            };
+            target.dragEnter(drag);
+            target.dragOver(drag); // only now does the window look what is under it
+            target.drop(new DropTargetDropEvent(target.getDropTargetContext(), at, copy, copy) {
+                @Override public Transferable getTransferable() { return what; }
+                @Override public DataFlavor[] getCurrentDataFlavors() { return what.getTransferDataFlavors(); }
+                @Override public void acceptDrop(int action) { }
+                @Override public void rejectDrop() { log.println("  refused"); }
+                @Override public void dropComplete(boolean taken) { log.println(taken ? "  taken" : "  not taken"); }
+            });
+        });
+    }
+}

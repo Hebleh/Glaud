@@ -7,9 +7,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.prompt.PassageSearch
-import app.glaud.store.RecordingKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

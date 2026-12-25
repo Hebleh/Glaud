@@ -12,7 +12,10 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.glaud"
+        // With -Ptrial, a second app that keeps its own recordings, to try things on a phone that has real ones on it.
+        val trial = providers.gradleProperty("trial").isPresent
+        applicationId = if (trial) "app.glaud.trial" else "app.glaud"
+        manifestPlaceholders["name"] = if (trial) "Glaud Trial" else "Glaud"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
@@ -23,6 +26,11 @@ android {
 
     // Android only starts programs that were unpacked at installation, and the localModels module comes with one.
     packaging.jniLibs.useLegacyPackaging = true
+
+    // The phone only takes updates with the key of the first installation. A computer that has it in this file can update the
+    // app, see docs/DEVELOPING.md. All others use a key of their own.
+    val sharedKey = File(providers.systemProperty("user.home").get(), ".glaud-signing/android.keystore")
+    if (sharedKey.exists()) signingConfigs.getByName("debug").storeFile = sharedKey
 
     buildTypes {
         debug {

@@ -1,0 +1,69 @@
+<!doctype html>
+<!--
+A call without a second person, to try a meeting. The sound takes the same way as in Google Meet: through WebRTC, with
+the microphone open and its echo cancelled. The other person says whatever is in voice.wav.
+
+  cp some-speech.wav scripts/drive/voice.wav
+  python3 -m http.server 8124 --bind 127.0.0.1 --directory scripts/drive
+
+Record a meeting with Glaud, open http://127.0.0.1:8124/call.html and allow the microphone. Afterwards everything that
+the other person said has to be in the recording. The page and the server's output show what each side hears.
+
+Without a person, in a browser of its own that allows everything:
+
+  chrome --user-data-dir=<new folder> --no-first-run --use-fake-ui-for-media-stream
+         --autoplay-policy=no-user-gesture-required http://127.0.0.1:8124/call.html
+-->
+<title>Call</title>
+<body style="font: 16px system-ui; white-space: pre-line">
+<script>
+const say = text => { document.body.append(text + '\n'); return fetch('said?' + encodeURIComponent(text)).catch(() => {}) }
+const sleep = ms => new Promise(done => setTimeout(done, ms))
+const loudness = level => level > 0 ? Math.round(20 * Math.log10(level)) + ' dB' : 'nothing'
+
+/** Plays what arrives, because a browser does not even decode it otherwise. */
+function playIn(connection, volume) {
+  const speaker = new Audio()
+  speaker.volume = volume
+  connection.ontrack = event => { speaker.srcObject = new MediaStream([event.track]); speaker.play() }
+}
+
+async function call() {
+  const voice = await (await fetch('voice.wav')).arrayBuffer()
+  const microphone = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}})
+  const me = new RTCPeerConnection(), other = new RTCPeerConnection()
+  me.onicecandidate = event => event.candidate && other.addIceCandidate(event.candidate)
+  other.onicecandidate = event => event.candidate && me.addIceCandidate(event.candidate)
+  playIn(me, 1)
+  playIn(other, 0.01) // almost silent, or it would be an echo of this room
+  me.addTrack(microphone.getTracks()[0])
+
+  const studio = new AudioContext(), speech = studio.createBufferSource(), line = studio.createMediaStreamDestination()
+  speech.buffer = await studio.decodeAudioData(voice)
+  speech.connect(line)
+  other.addTrack(line.stream.getTracks()[0])
+
+  const connected = new Promise(done => me.onconnectionstatechange = () => me.connectionState == 'connected' && done())
+  await me.setLocalDescription(await me.createOffer())
+  await other.setRemoteDescription(me.localDescription)
+  await other.setLocalDescription(await other.createAnswer())
+  await me.setRemoteDescription(other.localDescription)
+  await connected
+  await sleep(1000)
+
+  let over = false
+  speech.onended = () => over = true
+  speech.start()
+  await say(`The other person starts at ${new Date().toISOString()} and speaks for ${Math.round(speech.buffer.duration)} s`)
+  while (!over) {
+    await sleep(5000)
+    const heard = async connection => [...(await connection.getStats()).values()].find(report => report.type == 'inbound-rtp')?.audioLevel
+    await say(`I hear ${loudness(await heard(me))}, the other person hears ${loudness(await heard(other))}`)
+  }
+  microphone.getTracks().forEach(track => track.stop())
+  me.close()
+  other.close()
+  await say(`Hung up at ${new Date().toISOString()}`)
+}
+call().catch(problem => say('Failed: ' + problem))
+</script>

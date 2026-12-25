@@ -3,20 +3,21 @@ package app.glaud.local
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
-import app.glaud.Device
 import app.glaud.Glaud
-import app.glaud.LocalModels
-import app.glaud.Segment
-import app.glaud.Transcript
 import app.glaud.audio.PcmSink
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
+import app.glaud.picture.PicturesForChat
 import app.glaud.prompt.Passage
 import app.glaud.store.ChatApp
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
 import app.glaud.ui.App
 import app.glaud.ui.AppModel
 import app.glaud.ui.Platform
 import app.glaud.ui.Tab
+import app.glaud.work.Device
+import app.glaud.work.LocalModels
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -30,8 +31,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -47,7 +49,7 @@ class OnDeviceModelsTest {
 
     @AfterTest
     fun cleanUp() {
-        scope.cancel()
+        runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
         root.deleteRecursively()
     }
 
@@ -112,10 +114,12 @@ class OnDeviceModelsTest {
         override val isPhone = false
         override fun startRecording(kind: RecordingKind) = Unit
         override fun importAudio() = Unit
-        override fun openChat(text: String, app: ChatApp) = Unit
-        override fun saveOrShareFile(name: String, text: String) = Unit
-        override fun shareForChat(name: String, text: String, app: ChatApp) = Unit
-        override fun openChatWithAudio(name: String, audio: File, prompt: String, app: ChatApp) = Unit
+        override fun choosePictures() = Unit
+        override fun pastePictures() = false
+        override fun openChat(text: String, app: ChatApp) = ""
+        override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) = Unit
+        override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) = Unit
+        override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) = Unit
         override fun continueRecording(id: String) = Unit
         override fun copy(text: String) = Unit
     }

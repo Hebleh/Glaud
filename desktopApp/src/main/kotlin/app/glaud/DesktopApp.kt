@@ -4,17 +4,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.glaud.audio.CaptureHelper
-import app.glaud.audio.RecordingWatch
 import app.glaud.audio.SpeakerSink
-import app.glaud.audio.exportWav
 import app.glaud.audio.guardAgainstCrashes
 import app.glaud.audio.importAudioFile
 import app.glaud.audio.keepAwake
 import app.glaud.audio.openDesktopSource
+import app.glaud.data.Pairing
+import app.glaud.data.RecordingKind
+import app.glaud.picture.PicturesForChat
+import app.glaud.recording.RecordingWatch
 import app.glaud.store.ChatApp
 import app.glaud.store.ModelState
-import app.glaud.store.RecordingKind
-import app.glaud.sync.Pairing
 import app.glaud.sync.Receiver
 import app.glaud.sync.ReceiverIdentity
 import app.glaud.sync.Relay
@@ -24,22 +24,16 @@ import app.glaud.sync.SyncServer
 import app.glaud.sync.findOnNetwork
 import app.glaud.ui.AppModel
 import app.glaud.ui.Platform
+import app.glaud.work.Device
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
-import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
-import java.awt.Toolkit
-import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
-import java.awt.datatransfer.Transferable
-import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
 import java.io.IOException
 import java.lang.management.ManagementFactory
-import java.net.URI
-import java.text.Normalizer
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -64,16 +58,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 class DesktopApp(root: File) : Platform, AutoCloseable {
     // A failure in one job must not take down the app, which may be recording.
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> model.message = e.message ?: "$e" })
-    private val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
-    val glaud: Glaud = Glaud(root, Device(isPhone = false, threads, memoryBytes(), CaptureHelper.programs), scope, ::SpeakerSink)
+    val glaud: Glaud = Glaud(root, Device(isPhone = false, threads = 2, memoryBytes(), CaptureHelper.programs), scope, ::SpeakerSink)
     val model: AppModel = AppModel(glaud, this)
+    internal val chat = DesktopChat(model, scope, root)
+    internal val pictures = DesktopPictures(model)
     private val identity by lazy { ReceiverIdentity(root) }
     private val receiver = Receiver(glaud.library, glaud.processor)
     private var server by mutableStateOf<SyncServer?>(null)
     override var relayProblem: String? by mutableStateOf(null)
         private set
     private val sendNow = Channel<Unit>(Channel.CONFLATED)
-    private val exports = File(root, "exports")
+
     /** What cannot wait until someone opens the window. It is [urgent] if sound is being lost, or soon will be. */
     class Alert(val title: String, val text: String, val urgent: Boolean)
 
@@ -102,7 +97,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         glaud.onSendToComputer = { sendNow.trySend(Unit) }
         glaud.onRecorded = { scope.launch(Dispatchers.IO) { glaud.library.reserveSpace() } }
         scope.launch(Dispatchers.IO) {
-            exports.deleteRecursively()
+            chat.clearOldExports()
             glaud.library.emptyOldTrash()
             glaud.library.reserveSpace()
         }
@@ -186,9 +181,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     }
 
     override fun copyRelayScript() {
-        copy(relayScript())
-        Desktop.getDesktop().browse(URI("https://script.google.com/create"))
-        model.message = "Copied. Replace everything on the page that opens with it."
+        model.message = chat.copyAndOpen(relayScript(), "https://script.google.com/create", "Copied. Replace everything on the page that opens with it.")
     }
 
     /** `relay/Code.gs`, ready to use with this computer. */
@@ -249,65 +242,24 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         }
     }
 
-    override fun copy(text: String) = Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+    override fun choosePictures() = pictures.choose()
 
-    override fun openChat(text: String, app: ChatApp) {
-        copy(text)
-        Desktop.getDesktop().browse(URI(app.url))
+    override val pictureHint = "Or paste one with ${if (CaptureHelper.isMac) "⌘V" else "Ctrl+V"}, or drop it here."
+
+    override fun pastePictures(): Boolean = pictures.paste()
+
+    override fun copy(text: String) {
+        if (!putOnClipboard(StringSelection(text))) model.message = CLIPBOARD_BUSY
     }
 
-    override fun shareForChat(name: String, text: String, app: ChatApp) = copyFiles(app) { folder ->
-        listOf(File(folder, fileName(name) + ".txt").apply { writeText(text) })
-    }
+    override fun openChat(text: String, app: ChatApp): String = chat.open(text, app)
 
-    override fun openChatWithAudio(name: String, audio: File, prompt: String, app: ChatApp) = copyFiles(app) { folder ->
-        model.preparing = 0f
-        try {
-            listOf(File(folder, "Instructions.txt").apply { writeText(prompt) }) + exportWav(audio, folder, fileName(name)) { model.preparing = it }
-        } finally {
-            model.preparing = null
-        }
-    }
+    override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) = chat.share(name, pictures, app, text)
 
-    /** Puts files on the clipboard, because a web page cannot be handed a file directly. */
-    private fun copyFiles(app: ChatApp, prepare: (File) -> List<File>) {
-        scope.launch(Dispatchers.IO) {
-            try {
-                exports.deleteRecursively() // the previous ones, which can be large
-                exports.mkdirs()
-                val files = prepare(exports)
-                if (!CaptureHelper.isMac || !copyOnMac(files)) Toolkit.getDefaultToolkit().systemClipboard.setContents(CopiedFiles(files), null)
-                Desktop.getDesktop().browse(URI(app.url))
-                val what = if (files.size == 1) "one file" else "${files.size} files"
-                model.message = "Copied as $what. Paste into ${app.label} and send."
-            } catch (e: Exception) {
-                model.message = "Could not prepare that: ${e.message}"
-            }
-        }
-    }
+    override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) =
+        chat.openWithAudio(name, audio, prompt, pictures, app)
 
-    private class CopiedFiles(private val files: List<File>) : Transferable {
-        override fun getTransferDataFlavors(): Array<DataFlavor> = arrayOf(DataFlavor.javaFileListFlavor)
-        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.javaFileListFlavor
-        override fun getTransferData(flavor: DataFlavor): Any =
-            if (isDataFlavorSupported(flavor)) files else throw UnsupportedFlavorException(flavor)
-    }
-
-    private fun fileName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), "-")
-
-    override fun saveOrShareFile(name: String, text: String) {
-        val dialog = FileDialog(null as Frame?, "Save notes", FileDialog.SAVE).apply {
-            file = fileName(name) + ".md"
-            isVisible = true
-        }
-        val target = dialog.files.firstOrNull() ?: return
-        try {
-            target.writeText(text)
-            model.message = "Saved ${target.name}"
-        } catch (e: IOException) {
-            model.message = "Could not save: ${e.message}"
-        }
-    }
+    override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) = chat.save(name, text, pictures)
 
     override fun pairing(): Pairing? = server?.pairing()
 
@@ -326,45 +278,3 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
 }
 
 private fun memoryBytes(): Long = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize
-
-/**
- * Puts files on the clipboard like the Finder does. What Java puts there works in Safari, but Chrome finds no file with a
- * space in its name, and never more than one.
- *
- * macOS only collects the files a moment later, and often lost all but the first one or two when the program that copied
- * them had ended by then. So that program waits until another one has seen them all.
- */
-internal fun copyOnMac(files: List<File>, clipboard: String = "Apple CFPasteboard general"): Boolean {
-    fun run(script: String, arguments: List<String> = emptyList()): Process =
-        ProcessBuilder(listOf("osascript", "-l", "JavaScript", "-e", "ObjC.import('AppKit')\n$script", clipboard) + arguments).redirectErrorStream(true).start()
-    return try {
-        fun same(paths: List<String>) = paths.map { Normalizer.normalize(it, Normalizer.Form.NFC) } // macOS takes letters like é apart
-        val paths = files.map { it.path }
-        val copying = run(COPY, paths)
-        try {
-            if (copying.inputReader().readLine() != "true") return false
-            while (copying.isAlive) if (same(run(LOOK).inputReader().readLines()) == same(paths)) return true
-            false
-        } finally {
-            copying.destroy()
-        }
-    } catch (_: IOException) {
-        false
-    }
-}
-
-private const val COPY = $$"""
-    function run([name, ...paths]) {
-        const clipboard = $.NSPasteboard.pasteboardWithName(name)
-        clipboard.clearContents
-        console.log(clipboard.writeObjects($(paths.map(path => $.NSURL.fileURLWithPath(path)))))
-        delay(5)
-    }
-"""
-
-private const val LOOK = $$"""
-    function run([name]) {
-        const files = $.NSPasteboard.pasteboardWithName(name).readObjectsForClassesOptions($([$.NSURL]), $())
-        return ObjC.unwrap(files).map(file => ObjC.unwrap(file.path)).join('\n')
-    }
-"""

@@ -28,12 +28,14 @@ You need no accounts, keys or models for this. The speech model downloads from t
 ## Two things that delete recordings
 
 - **Do not run `connectedDebugAndroidTest` on a phone with real recordings.** It uninstalls the app when it is done. Use an emulator.
-- **Every computer signs the phone app with its own key.** If Android refuses to install your build over somebody else's, do not uninstall Glaud to get around it. Install from the computer that installed it first.
+- **Every computer signs the phone app with its own key.** If Android refuses to install your build over somebody else's, do not uninstall Glaud to get around it. Install from the computer that installed it first, or use [its key](docs/DEVELOPING.md#the-phones-key).
+
+To try your build next to somebody's real recordings, add `-Ptrial` to the Gradle command. That makes a second app, **Glaud Trial**, which keeps its own.
 
 ## How we work
 
 - `pre-release` is the branch we work towards. `main` only gets what has been tried on real devices.
-- Make a branch for each change and open a pull request against `pre-release`. Run the tests first, because GitHub does not do that yet.
+- Make a branch for each change and open a pull request against `pre-release`. Run `scripts/check.sh` first, because GitHub does not do that yet. On Windows, use Git Bash, which comes with Git.
 - Write a test for a bug before fixing it, if you can.
 - When a decision or the status changes, update [docs/PLAN.md](docs/PLAN.md) in the same pull request.
 - [AGENTS.md](AGENTS.md) has the rules of the project. They are written for coding agents such as Antigravity and Claude Code, and hold for people too. The most important one: recording comes first.
@@ -50,4 +52,4 @@ You need no accounts, keys or models for this. The speech model downloads from t
 - **Next** in [docs/PLAN.md](docs/PLAN.md) lists what is missing.
 - [localModels](localModels/README.md) has its own list for the summary models. That folder is separate from the rest, so nothing you do there can break recording.
 
-[docs/DEVELOPING.md](docs/DEVELOPING.md) explains how the parts fit together and all the ways to test them.
+[docs/STRUCTURE.md](docs/STRUCTURE.md) shows what goes where, and how to add something without breaking the rest. [docs/DEVELOPING.md](docs/DEVELOPING.md) has all the ways to test.

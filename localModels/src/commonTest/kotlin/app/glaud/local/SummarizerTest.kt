@@ -1,9 +1,11 @@
 package app.glaud.local
 
-import app.glaud.Segment
-import app.glaud.Transcript
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.data.Picture
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
+import app.glaud.recording.Problem
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -67,6 +69,17 @@ class SummarizerTest {
             listOf("- [ ] Lab report, due Friday (12:30)", "- [ ] Read chapter 7 (48:10)", "- [ ] No laptops in the exam (50:00)"),
             Summarizer.tasksIn(answer),
         )
+    }
+
+    @Test
+    fun picturesThatTheModelForgotAreAdded() = runBlocking {
+        val withPictures = recording.copy(pictures = listOf(Picture("a.jpg", 65_000), Picture("b.jpg", 130_000)))
+        val said = "Sentence number 6. " + "The cell makes energy in this way. ".repeat(4).trim()
+        val summary = Summarizer(FakeModel()).summarize(withPictures, lecture(10))
+        assertEquals(listOf("## Overview", "Done", "", "## Pictures"), summary.lines().take(4))
+        assertContains(summary, "- (Picture 1) 01:05: “Sentence number 3. The cell")
+        assertEquals("On the board (Picture 1).\n\n## Pictures\n- (Picture 2) 02:10: “$said…”", Summarizer.withPictures("On the board (Picture 1).\n", withPictures, lecture(10)))
+        assertEquals("", Summarizer(FakeModel()).summarize(withPictures, Transcript(emptyList())), "nobody said anything")
     }
 
     @Test

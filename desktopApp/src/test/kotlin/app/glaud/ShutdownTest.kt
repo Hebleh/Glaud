@@ -3,8 +3,8 @@ package app.glaud
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.data.RecordingKind
 import app.glaud.store.Library
-import app.glaud.store.RecordingKind
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
@@ -47,6 +47,7 @@ class ShutdownTest {
             assertTrue(app.waitFor(10, TimeUnit.SECONDS), "It did not end")
         } finally {
             app.destroyForcibly()
+            app.waitFor(10, TimeUnit.SECONDS)
         }
 
         assertFalse(library.activeFile.exists(), "It would go on with this recording the next time")

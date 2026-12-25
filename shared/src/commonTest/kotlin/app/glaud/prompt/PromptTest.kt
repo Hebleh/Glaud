@@ -1,16 +1,18 @@
 package app.glaud.prompt
 
-import app.glaud.Segment
-import app.glaud.Speaker
-import app.glaud.Transcript
-import app.glaud.store.Gap
-import app.glaud.store.Mark
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.data.Gap
+import app.glaud.data.Mark
+import app.glaud.data.Picture
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Speaker
+import app.glaud.data.Transcript
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PromptTest {
@@ -19,7 +21,7 @@ class PromptTest {
     @Test
     fun markedMomentsAreStarred() {
         val transcript = Transcript(listOf(Segment(0, 4_000, "Intro.", 0), Segment(5_000, 9_000, "Know this.", 0)), listOf(Speaker(0, "Dr. Lee")))
-        val lines = transcriptLines(transcript, listOf(Mark(6_000, "on the exam")))
+        val lines = transcriptLines(transcript, recording.copy(marks = listOf(Mark(6_000, "on the exam"))))
         assertEquals(listOf("[00:00] Dr. Lee: Intro.", "★ [00:05] Dr. Lee: Know this. (listener's note: on the exam)"), lines)
         assertContains(buildSummaryPrompt(recording, lines.joinToString("\n")), "Cover every one of them")
         assertFalse("★" in buildSummaryPrompt(recording, "nothing marked"))
@@ -30,11 +32,29 @@ class PromptTest {
         val transcript = Transcript(listOf(Segment(0, 5_000, "Before"), Segment(60_000, 65_000, "After")))
         assertEquals(
             listOf("[00:00] Before", "[00:06] (02:00 not recorded here)", "[01:00] After"),
-            transcriptLines(transcript, emptyList(), listOf(Gap(6_000, 120_000))),
+            transcriptLines(transcript, recording.copy(gaps = listOf(Gap(6_000, 120_000)))),
         )
         val prompt = buildAudioPrompt(recording.copy(gaps = listOf(Gap(6_000, 120_000), Gap(20_000, 400), Gap(65_000, 7_000))))
         assertContains(prompt, "Some of it could not be recorded: 02:00 at 00:06, 00:07 at 01:05.")
         assertFalse("could not be recorded" in buildAudioPrompt(recording))
+    }
+
+    @Test
+    fun saysWherePicturesBelong() {
+        val transcript = Transcript(listOf(Segment(0, 5_000, "Look at this."), Segment(60_000, 65_000, "And at this.")))
+        val shown = recording.copy(pictures = listOf(Picture("20260901-090003-abcd.jpg", 3_000), Picture("20260901-090130-abcd.jpg", 90_000)))
+        val lines = transcriptLines(transcript, shown)
+        assertEquals(listOf("[00:00] Look at this.", "[00:03] (Picture 1)", "[01:00] And at this.", "[01:30] (Picture 2)"), lines)
+        assertEquals(listOf(null, 1, null, 2), lines.map(::pictureIn))
+        assertNull(pictureIn("Name it there, like this: (Picture 1)."))
+        val local = buildSummaryPrompt(shown, lines.joinToString("\n"))
+        assertContains(local, "which you cannot see")
+        val attached = buildSummaryPrompt(shown, lines.joinToString("\n"), "The attached pictures are mine.")
+        assertContains(attached, "The attached pictures are mine. Explain what each one shows")
+        assertFalse("cannot see" in attached)
+        assertFalse("icture" in buildSummaryPrompt(recording, "nothing shown"))
+        assertContains(buildAudioPrompt(shown, "The attached pictures are mine."), "I took pictures: Picture 1 at 00:03, Picture 2 at 01:30.")
+        assertFalse("icture" in buildAudioPrompt(shown), "a chat app must not look for pictures that it does not get")
     }
 
     @Test

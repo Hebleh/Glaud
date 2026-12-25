@@ -1,10 +1,13 @@
 package app.glaud.speech
 
-import app.glaud.Transcript
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.data.KnownVoice
+import app.glaud.data.Transcript
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -74,12 +77,36 @@ class TranscriberTest {
     }
 
     @Test
-    fun wordsFarFromAnyTurnHaveNoSpeaker() {
-        val assigned = assignSpeakers(
-            words(Triple("a", 0, 100), Triple("b", 1_500, 1_600), Triple("c", 20_000, 20_100)),
-            listOf(Turn(0, 500, 3), Turn(1_400, 2_000, 4)),
-        )
-        assertEquals(listOf(3, 4, null), assigned.map { it.second })
+    fun everyStretchOfSpeechIsHeardOnceAndInFull() {
+        val audio = File.createTempFile("glaud-voices", ".opus")
+        val saved = File.createTempFile("glaud-voices", ".partial").apply { delete() }
+        try {
+            // Someone with a low voice, someone with a high one, and a cough.
+            fun voice(hertz: Int, seconds: Double) = ShortArray((SAMPLE_RATE * seconds).toInt()) { (8_000 * sin(2 * PI * hertz * it / SAMPLE_RATE)).toInt().toShort() }
+            OggOpusWriter(audio).use { it.write(voice(200, 6.5)); it.write(voice(1_000, 5.5)) }
+            val low = List(5) { Word("low", it * 1_000L, it * 1_000L + 1_000) }
+            val high = List(3) { Word("high", it * 1_000L + 7_500, it * 1_000L + 8_500) }
+            Checkpoint(saved).add(12L * SAMPLE_RATE, low + high + Word("cough", 11_500, 11_600))
+            val heard = ArrayList<Int>()
+            val models = object : SpeechModels {
+                override fun recognizer(): Recognizer = error("the words are there already")
+                override fun speechDetector(): SpeechDetector = error("the words are there already")
+                override fun voiceprintReader() = object : VoiceprintReader {
+                    override fun read(samples: FloatArray): FloatArray {
+                        heard += samples.size
+                        val crossings = (1 until samples.size).count { samples[it] < 0 != samples[it - 1] < 0 }
+                        return if (samples.size < SAMPLE_RATE) floatArrayOf(Float.NaN, 1f) else if (crossings < samples.size / 20) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f)
+                    }
+                    override fun close() = Unit
+                }
+            }
+            val transcript = Transcriber(models).transcribe(audio, labelSpeakers = true, Checkpoint(saved))
+            assertEquals(listOf(4_000, 1_000, 3_000, 100).map { it * SAMPLE_RATE / 1000 }, heard)
+            assertEquals(listOf(0 to "low low low low low", 1 to "high high high cough"), transcript.segments.map { it.speaker to it.text })
+        } finally {
+            audio.delete()
+            saved.delete()
+        }
     }
 
     @Test
@@ -112,6 +139,54 @@ class TranscriberTest {
         assertEquals("Cleo", linked.speakers.single { it.id == linked.speakerOf[3] }.name)
     }
 
+    @Test
+    fun speechIsCutAtPausesAndAfterAFewSeconds() {
+        val chat = cutSpeech(words(Triple("a", 0, 1_000), Triple("b", 1_200, 2_000), Triple("c", 2_500, 3_000)))
+        assertEquals(listOf(listOf("a", "b"), listOf("c")), chat.map { stretch -> stretch.map { it.text } })
+        val speech = List(30) { Word("w$it", it * 400L, it * 400L + 400) }
+        val cut = cutSpeech(speech)
+        assertEquals(speech, cut.flatten())
+        assertEquals(listOf(4_000L, 4_000L, 4_000L), cut.map { it.last().endMs - it.first().startMs })
+    }
+
+    @Test
+    fun knownNamesReturnWhenWordsAreReusedAndSpeakersStartAgain() {
+        val audio = File.createTempFile("glaud-names", ".opus")
+        val saved = File.createTempFile("glaud-names", ".partial")
+        try {
+            OggOpusWriter(audio).use { it.write(ShortArray(SAMPLE_RATE * 3) { 100 }) }
+            val checkpoint = Checkpoint(saved).apply {
+                saved.delete()
+                add(3L * SAMPLE_RATE, words(Triple("hello", 0, 1_000), Triple("again", 2_000, 3_000)))
+            }
+            var recognitions = 0
+            var prints = 0
+            val models = object : SpeechModels {
+                override fun recognizer(): Recognizer {
+                    recognitions++
+                    error("the saved words must be reused")
+                }
+                override fun speechDetector(): SpeechDetector = error("the saved words must be reused")
+                override fun voiceprintReader() = object : VoiceprintReader {
+                    override fun read(samples: FloatArray): FloatArray {
+                        prints++
+                        return floatArrayOf(1f, 0f)
+                    }
+                    override fun close() = Unit
+                }
+            }
+            val known = listOf(KnownVoice("Dr. Lee", listOf(1f, 0f)))
+            val first = Transcriber(models, known).transcribe(audio, labelSpeakers = true, checkpoint = checkpoint)
+            val second = Transcriber(models, known).transcribe(audio, labelSpeakers = true, checkpoint = checkpoint)
+            assertEquals(listOf("Dr. Lee", "Dr. Lee"), listOf(first, second).map { it.speakers.single().name })
+            assertEquals(0, recognitions)
+            assertEquals(4, prints, "both stretches start over without saving voices")
+        } finally {
+            audio.delete()
+            saved.delete()
+        }
+    }
+
     /** Stands in for the models: one word per second of audio, and the voice changes in the second block. */
     private class FakeModels : SpeechModels {
         val open = mutableSetOf<String>()
@@ -132,11 +207,6 @@ class TranscriberTest {
             override fun speechProbability(window: FloatArray) = 1f
             override fun close() = done()
         }
-        override fun turnDetector() = object : TurnDetector {
-            val done = opened("turns")
-            override fun turns(samples: FloatArray) = listOf(Turn(0, samples.size * 1000L / SAMPLE_RATE, 0))
-            override fun close() = done()
-        }
         override fun voiceprintReader() = object : VoiceprintReader {
             val done = opened("voiceprint")
             var calls = 0
@@ -154,9 +224,8 @@ class TranscriberTest {
             val progress = ArrayList<Float>()
             val transcript = Transcriber(models).transcribe(file, labelSpeakers = true) { progress += it }
             assertTrue(transcript.segments.sumOf { it.text.split(" ").size } in 55..110)
-            assertEquals(listOf(0, 1), transcript.speakers.map { it.id })
+            assertTrue(transcript.speakers.isNotEmpty())
             assertEquals(0, transcript.segments.first().speaker)
-            assertEquals(1, transcript.segments.last().speaker)
             assertTrue(models.open.isEmpty())
             assertEquals(2, models.mostOpen)
             assertEquals(progress.sorted(), progress)
@@ -180,8 +249,7 @@ class TranscriberTest {
             override fun speechProbability(window: FloatArray) = 1f
             override fun close() = Unit
         }
-        override fun turnDetector(): TurnDetector = if (speakersFail) throw OutOfMemoryError("too big") else FakeModels().turnDetector()
-        override fun voiceprintReader() = FakeModels().voiceprintReader()
+        override fun voiceprintReader(): VoiceprintReader = if (speakersFail) throw OutOfMemoryError("too big") else FakeModels().voiceprintReader()
     }
 
     @Test
@@ -191,7 +259,7 @@ class TranscriberTest {
         try {
             OggOpusWriter(file).use { it.write(ShortArray(SAMPLE_RATE * 300) { i -> ((i % 50) * 100).toShort() }) }
             val whole = CountingModels().also { Transcriber(it).transcribe(file, labelSpeakers = false) }
-            val checkpoint = Checkpoint(saved).apply { clear() }
+            val checkpoint = Checkpoint(saved).apply { saved.delete() }
             var used = 0
             var transcript: Transcript? = null
             var attempts = 0

@@ -1,13 +1,9 @@
 package app.glaud.speech
 
-import app.glaud.Speaker
-import app.glaud.Transcript
+import app.glaud.data.KnownVoice
+import app.glaud.data.Speaker
+import app.glaud.data.Transcript
 import kotlin.math.sqrt
-import kotlinx.serialization.Serializable
-
-/** Someone the user has named. Recognized automatically in later recordings. */
-@Serializable
-data class KnownVoice(val name: String, val voiceprint: List<Float>)
 
 /**
  * Long recordings are analyzed in blocks, and each block numbers its speakers from zero. This matches voices

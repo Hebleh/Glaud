@@ -44,7 +44,6 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
-            implementation(libs.coroutines.core)
         }
         jvmTest.dependencies {
             runtimeOnly(libs.sherpa.native.windows)
@@ -60,6 +59,9 @@ tasks.withType<Test>().configureEach {
 val jvmTest = tasks.named<Test>("jvmTest") {
     filter.excludeTestsMatching("*.Real*")
     maxParallelForks = 3
+    // For StructureTest, which compares the documents with the code.
+    systemProperty("glaud.root", rootDir.path)
+    inputs.files(rootProject.fileTree(rootDir) { include("*.md", "docs/*.md", "localModels/README.md", "scripts/**", "*/src/**/*.kt") })
 }
 
 // Runs the actual speech models. Slower, and needs them in models/ (see docs/DEVELOPING.md).
@@ -73,9 +75,9 @@ tasks.register<Test>("modelTest") {
 
 // Scores the transcript of a real recording: gradlew :shared:evaluate --args="..." (see docs/DEVELOPING.md).
 tasks.register<JavaExec>("evaluate") {
-    mainClass = "app.glaud.eval.EvaluateKt"
+    mainClass = "app.glaud.speech.EvaluateKt"
     classpath(jvmTest.map { it.classpath })
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(libs.versions.jdk.get().toInt()) }
     jvmArgs("--enable-native-access=ALL-UNNAMED")
-    systemProperty("glaud.models", rootProject.file("models").path)
+    systemProperty("glaud.models", findProperty("models")?.toString() ?: rootProject.file("models").path)
 }

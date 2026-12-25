@@ -6,7 +6,7 @@ How Glaud writes summaries without the internet, how the current models were cho
 
 ## How it connects to the app
 
-The base app only knows the interface in [`LocalModels.kt`](../shared/src/commonMain/kotlin/app/glaud/LocalModels.kt): summarize this, answer that, and draw your part of the settings. It finds this module when it starts, through `META-INF/services`. If that fails, it carries on without.
+The base app only knows the interface in [`LocalModels.kt`](../shared/src/commonMain/kotlin/app/glaud/work/LocalModels.kt): summarize this, answer that, and draw your part of the settings. It finds this module when first used, through `META-INF/services`. If that fails, it carries on without.
 
 - The base app decides **when**. Recordings and transcripts always come first, so a summary can be cancelled at any moment and asked for again later.
 - This module decides **how**: which model, which engine, which questions.
@@ -37,7 +37,9 @@ And elsewhere:
 
 Glaud starts the packaged `llama-server` as a separate program for each job and stops it afterwards. A crash or a full memory in the engine therefore cannot touch a recording. It only listens on the device itself, with a new random key each time.
 
-Each summary takes two questions: first the tasks and deadlines, then the summary. The transcript comes first in both, so the second question reuses what was already read.
+Pictures are mentioned in the transcript, as `(Picture 1)`, but the models cannot see them. They are asked to keep those notes in the summary. In the first try, the 27B left out all three, so Glaud adds the missing ones at the end, with what was being said.
+
+A one-part summary takes two questions: first the tasks and deadlines, then the summary. Longer transcripts ask about parts and combine their notes.
 
 ## The current choice
 
@@ -159,7 +161,7 @@ Any GGUF file works, without changing the app. Make a transcript once, then summ
 .\gradlew.bat :localModels:evaluate --args="C:/audio/out/transcript.json C:/audio/new facts=C:/audio/facts.txt model=C:/models/new.gguf"
 ```
 
-Add `device=none` to leave out the graphics card, or `request={...}` for other settings. The rest is at the top of `Evaluate.kt`. The recordings behind the results are named in the files in `src/jvmTest/facts`. Run each at least three times, then read the summaries.
+If the `recording.json` is next to the transcript, its marks, gaps and pictures count as well. Add `device=none` to leave out the graphics card, or `request={...}` for other settings. The rest is at the top of `Evaluate.kt`. The recordings behind the results are named in the files in `src/jvmTest/facts`. Run each at least three times, then read the summaries.
 
 To switch, change `LocalModel.kt`: address with a fixed commit, exact size, SHA-256 and settings. Give the file a new name, and Glaud deletes the old one from people's devices. Then run the tests.
 

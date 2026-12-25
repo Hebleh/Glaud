@@ -44,7 +44,6 @@ class RecordTile : TileService() {
 class StartRecordingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setShowWhenLocked(true)
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             val id = intent.getStringExtra(CONTINUE)
             val recording = id != null || intent.action != FIX

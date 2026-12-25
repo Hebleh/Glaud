@@ -1,10 +1,12 @@
 package app.glaud.sync
 
-import app.glaud.Finished
-import app.glaud.Step
+import app.glaud.data.Pairing
+import app.glaud.data.Recording
+import app.glaud.data.Transcript
 import app.glaud.speech.withNamesFrom
 import app.glaud.store.Library
-import app.glaud.store.Recording
+import app.glaud.work.Finished
+import app.glaud.work.Step
 import java.io.IOException
 import java.io.RandomAccessFile
 import kotlin.time.Duration
@@ -32,12 +34,16 @@ class Sender(
     private val onFinished: (Finished) -> Unit = {},
     private val onRefused: (Recording) -> Unit = {},
 ) {
-    private fun waiting(): List<Recording> = library.items.value.map { it.recording }.filter { it.sendToComputer && it.durationMs != null }
+    private fun finished() = library.items.value.map { it.recording }.filter { it.durationMs != null }
+    private fun waiting(): List<Recording> = finished().filter { it.sendToComputer }
+
+    /** Recordings that the computer has, but that got another name or other pictures since. */
+    private fun changed(): List<Recording> = finished().filter { !it.sendToComputer && it.sentDetails != null && it.sentDetails != it.details }
 
     /** Does what it can within [limit]. Returns false if something is still waiting, so try again later. */
     suspend fun run(limit: Duration = 8.minutes): Boolean = withContext(Dispatchers.IO) {
         val pairing = library.settings.value.computer ?: return@withContext true
-        if (waiting().isEmpty()) return@withContext true
+        if (waiting().isEmpty() && changed().isEmpty()) return@withContext true
         try {
             val client = SyncClient(pairing)
             val host = runInterruptible { client.findHost() }
@@ -45,6 +51,7 @@ class Sender(
             if (host != null) {
                 refresh(pairing, host, runInterruptible { client.hello(host) })
                 sendDirectly(client, host, limit)
+                for (recording in changed()) runInterruptible { sendDetails(client, host, recording) }
             } else {
                 openRelay(pairing)?.let { sendThroughRelay(it) }
             }
@@ -53,7 +60,25 @@ class Sender(
         } catch (_: SerializationException) { // such as an answer from a much newer version
             return@withContext false
         }
-        waiting().isEmpty()
+        waiting().isEmpty() // changes are not worth waking up for, they go along with the next recording
+    }
+
+    /** Null if its file is gone or damaged, which must not hold up anything. */
+    private fun picture(recording: Recording, name: String): ByteArray? = try {
+        library.pictureFile(recording.id, name).readBytes()
+    } catch (_: IOException) {
+        null
+    }
+
+    private fun sendDetails(client: SyncClient, host: String, recording: Recording) {
+        val sent = try {
+            client.sendDetails(host, recording) { picture(recording, it) }
+            recording.details
+        } catch (e: Refused) {
+            if (e.code == 507) return // a full disk over there, so try again next time
+            null // it was deleted there, or that Glaud is too old
+        }
+        library.update(recording.id) { it.copy(sentDetails = sent) }
     }
 
     /** Learns where else the computer can be reached, such as through a relay that was set up after pairing. */
@@ -64,19 +89,23 @@ class Sender(
 
     private suspend fun sendDirectly(client: SyncClient, host: String, limit: Duration) {
         val sent = HashSet<String>()
-        val refused = HashSet<String>() // they get another chance next time, and must not hold up the others
-        fun left() = waiting().filter { it.id !in refused }
+        val later = HashSet<String>() // they get another chance next time, and must not hold up the others or keep the phone awake
+        fun left() = waiting().filter { it.id !in later }
         val started = TimeSource.Monotonic.markNow()
         while (left().isNotEmpty() && started.elapsedNow() < limit) {
             for (recording in left()) {
                 try {
                     runInterruptible {
-                        if (sent.add(recording.id)) client.send(host, recording, library.audioFile(recording.id), library.voices.value) { stopIfAsked() }
+                        if (sent.add(recording.id)) {
+                            val picturesSent = client.send(host, recording, library.audioFile(recording.id), library.voices.value, { picture(recording, it) }) { stopIfAsked() }
+                            // With any other number, changed() sends what is missing the next time.
+                            library.update(recording.id) { it.copy(sentDetails = if (picturesSent) recording.details else recording.details - 1) }
+                        }
                         save(recording, client.result(host, recording.id))
                     }
                 } catch (e: Refused) {
                     // That answer is final. Others, such as for a full disk over there, are not.
-                    if (e.code == 400) save(recording, RemoteResult(done = true, error = "The recording could not be read there")) else refused += recording.id
+                    if (e.code == 400) save(recording, RemoteResult(done = true, error = "The recording could not be read there")) else later += recording.id
                 }
             }
             if (left().isNotEmpty()) delay(10.seconds)
@@ -110,15 +139,23 @@ class Sender(
                 relay.put(name, part)
             }
         }
+        for (picture in recording.pictures) {
+            stopIfAsked()
+            val name = names.picture(picture.file)
+            if (name !in files) picture(recording, picture.file)?.let { relay.put(name, it) }
+        }
         val upload = Upload(recording, names.audioBytes, library.voices.value)
         relay.put(names.job, Library.JSON.encodeToString(Upload.serializer(), upload).encodeToByteArray())
+        library.update(recording.id) { it.copy(sentDetails = recording.details) }
     }
 
     private fun save(recording: Recording, result: RemoteResult) {
         val known = library.transcript(recording.id)
-        val transcript = result.transcript?.withNamesFrom(known)
-        val isNew = transcript != null && transcript != known
-        if (isNew) library.saveTranscript(recording.id, transcript)
+        // Text comes ahead of its speakers. Without them it must not replace what is here, where someone may have a name already.
+        val transcript = result.transcript?.takeIf { result.done || known == null || it.speakers.isNotEmpty() }?.withNamesFrom(known)
+        if (transcript != null && transcript != known) library.saveTranscript(recording.id, transcript)
+        fun words(transcript: Transcript?) = transcript?.segments?.joinToString(" ") { it.text }
+        val isNew = transcript != null && words(transcript) != words(known) // it comes again with the speakers in it
         if (result.done) {
             result.summary?.let { library.saveSummary(recording.id, it) }
             val computer = library.settings.value.computer?.name ?: "Your computer"

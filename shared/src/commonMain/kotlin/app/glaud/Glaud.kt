@@ -3,18 +3,26 @@ package app.glaud
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.PcmSink
 import app.glaud.audio.Player
-import app.glaud.audio.Recorder
+import app.glaud.data.Pairing
+import app.glaud.data.Recording
+import app.glaud.data.attempt
+import app.glaud.picture.PicturePlacer
 import app.glaud.prompt.buildAudioPrompt
 import app.glaud.prompt.buildSummaryPrompt
 import app.glaud.prompt.transcriptLines
+import app.glaud.recording.Recorder
 import app.glaud.speech.Transcriber
+import app.glaud.speech.quietly
 import app.glaud.speech.sherpaModels
 import app.glaud.speech.speechModelFiles
 import app.glaud.store.Library
 import app.glaud.store.ModelDownload
-import app.glaud.store.Recording
-import app.glaud.sync.Pairing
 import app.glaud.sync.Sender
+import app.glaud.work.Device
+import app.glaud.work.Finished
+import app.glaud.work.LocalModels
+import app.glaud.work.Processor
+import app.glaud.work.Step
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +34,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     val library = Library(root)
     val speechModel = ModelDownload(File(root, "models"), speechModelFiles, scope)
     val recorder = Recorder(library, scope) {
-        onRecorded(it)
+        attempt { onRecorded(it) } // a notification that fails must not cost the transcript
         processNew(it)
     }
 
@@ -35,10 +43,13 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
 
     val processor = Processor(library, recorder.isRecording, scope, { audio, labelSpeakers, checkpoint, onText, onProgress ->
         check(speechModel.isReady) { "Download the speech model in Settings first" }
-        Transcriber(sherpaModels(speechModel.dir, device.threads), library.voices.value).transcribe(audio, labelSpeakers, checkpoint, onText, onProgress)
-    }) { localModels }
+        quietly {
+            Transcriber(sherpaModels(speechModel.dir, SPEECH_THREADS), library.voices.value).transcribe(audio, labelSpeakers, checkpoint, onText, onProgress)
+        }
+    }, isPhone = device.isPhone) { localModels }
 
     val player = Player(openSpeaker)
+    val pictures = PicturePlacer(library, recorder, player)
 
     /** Called when a recording has just been saved, before anything is done with it. */
     var onRecorded: (Recording) -> Unit = {}
@@ -59,7 +70,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     fun endInterrupted(): Recording? {
         val recording = library.interrupted?.let(library::get) ?: return null
         attempt { library.setActive(null) }
-        processNew(recording)
+        if (recording.durationMs != null) processNew(recording) // otherwise there is no sound in it yet
         return recording
     }
 
@@ -69,7 +80,8 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
      * Summaries that were cut short start over.
      */
     fun resumeWork() {
-        if (!library.settings.value.transcribeAutomatically || !speechModel.isReady) return
+        if (!speechModel.isReady) return
+        val automatic = library.settings.value.transcribeAutomatically
         val overdue = System.currentTimeMillis() - WAIT_FOR_COMPUTER_MS
         for (item in library.items.value) {
             val recording = item.recording
@@ -77,7 +89,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
             if (recording.error != null || recording.attempts >= Processor.MAX_ATTEMPTS) continue
             if (!item.hasTranscript || library.checkpointFile(recording.id).exists()) {
                 // The computer still gets its turn, for the summary and a second opinion on the text.
-                if (!recording.sendToComputer || endedAt < overdue) processor.enqueue(recording.id, Step.Transcribe)
+                if (automatic && (!recording.sendToComputer || endedAt < overdue)) processor.enqueue(recording.id, Step.Transcribe)
             } else if (recording.attempts > 0 && localModels?.ready?.value == true) {
                 processor.enqueue(recording.id, Step.Summarize)
             }
@@ -89,7 +101,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
         val recording = library.create(library.settings.value.defaultKind, title = name)
         try {
             convert(library.audioFile(recording.id))
-            library.update(recording.id) { it.copy(durationMs = OggOpusReader.durationMs(library.audioFile(recording.id))) }
+            library.update(recording.id) { it.copy(durationMs = OggOpusReader.durationMs(library.audioFile(recording.id)), imported = true) }
         } catch (e: Throwable) {
             library.discard(recording.id)
             throw e
@@ -128,17 +140,32 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
         processor.enqueue(id, Step.Transcribe)
     }
 
-    /** What to ask a chat app that gets the audio itself, for when there is no transcript. */
-    fun audioPrompt(id: String): String? = library.get(id)?.let(::buildAudioPrompt)
+    /** Gives a recording another name, here and on the paired computer. */
+    fun rename(id: String, title: String) {
+        if (title.isBlank()) return
+        library.update(id) { it.copy(title = title.trim()) }
+        tellComputer(id)
+    }
 
-    /** The full prompt and transcript, ready to paste into any chat app. */
-    fun exportPrompt(id: String): String? {
+    /** Lets the paired computer know that the name or the pictures have changed, if it has this recording. */
+    fun tellComputer(id: String) {
+        if (library.get(id)?.sentDetails != null) onSendToComputer()
+    }
+
+    /** What to ask a chat app that gets the audio itself, for when there is no transcript. */
+    fun audioPrompt(id: String, aboutPictures: String? = null): String? = library.get(id)?.let { buildAudioPrompt(it, aboutPictures) }
+
+    /** The full prompt and transcript, ready to paste into any chat app. [aboutPictures] says that it gets the pictures as well. */
+    fun exportPrompt(id: String, aboutPictures: String? = null): String? {
         val recording = library.get(id) ?: return null
         val transcript = library.transcript(id) ?: return null
-        return buildSummaryPrompt(recording, transcriptLines(transcript, recording.marks, recording.missing).joinToString("\n"))
+        return buildSummaryPrompt(recording, transcriptLines(transcript, recording).joinToString("\n"), aboutPictures)
     }
 
     companion object {
+        /** Few enough that nobody notices while they use the device for something else, and that it stays cool. */
+        const val SPEECH_THREADS = 2
+
         /** After this long without the computer, this device writes the transcript itself. */
         const val WAIT_FOR_COMPUTER_MS = 30 * 60_000L
     }

@@ -1,6 +1,6 @@
 package app.glaud.store
 
-import app.glaud.attempt
+import app.glaud.data.attempt
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.FileSystemException
@@ -32,22 +32,36 @@ internal fun <T> File.readJson(serializer: KSerializer<T>): T? =
 internal fun <T> File.writeJson(serializer: KSerializer<T>, value: T) = writeAtomically(Library.JSON.encodeToString(serializer, value))
 
 /** The file has either its old content or all of the new one, whatever happens in between. */
-internal fun File.writeAtomically(text: String) {
+internal fun File.writeAtomically(text: String) = writeAtomically(text.encodeToByteArray())
+
+internal fun File.writeAtomically(content: ByteArray) {
     val temp = File(parentFile, "$name.tmp")
     FileOutputStream(temp).use {
-        it.write(text.encodeToByteArray())
+        it.write(content)
         it.fd.sync() // otherwise a dead battery can leave an empty file under the final name
     }
-    // Windows refuses while anything has the file open, such as a virus scanner or Glaud itself. That passes within moments.
-    for (attempt in 1..MOVE_ATTEMPTS) {
+    patiently { Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
+}
+
+/** Leaves the file where it is if nothing helps, because a recording that is already saved must not end with an error. */
+internal fun File.deletePatiently() {
+    try {
+        patiently { Files.deleteIfExists(toPath()) }
+    } catch (_: FileSystemException) {
+    }
+}
+
+/** Windows refuses while anything has the file open, such as a virus scanner or Glaud itself. That passes within moments. */
+private fun patiently(block: () -> Unit) {
+    for (attempt in 1..ATTEMPTS) {
         try {
-            Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            block()
             return
         } catch (e: FileSystemException) {
-            if (attempt == MOVE_ATTEMPTS) throw e
+            if (attempt == ATTEMPTS) throw e
             Thread.sleep(50)
         }
     }
 }
 
-private const val MOVE_ATTEMPTS = 20 // one second
+private const val ATTEMPTS = 20 // one second

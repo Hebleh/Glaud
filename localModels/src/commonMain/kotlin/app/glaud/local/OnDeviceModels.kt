@@ -4,17 +4,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.glaud.Device
-import app.glaud.LocalModels
-import app.glaud.Transcript
+import app.glaud.data.Recording
+import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.prompt.buildQuestionPrompt
+import app.glaud.store.Library
 import app.glaud.store.ModelDownload
 import app.glaud.store.ModelPackage
 import app.glaud.store.ModelState
-import app.glaud.store.Recording
 import app.glaud.store.StoredValue
-import app.glaud.ui.AppModel
+import app.glaud.work.Device
+import app.glaud.work.LocalModels
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -103,7 +103,7 @@ class OnDeviceModels(root: File, private val device: Device, private val scope: 
     }
 
     @Composable
-    override fun Settings(model: AppModel) = LocalModelSettings(this, model)
+    override fun Settings(library: Library, onMessage: (String) -> Unit) = LocalModelSettings(this, library, device.isPhone, onMessage)
 
     private companion object {
         const val ANSWER_TOKENS = 600

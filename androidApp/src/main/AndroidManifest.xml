@@ -29,7 +29,7 @@
         android:name=".GlaudApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${name}"
         android:theme="@style/Theme.Glaud">
 
         <activity
@@ -40,19 +40,29 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- "Share" from a call recorder or file manager. -->
+            <!-- "Share" from a call recorder or file manager, and from the gallery or a screenshot. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="audio/*" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 
-        <!-- Android only allows the microphone to start from something visible, so the tile opens this for a moment. -->
+        <!--
+            Android only allows the microphone to start from something visible, so the tile opens this for a moment.
+            showWhenLocked has to be here and not in the code, or a locked phone asks for the PIN before it opens this.
+        -->
         <activity
             android:name=".StartRecordingActivity"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:showWhenLocked="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
@@ -85,7 +95,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="app.glaud.files"
+            android:authorities="${applicationId}.files"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />

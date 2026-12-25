@@ -16,11 +16,15 @@ import android.media.AudioManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
-import app.glaud.audio.LiveRecording
-import app.glaud.audio.Problem
-import app.glaud.audio.RecordingWatch
 import app.glaud.audio.Signal
-import app.glaud.store.RecordingKind
+import app.glaud.data.Mark
+import app.glaud.data.RecordingKind
+import app.glaud.data.formatTimestamp
+import app.glaud.recording.LiveRecording
+import app.glaud.recording.Problem
+import app.glaud.recording.RecordingWatch
+import app.glaud.work.Job
+import app.glaud.work.Step
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +41,7 @@ class GlaudService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var shown: Status? = null
     private var lastStart = 0
+    private var ending: kotlinx.coroutines.Job? = null
 
     /** What the notification depends on. Leaves out the level and exact time, which change ten times a second. */
     private data class Status(val live: LiveRecording?, val job: Job?, val blocked: Boolean = false)
@@ -47,7 +52,7 @@ class GlaudService : Service() {
     private fun status(live: LiveRecording? = glaud.recorder.live.value, jobs: List<Job> = glaud.processor.jobs.value) = Status(
         live?.copy(level = 0f, elapsedMs = if (live.paused) live.elapsedMs else 0),
         // The one being worked on, or else the next.
-        (jobs.find { it.progress != null } ?: jobs.firstOrNull())?.let { it.copy(progress = it.progress?.let { p -> (p * 20).toInt() / 20f }) },
+        jobs.find { it.progress != null } ?: jobs.firstOrNull(),
         blocked.value,
     )
 
@@ -80,7 +85,7 @@ class GlaudService : Service() {
             }
             // Asked for from the screen, which lets Android give the microphone back if it had been muted.
             REFRESH -> if (recording) show(status(), starting = true)
-            PROCESS -> show(status(live = null), starting = true)
+            PROCESS -> show(status(), starting = true)
             STOP -> if (recording) Thread { glaud.recorder.stop() }.start() /* waits for the file to be complete */ else stoppedTooLate()
             MARK -> if (recording) glaud.recorder.mark() else restarted()
             PAUSE -> if (recording) glaud.recorder.setPaused(glaud.recorder.live.value?.paused != true) else restarted()
@@ -119,7 +124,7 @@ class GlaudService : Service() {
         if (glaud.library.interrupted != null || glaud.recorder.isRecording.value) return
         glaud.resumeWork()
         val status = status(live = null)
-        show(status, starting = status.job != null)
+        if (status.job != null) show(status, starting = true)
     }
 
     private val watch by lazy {
@@ -152,11 +157,8 @@ class GlaudService : Service() {
     /** Updates the notification, or stops the service when there is nothing left to do. */
     private fun show(status: Status, starting: Boolean = false): Boolean {
         val idle = status.live == null && status.job == null
-        if (idle && !starting) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf(lastStart) // unless the next recording is already on its way
-            return false
-        }
+        ending?.cancel()
+        ending = if (idle) end() else null
         val type = if (status.live != null) FOREGROUND_SERVICE_TYPE_MICROPHONE else FOREGROUND_SERVICE_TYPE_DATA_SYNC
         val notification = notificationFor(status)
         try {
@@ -174,8 +176,14 @@ class GlaudService : Service() {
         }
         shown = status
         RecordTile.refresh(this)
-        if (idle) show(status) // the work finished before the service was up
         return true
+    }
+
+    /** The transcript starts a moment after the recording ends, and a service that is gone may not be allowed to come back by itself. */
+    private fun end() = scope.launch {
+        delay(2_000)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(lastStart) // unless the next recording is already on its way
     }
 
     private fun notificationFor(status: Status): Notification {
@@ -213,7 +221,7 @@ class GlaudService : Service() {
                 .addAction(action("Mark", MARK)).addAction(action(if (live.paused) "Resume" else "Pause", PAUSE)).addAction(action("Stop", STOP))
         } else {
             val title = status.job?.let { glaud.library.get(it.recordingId)?.title }
-            builder.setContentTitle(if (status.job?.step == Step.Summarize) "Summarizing" else "Transcribing").setContentText(title)
+            builder.setContentTitle(if (status.job == null) "Finishing" else if (status.job.step == Step.Summarize) "Summarizing" else "Transcribing").setContentText(title)
                 .setProgress(100, ((status.job?.progress ?: 0f) * 100).toInt(), status.job?.progress == null)
         }
         return builder.build()

@@ -96,7 +96,7 @@ class AudioTest {
     fun meterWarnsAboutQuietAndDeadMicrophones() {
         fun signalAfter(samples: FloatArray): Signal {
             val meter = SignalMeter()
-            return samples.toShorts().toList().chunked(1600).map { meter.measure(it.toShortArray(), it.size).second }.last()
+            return samples.toShorts().toList().chunked(1600).map { meter.measure(it.toShortArray()).second }.last()
         }
         assertEquals(Signal.Good, signalAfter(bursts(10.0, 0.1f, 0.0005f)))
         assertEquals(Signal.Quiet, signalAfter(bursts(10.0, 0.002f, 0.0002f)))

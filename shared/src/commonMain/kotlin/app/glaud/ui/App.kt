@@ -18,6 +18,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab as TabButton
@@ -29,13 +30,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.glaud.data.Recording
 
 @Composable
 fun App(model: AppModel) = GlaudTheme {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(model.message) {
         model.message?.let {
-            snackbar.showSnackbar(it)
+            snackbar.showSnackbar(it, duration = if (it.length > 70) SnackbarDuration.Long else SnackbarDuration.Short)
             model.message = null
         }
     }
@@ -50,6 +52,10 @@ fun App(model: AppModel) = GlaudTheme {
                 if (wide) WideLayout(model) else NarrowLayout(model)
             }
         }
+    }
+    model.naming?.let { waiting ->
+        val recording = model.glaud.library.get(waiting.id)
+        if (recording != null) NameDialog(model, recording, onDismiss = { model.naming = null }, onSkip = waiting.action, onNamed = waiting.action)
     }
 }
 

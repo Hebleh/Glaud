@@ -1,17 +1,20 @@
 package app.glaud.sync
 
-import app.glaud.FakeLocalModels
-import app.glaud.Finished
-import app.glaud.Processor
-import app.glaud.Segment
-import app.glaud.Step
-import app.glaud.Transcript
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
-import app.glaud.speech.KnownVoice
+import app.glaud.data.KnownVoice
+import app.glaud.data.Pairing
+import app.glaud.data.Picture
+import app.glaud.data.Recording
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
+import app.glaud.data.defaultTitle
 import app.glaud.store.Library
-import app.glaud.store.Recording
-import app.glaud.store.RecordingKind
+import app.glaud.work.FakeLocalModels
+import app.glaud.work.Finished
+import app.glaud.work.Processor
+import app.glaud.work.Step
 import java.io.File
 import java.net.InetAddress
 import java.nio.file.Files
@@ -29,8 +32,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -58,7 +62,7 @@ class SyncTest {
     @AfterTest
     fun cleanUp() {
         server.close()
-        scope.cancel()
+        runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
         root.deleteRecursively()
     }
 
@@ -92,7 +96,8 @@ class SyncTest {
         assertContentEquals(phone.audioFile(id).readBytes(), computer.audioFile(id).readBytes())
         assertEquals("Biology 101", computer.get(id)?.title)
         assertEquals("Dr. Lee", computer.voices.value.single().name)
-        client.send(host, phone.get(id)!!, phone.audioFile(id), emptyList()) // sending twice is harmless
+        assertTrue(client.send(host, phone.get(id)!!, phone.audioFile(id), listOf(KnownVoice("Ana", listOf(0f, 1f))))) // sending twice is harmless
+        assertEquals(listOf("Dr. Lee", "Ana"), computer.voices.value.map { it.name })
     }
 
     @Test
@@ -127,6 +132,103 @@ class SyncTest {
         assertTrue(Sender(phone, onFinished = news::add).run())
         assertEquals("A summary", phone.summary(id))
         assertEquals(listOf(Step.Transcribe, Step.Summarize), news.map { it.step })
+    }
+
+    @Test
+    fun textGoesBackWhileSpeakersAreStillRunning() {
+        val id = computer.create(RecordingKind.Class).id
+        computer.update(id) { it.copy(durationMs = 1_000) }
+        val text = Transcript(listOf(Segment(0, 1_000, "Words so far")))
+        computer.saveTranscript(id, text)
+        val paused = Processor(computer, MutableStateFlow(true), scope, { _, _, _, _, _ -> text }) { models }
+        paused.enqueue(id, Step.Transcribe)
+        val result = Receiver(computer, paused).result(id)
+        assertFalse(result!!.done)
+        assertEquals(text, result.transcript)
+        paused.cancel(id)
+    }
+
+    @Test
+    fun picturesAndNewNamesTravelAlong() = runBlocking {
+        val id = recordOnPhone(2)
+        val board = phone.addPicture(id, byteArrayOf(1, 2, 3), "jpg", atMs = 1_000, takenAtMs = 5)
+        phone.update(id) { it.copy(sendToComputer = true) }
+        phone.updateSettings { it.copy(computer = pairing) }
+        withTimeout(30.seconds) { assertTrue(Sender(phone).run()) }
+        assertEquals(listOf(board), computer.get(id)?.pictures)
+        assertContentEquals(byteArrayOf(1, 2, 3), computer.pictureFile(id, board.file).readBytes())
+
+        // Later, both devices get a picture, and the phone a new name.
+        val mine = computer.addPicture(id, byteArrayOf(9), "png", atMs = 500, takenAtMs = null)
+        val slide = phone.addPicture(id, byteArrayOf(4, 5), "png", atMs = 1_500, takenAtMs = null)
+        phone.update(id) { it.copy(title = "Photosynthesis") }
+        assertTrue(Sender(phone).run())
+        assertEquals("Photosynthesis", computer.get(id)?.title)
+        assertEquals(listOf(mine, board, slide), computer.get(id)?.pictures)
+        assertContentEquals(byteArrayOf(4, 5), computer.pictureFile(id, slide.file).readBytes())
+        assertEquals("Hello from the computer", computer.transcript(id)?.segments?.single()?.text)
+
+        // Whoever deletes it on the computer does not want it back because of a new name.
+        computer.delete(id)
+        phone.update(id) { it.copy(title = "Biology") }
+        assertTrue(Sender(phone).run())
+        assertNull(computer.get(id))
+        assertNull(phone.get(id)!!.sentDetails)
+    }
+
+    @Test
+    fun keepsTheNameThatItGotOnTheComputer() {
+        val id = recordOnPhone(2)
+        phone.update(id) { it.copy(title = defaultTitle(it.kind, java.time.Instant.ofEpochMilli(it.createdAtMs))) }
+        val client = SyncClient(pairing)
+        client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
+        computer.update(id) { it.copy(title = "Biology") }
+        client.sendDetails("127.0.0.1", phone.get(id)!!) { null }
+        assertEquals("Biology", computer.get(id)?.title)
+    }
+
+    /** One recording is over there already, and the other one still has to get there. Both have a picture that cannot be read. */
+    @Test
+    fun aBrokenPictureHoldsUpNothing() = runBlocking {
+        phone.updateSettings { it.copy(computer = pairing) }
+        val old = recordOnPhone(2)
+        SyncClient(pairing).send("127.0.0.1", phone.get(old)!!, phone.audioFile(old), emptyList())
+        phone.update(old) { it.copy(sentDetails = it.details) }
+        val new = recordOnPhone(3)
+        phone.update(new) { it.copy(sendToComputer = true) }
+        for (id in listOf(old, new)) {
+            val picture = phone.addPicture(id, byteArrayOf(1), "jpg", atMs = 0, takenAtMs = null)
+            phone.pictureFile(id, picture.file).run { delete(); mkdir() }
+        }
+        withTimeout(30.seconds) { assertTrue(Sender(phone).run()) }
+        assertEquals("Hello from the computer", phone.transcript(new)?.segments?.single()?.text)
+        assertEquals(1, computer.get(old)?.pictures?.size)
+    }
+
+    @Test
+    fun aComputerThatRefusesAPictureStillReturnsTheTranscript() = runBlocking {
+        val id = recordOnPhone(2)
+        phone.addPicture(id, byteArrayOf(1), "jpg", atMs = 0, takenAtMs = null)
+        phone.update(id) { it.copy(sendToComputer = true) }
+        phone.updateSettings { it.copy(computer = pairing) }
+        File(computer.root, "recordings/$id").mkdirs()
+        File(computer.root, "recordings/$id/pictures").writeText("in the way") // stands in for a disk that refuses everything
+        withTimeout(30.seconds) { assertTrue(Sender(phone).run()) }
+        assertEquals("Hello from the computer", phone.transcript(id)?.segments?.single()?.text)
+        assertTrue(File(computer.root, "recordings/$id/pictures").delete())
+        assertTrue(Sender(phone).run())
+        val picture = phone.get(id)!!.pictures.single()
+        assertContentEquals(byteArrayOf(1), computer.pictureFile(id, picture.file).readBytes())
+    }
+
+    @Test
+    fun strangePicturesAreNotAccepted() {
+        val id = recordOnPhone(2)
+        val client = SyncClient(pairing)
+        val odd = phone.get(id)!!.copy(pictures = listOf(Picture("../../settings.json", 0), Picture("20260901-090000-abcd.jpg", 0)))
+        client.send("127.0.0.1", odd, phone.audioFile(id), emptyList())
+        assertEquals(listOf("20260901-090000-abcd.jpg"), computer.get(id)?.pictures?.map { it.file })
+        assertNotNull(computer.get(id)?.durationMs, "the recording itself arrives anyway")
     }
 
     @Test

@@ -1,12 +1,13 @@
 package app.glaud.speech
 
-import app.glaud.Segment
-import app.glaud.Speaker
-import app.glaud.Transcript
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.SpeechLeveler
 import app.glaud.audio.toFloats
+import app.glaud.data.KnownVoice
+import app.glaud.data.Segment
+import app.glaud.data.Speaker
+import app.glaud.data.Transcript
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -24,15 +25,14 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
         file: File, labelSpeakers: Boolean, checkpoint: Checkpoint? = null, onText: (Transcript) -> Unit = {}, onProgress: (Float) -> Unit = {},
     ): Transcript {
         val totalSamples = (OggOpusReader.durationMs(file) * SAMPLE_RATE / 1000).coerceAtLeast(1)
-        val share = if (labelSpeakers) 0.6f else 1f
-        val words = recognizeWords(file, checkpoint) { onProgress(share * it / totalSamples) }
+        val share = if (labelSpeakers) 0.8f else 1f
+        val words = recognizeWords(file, totalSamples, checkpoint) { onProgress(share * it / totalSamples) }
         val text = Transcript(buildSegments(words.map { it to null }))
-        if (!labelSpeakers || words.isEmpty()) return text
         onText(text)
+        if (!labelSpeakers || words.isEmpty()) return text
         return try {
-            val (turns, speakers) = findSpeakers(file) { onProgress(share + (1 - share) * it / totalSamples) }
-            val labelled = finishSentences(smooth(assignSpeakers(words, turns)))
-            numberByFirstAppearance(Transcript(buildSegments(labelled), speakers))
+            val (labelled, speakers) = findSpeakers(file, words) { onProgress(share + (1 - share) * it / totalSamples) }
+            numberByFirstAppearance(Transcript(buildSegments(finishSentences(smooth(labelled))), speakers))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) { // includes OutOfMemoryError
@@ -40,12 +40,13 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
         }
     }
 
-    private fun recognizeWords(file: File, checkpoint: Checkpoint?, onSamples: (Long) -> Unit): List<Word> {
+    private fun recognizeWords(file: File, totalSamples: Long, checkpoint: Checkpoint?, onSamples: (Long) -> Unit): List<Word> {
         val saved = checkpoint?.load()
         val words = ArrayList<Word>(saved?.words.orEmpty())
+        val from = saved?.nextSample ?: 0
+        if (from >= totalSamples) return words
         // Start a little early, so the volume is already right when the new part begins.
         val warmUp = SAMPLE_RATE * WARM_UP_SECONDS.toLong()
-        val from = saved?.nextSample ?: 0
         val readFrom = (from - warmUp).coerceAtLeast(0) / SAMPLE_RATE * SAMPLE_RATE
         models.speechDetector().use { detector ->
             models.recognizer().use { recognizer ->
@@ -65,6 +66,7 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
                 chunker.finish().forEach(::recognize)
             }
         }
+        checkpoint?.add(totalSamples, emptyList()) // nothing is left, even if the recording ends in silence
         return words
     }
 
@@ -74,43 +76,44 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
         return joinTokens(recognize(chunk.samples), offsetMs, chunkEndMs)
     }
 
-    private fun findSpeakers(file: File, onSamples: (Long) -> Unit): Pair<List<Turn>, List<Speaker>> {
+    /** Takes a voiceprint of every few seconds of speech. Those that are alike belong to the same person. */
+    private fun findSpeakers(file: File, words: List<Word>, onSamples: (Long) -> Unit): Pair<List<Pair<Word, Int?>>, List<Speaker>> {
+        val stretches = cutSpeech(words)
         val linker = SpeakerLinker(knownVoices)
-        val turns = ArrayList<Turn>()
-        models.turnDetector().use { detector ->
-            models.voiceprintReader().use { reader ->
-                var position = 0L
-                levelledBlocks(file, SAMPLE_RATE * BLOCK_SECONDS) { block ->
-                    val offsetMs = position * 1000 / SAMPLE_RATE
-                    for ((_, own) in detector.turns(block).groupBy { it.speaker }) {
-                        val print = reader.read(sampleOf(block, own)) ?: continue
-                        val sample = linker.add(print, own.sumOf { it.endMs - it.startMs })
-                        turns += own.map { Turn(it.startMs + offsetMs, it.endMs + offsetMs, sample) }
-                    }
-                    position += block.size
-                    onSamples(position)
-                }
+        val prints = ArrayList<Int?>()
+        models.voiceprintReader().use { reader ->
+            eachStretch(file, stretches) { stretch, sound ->
+                val print = reader.read(sound)?.takeIf { it.isNotEmpty() && it.all(Float::isFinite) } // a cough has none
+                prints += print?.let { linker.add(it, stretch.last().endMs - stretch.first().startMs) }
+                onSamples(stretch.last().endMs * SAMPLE_RATE / 1000)
             }
         }
         val linked = linker.link()
-        val labelled = turns.mapNotNull { turn -> linked.speakerOf[turn.speaker]?.let { turn.copy(speaker = it) } }
-        return labelled.sortedBy { it.startMs } to linked.speakers
+        return stretches.zip(prints).flatMap { (stretch, print) -> stretch.map { it to print?.let(linked.speakerOf::get) } } to linked.speakers
     }
 
-    /** Joins a speaker's longest turns, up to [VOICEPRINT_SECONDS]. More than that adds time but little accuracy. */
-    private fun sampleOf(block: FloatArray, turns: List<Turn>): FloatArray {
-        val budget = SAMPLE_RATE * VOICEPRINT_SECONDS
-        val out = FloatArray(budget)
-        var filled = 0
-        for (turn in turns.sortedByDescending { it.endMs - it.startMs }) {
-            val from = (turn.startMs * SAMPLE_RATE / 1000).toInt().coerceIn(0, block.size)
-            val to = (turn.endMs * SAMPLE_RATE / 1000).toInt().coerceIn(from, block.size)
-            val count = minOf(to - from, budget - filled)
-            block.copyInto(out, filled, from, from + count)
-            filled += count
-            if (filled == budget) break
+    /** Reads the file once, however many [stretches] there are, and hands over the sound of each. */
+    private fun eachStretch(file: File, stretches: List<List<Word>>, use: (List<Word>, FloatArray) -> Unit) {
+        val left = ArrayDeque(stretches)
+        var sound = FloatArray(0)
+        var position = 0L
+        levelledBlocks(file, SAMPLE_RATE) { block ->
+            while (left.isNotEmpty()) {
+                val start = left.first().first().startMs * SAMPLE_RATE / 1000 + sound.size
+                val end = left.first().last().endMs * SAMPLE_RATE / 1000
+                val from = (start - position).coerceIn(0, block.size.toLong()).toInt()
+                val to = (end - position).coerceIn(from.toLong(), block.size.toLong()).toInt()
+                sound += block.copyOfRange(from, to)
+                if (end > position + block.size) break // it goes on in the next block
+                use(left.removeFirst(), sound)
+                sound = FloatArray(0)
+            }
+            position += block.size
         }
-        return out.copyOf(filled)
+        while (left.isNotEmpty()) { // the last word can end a moment after the sound does
+            use(left.removeFirst(), sound)
+            sound = FloatArray(0)
+        }
     }
 
     private fun levelledBlocks(file: File, blockSize: Int, startMs: Long = 0, onBlock: (FloatArray) -> Unit) {
@@ -137,10 +140,22 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
     }
 
     private companion object {
-        const val BLOCK_SECONDS = 600
-        const val VOICEPRINT_SECONDS = 30
         const val WARM_UP_SECONDS = 30
     }
+}
+
+private const val PAUSE_MS = 400L
+private const val LONGEST_STRETCH_MS = 4_000L
+
+/** Cuts where people pause, because that is where one stops and another begins, and otherwise after a few seconds. */
+internal fun cutSpeech(words: List<Word>): List<List<Word>> {
+    val stretches = ArrayList<ArrayList<Word>>()
+    for (word in words) {
+        val current = stretches.lastOrNull()
+        val goesOn = current != null && word.startMs - current.last().endMs < PAUSE_MS && word.endMs - current.first().startMs <= LONGEST_STRETCH_MS
+        if (goesOn) current += word else stretches += arrayListOf(word)
+    }
+    return stretches
 }
 
 /** The model returns word pieces. A piece that starts with a space (or `▁`) begins a new word. */
@@ -163,23 +178,6 @@ internal fun joinTokens(tokens: List<Token>, offsetMs: Long, chunkEndMs: Long): 
     }
     flush(chunkEndMs)
     return words
-}
-
-internal fun assignSpeakers(words: List<Word>, turns: List<Turn>): List<Pair<Word, Int?>> {
-    var next = 0
-    return words.map { word ->
-        val middle = (word.startMs + word.endMs) / 2
-        while (next < turns.size && turns[next].endMs + 1_000 < word.startMs) next++
-        // Turns can overlap, so look a little past the first candidate and take the closest.
-        val best = (next until minOf(next + 8, turns.size)).map { turns[it] }.minByOrNull { distance(it, middle) }
-        word to best?.takeIf { distance(it, middle) <= 1_000 }?.speaker
-    }
-}
-
-private fun distance(turn: Turn, ms: Long) = when {
-    ms < turn.startMs -> turn.startMs - ms
-    ms > turn.endMs -> ms - turn.endMs
-    else -> 0
 }
 
 /** Removes one- and two-word flickers to another speaker in the middle of someone's sentence. */

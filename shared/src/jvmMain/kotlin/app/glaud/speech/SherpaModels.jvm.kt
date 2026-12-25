@@ -1,14 +1,9 @@
 package app.glaud.speech
 
 import app.glaud.audio.SAMPLE_RATE
-import com.k2fsa.sherpa.onnx.FastClusteringConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarization
-import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarizationConfig
-import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationModelConfig
-import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationPyannoteModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor
@@ -76,37 +71,6 @@ actual fun sherpaModels(modelsDir: File, threads: Int): SpeechModels = object : 
         .setDebug(false)
         .build()
 
-    override fun turnDetector() = object : TurnDetector {
-        private val diarizer = OfflineSpeakerDiarization(
-            OfflineSpeakerDiarizationConfig.builder()
-                .setSegmentation(
-                    OfflineSpeakerSegmentationModelConfig.builder()
-                        .setPyannote(
-                            OfflineSpeakerSegmentationPyannoteModelConfig.builder()
-                                .setModel(path(ModelFiles.SEGMENTATION))
-                                .build(),
-                        )
-                        .setNumThreads(threads)
-                        .setDebug(false)
-                        .build(),
-                )
-                .setEmbedding(embeddingConfig())
-                .setClustering(
-                    FastClusteringConfig.builder()
-                        .setNumClusters(-1)
-                        .setThreshold(ModelFiles.CLUSTER_THRESHOLD)
-                        .build(),
-                )
-                .build(),
-        )
-
-        override fun turns(samples: FloatArray) = diarizer.process(samples).map {
-            Turn((it.start * 1000).toLong(), (it.end * 1000).toLong(), it.speaker)
-        }
-
-        override fun close() = diarizer.release()
-    }
-
     override fun voiceprintReader() = object : VoiceprintReader {
         private val extractor = SpeakerEmbeddingExtractor(embeddingConfig())
 
@@ -122,5 +86,16 @@ actual fun sherpaModels(modelsDir: File, threads: Int): SpeechModels = object : 
         }
 
         override fun close() = extractor.release()
+    }
+}
+
+internal actual fun <T> quietly(work: () -> T): T {
+    val thread = Thread.currentThread()
+    val usual = thread.priority
+    thread.priority = Thread.MIN_PRIORITY
+    try {
+        return work()
+    } finally {
+        thread.priority = usual
     }
 }

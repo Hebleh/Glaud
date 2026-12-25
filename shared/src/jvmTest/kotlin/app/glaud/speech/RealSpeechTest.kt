@@ -1,10 +1,9 @@
 package app.glaud.speech
 
-import app.glaud.Transcript
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
-import app.glaud.eval.compareWords
-import app.glaud.eval.plainWords
+import app.glaud.data.KnownVoice
+import app.glaud.data.Transcript
 import java.io.File
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem

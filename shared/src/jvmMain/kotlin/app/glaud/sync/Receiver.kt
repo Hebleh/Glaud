@@ -1,9 +1,11 @@
 package app.glaud.sync
 
-import app.glaud.Processor
-import app.glaud.Step
 import app.glaud.audio.OggOpusReader
+import app.glaud.data.Recording
+import app.glaud.data.attempt
 import app.glaud.store.Library
+import app.glaud.work.Processor
+import app.glaud.work.Step
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -24,21 +26,53 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val id = upload.recording.id
         val size = upload.audioBytes
         require(size in 1..MAX_AUDIO)
-        if (library.audioFile(id).length() >= size) { // refuses ids that are not ids
+        val here = library.audioFile(id).length() // refuses ids that are not ids
+        library.addVoices(upload.voices)
+        if (here >= size) {
             // Already here, for example when the sender missed the last reply. Make sure it gets processed. A recording
             // only ever grows, so a longer one is not for the sender to replace.
             if (library.transcript(id) == null) processor.enqueue(id, Step.Transcribe)
+            update(upload.recording)
             return size
         }
         if (library.root.usableSpace < size * 2) throw IOException("Not enough free space")
         processor.cancel(id) // it may be busy with an earlier version of a recording that has been continued since
-        library.add(upload.recording.copy(durationMs = null, sendToComputer = false, received = true, error = null, attempts = 0))
-        library.addVoices(upload.voices)
+        val details = (library.get(id) ?: upload.recording).withDetailsFrom(upload.recording)
+        library.add(
+            upload.recording.copy(
+                title = details.title, pictures = details.pictures,
+                durationMs = null, sendToComputer = false, received = true, error = null, attempts = 0, sentDetails = null,
+            ),
+        )
         val part = partFile(id)
         if (sizeFile(id).takeIf { it.exists() }?.readText() != "$size") part.delete()
         sizeFile(id).writeText("$size")
         if (part.length() == size) finish(id, part) // could not be finished last time
         return if (library.audioFile(id).length() == size) size else part.length()
+    }
+
+    /** Takes over a new name and other pictures. Returns false if the recording is not here. */
+    fun update(changed: Recording): Boolean {
+        library.update(changed.id) { it.withDetailsFrom(changed) }
+        return library.get(changed.id) != null
+    }
+
+    /** Keeps what was named or added here. */
+    private fun Recording.withDetailsFrom(sender: Recording): Recording {
+        val theirs = sender.pictures.filter { Library.isPictureName(it.file) }
+        val mine = pictures.filter { own -> Library.isPictureName(own.file) && theirs.none { it.file == own.file } }
+        return copy(title = if (sender.isUnnamed) title else sender.title, pictures = (theirs + mine).sortedBy { it.atMs })
+    }
+
+    /** The pictures that a recording mentions, but that are not here. */
+    fun missingPictures(id: String): List<String> =
+        library.get(id)?.pictures.orEmpty().map { it.file }.filterNot { library.pictureFile(id, it).exists() }
+
+    /** Returns false if the recording does not mention it. */
+    fun addPicture(id: String, name: String, content: ByteArray): Boolean {
+        if (library.get(id)?.pictures.orEmpty().none { it.file == name }) return false
+        library.savePicture(id, name, content)
+        return true
     }
 
     enum class Reply { Accepted, Unknown, WrongPlace, TooMuch }
@@ -71,7 +105,7 @@ class Receiver(private val library: Library, private val processor: Processor) {
     fun result(id: String): RemoteResult? {
         val job = processor.jobs.value.find { it.recordingId == id }
         val recording = library.get(id) ?: return null
-        if (recording.durationMs == null || job?.step == Step.Transcribe) return RemoteResult(done = false)
+        if (recording.durationMs == null) return RemoteResult(done = false)
         val transcript = library.transcript(id)
         val done = job == null && (transcript != null || recording.error != null)
         return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError) else RemoteResult(done, transcript)
@@ -129,6 +163,9 @@ class RelayReceiver(private val relay: Mailbox, private val receiver: Receiver) 
             val rest = part.copyOfRange((here % RelayFiles.PART_BYTES).toInt().coerceAtMost(part.size), part.size)
             if (rest.isEmpty() || receiver.append(names.id, here, rest) != Receiver.Reply.Accepted) throw DamagedFile(IOException("A part does not fit"))
             here += rest.size
+        }
+        for (name in receiver.missingPictures(names.id)) {
+            attempt { relay.get(names.picture(name))?.let { receiver.addPicture(names.id, name, it) } } // a transcript never waits for them
         }
         return true
     }

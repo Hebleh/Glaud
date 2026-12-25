@@ -30,8 +30,8 @@ fun SettingsScreen(model: AppModel) = Column(
     if (model.platform.isPhone) {
         SendingSection(model, settings, change, divider = false)
         Section("Safety copy")
-        Toggle("Keep a copy in the phone's Recordings folder", settings.keepSecondCopy) { on -> change { it.copy(keepSecondCopy = on) } }
-        Hint("Survives uninstalling Glaud. Other apps you allow to read audio can see it.")
+        Toggle("Keep copies in the phone's Recordings folder and gallery", settings.keepSecondCopy) { on -> change { it.copy(keepSecondCopy = on) } }
+        Hint("The recordings, and photos taken in Glaud. Survives uninstalling it. Other apps you allow to read audio or photos can see them.")
     }
 
     Section("Transcripts", divider = model.platform.isPhone)
@@ -45,7 +45,7 @@ fun SettingsScreen(model: AppModel) = Column(
         for (app in ChatApp.entries) FilterChip(settings.chatApp == app, onClick = { change { it.copy(chatApp = app) } }, label = { Text(app.label) })
     }
 
-    model.glaud.localModels?.Settings(model)
+    model.glaud.localModels?.Settings(library) { model.message = it }
 
     if (!model.platform.isPhone) {
         ReceivingSection(model, settings, change)

@@ -64,9 +64,13 @@ class LlamaServerTest {
 
     @Test
     fun saysWhyItCannotStart() = runBlocking<Unit> {
-        val broken = File.createTempFile("broken", ".gguf").apply { writeText("not a model"); deleteOnExit() }
-        val error = assertFailsWith<java.io.IOException> { LlamaServer(packagedLlama, threads = 2).open(broken, model, 2_048) }
-        assertTrue("could not start" in error.message.orEmpty(), error.message)
+        val broken = File.createTempFile("broken", ".gguf").apply { writeText("not a model") }
+        try {
+            val error = assertFailsWith<java.io.IOException> { LlamaServer(packagedLlama, threads = 2).open(broken, model, 2_048) }
+            assertTrue("could not start" in error.message.orEmpty(), error.message)
+        } finally {
+            broken.delete()
+        }
     }
 
     @Test

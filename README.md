@@ -2,7 +2,7 @@
 
 A Plaud-style recorder for hardware you already own. Record a class or meeting on an Android phone, a Mac or a Windows PC. Glaud transcribes it on your own device, then summarizes it with a local model or hands it to Gemini, ChatGPT or Claude.
 
-> **This is a pre-release.** Recording has been tested hard on Windows, on a Mac and on an emulated phone, but only briefly on a real phone, and never in a real class or call. Until you have tried it on your own devices, do not rely on it as your only recorder.
+> **This is a pre-release.** It was tested hard on Windows, on a Mac and on an emulated phone. A real phone recorded nearly two hours, one of them in one go, with nothing missing. It has never been in a real class or call. Until you have tried it on your own devices, do not rely on it as your only recorder.
 
 <p>
   <img src="docs/images/phone-recording.png" height="300" alt="Glaud on a phone while it records, with buttons to mark a moment, pause and stop">
@@ -20,6 +20,8 @@ A Plaud-style recorder for hardware you already own. Record a class or meeting o
 - **Lets you mark a moment** while recording. Marked parts are always covered in the summary.
 - **Answers questions** across all your recordings, with links to the moment each answer came from.
 - **Lets a stronger computer do the work.** Your phone or laptop sends the recording and gets the notes back, from any network.
+- **Puts pictures where they belong.** Take a photo of the board, or paste a screenshot. Glaud finds the moment when it was taken, and the chat app sees it next to what was being said.
+- **Names your files after your lessons.** It asks which class this was, and offers the names you used before.
 - **Imports audio files**, including those from your phone's own call recorder.
 
 ## Install
@@ -44,7 +46,7 @@ Recording laws and school rules vary, so ask before you record.
 
 | Way | What you need |
 |---|---|
-| **Summarize in Gemini, ChatGPT or Claude** copies the instructions and the transcript, then opens the app for you to paste. **Share as one file** (**Copy as one file** on a computer) does the same with a file. | Nothing. This is the recommended way |
+| **Summarize in Gemini, ChatGPT or Claude** hands over the instructions, the transcript and your pictures. On a phone, all that is left is to press Send. On a computer, paste them into the page that opens. **Share as one file** (**Copy as one file** on a computer) is for any other app. | Nothing. This is the recommended way |
 | **Send audio** hands over the recording itself, for when there is no transcript. | A chat app that takes long audio |
 | **Summarize on this device**, without the internet. | A 4.2 GB download on the phone, 7.7 GB on a computer |
 | **Your own models** on a computer, through LM Studio, Ollama or any server with an OpenAI-compatible API. | A running server. Choose it in the computer's settings |
@@ -54,6 +56,7 @@ Recording laws and school rules vary, so ask before you record.
 
 - **You can use the phone for other things** while it records: browse, watch videos, take photos, switch apps.
 - **Some things take the microphone away.** Those are answering a call, filming with sound and talking to a voice assistant. Glaud warns you, goes on afterwards, and notes in the transcript what is missing. A call you do not answer changes nothing.
+- **Pictures find their place by the time they were taken**, also hours later. On a phone, share them to Glaud from the gallery. On a computer, press Cmd+V or Ctrl+V, or drop them on the window. [More about pictures](docs/PICTURES.md)
 - **Other apps get silence** while Glaud records, for example when you send a voice message.
 - **Glaud uses the phone's own microphone**, unless another one is already plugged in when you start.
 - **After a phone restarts**, Android needs one tap on Glaud's notification before it can use the microphone again.
@@ -70,7 +73,10 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to get started and how we work
 - [docs/PLAN.md](docs/PLAN.md): decisions, status and what comes next
-- [docs/DEVELOPING.md](docs/DEVELOPING.md): setup, tests and how the parts fit
+- [docs/HANDOVER.md](docs/HANDOVER.md): what has just been done and tested, and where to pick up
+- [docs/STRUCTURE.md](docs/STRUCTURE.md): what goes where, and how to add something without breaking the rest
+- [docs/DEVELOPING.md](docs/DEVELOPING.md): setup and tests
+- [docs/PICTURES.md](docs/PICTURES.md): how pictures find their place, and what each chat app gets
 - [docs/MAC.md](docs/MAC.md): installing and testing on a Mac, and what is left to do there
 - [localModels](localModels/README.md): which models were tested, and how they did
 
@@ -79,7 +85,7 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [llama.cpp](https://github.com/ggml-org/llama.cpp) run the models. Glaud downloads these when you ask for them:
 
 - Speech: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC BY 4.0), and [Silero VAD](https://github.com/snakers4/silero-vad) (MIT)
-- Speakers: [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT), and [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) (CC BY 4.0)
+- Speakers: [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) (CC BY 4.0)
 - Summaries: [Gemma 4](https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF) by Google and [Ternary Bonsai 27B](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF) by PrismML (both Apache 2.0)
 
 Glaud is not connected to Plaud or to any of the companies named here.

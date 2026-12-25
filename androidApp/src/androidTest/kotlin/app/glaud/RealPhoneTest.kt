@@ -5,15 +5,18 @@ import android.net.Uri
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.glaud.data.Pairing
+import app.glaud.data.RecordingKind
+import app.glaud.data.Segment
+import app.glaud.data.Transcript
 import app.glaud.store.Library
-import app.glaud.store.RecordingKind
-import app.glaud.sync.Pairing
 import app.glaud.sync.Relay
 import app.glaud.sync.RelayFiles
 import app.glaud.sync.RemoteResult
 import app.glaud.sync.ScriptMailbox
 import app.glaud.sync.SealedMailbox
 import app.glaud.sync.Sender
+import app.glaud.work.Step
 import java.io.File
 import kotlin.random.Random
 import kotlinx.coroutines.flow.first
@@ -37,7 +40,7 @@ class RealPhoneTest {
     private fun importClip(): String {
         assumeTrue("no test clip", clip.exists())
         val before = glaud.library.items.value.map { it.recording.id }.toSet()
-        glaud.library.updateSettings { it.copy(defaultKind = RecordingKind.Class, transcribeAutomatically = false) }
+        glaud.library.updateSettings { it.copy(defaultKind = RecordingKind.Class) }
         glaud.import("Test clip") { importAudio(context, Uri.fromFile(clip), it) }
         return glaud.library.items.value.map { it.recording.id }.first { it !in before }
     }

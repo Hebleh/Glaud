@@ -1,7 +1,5 @@
 package app.glaud.audio
 
-import app.glaud.store.Library
-import app.glaud.store.RecordingKind
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
@@ -29,21 +27,23 @@ import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 
 /** Uses stand-ins for the microphone and helper, so it never opens a real device. */
 class DesktopAudioTest {
     private val root = Files.createTempDirectory("glaud").toFile()
+    private val scope = CoroutineScope(Dispatchers.Default)
 
     @AfterTest
     fun cleanUp() {
+        runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
         root.deleteRecursively()
     }
 
@@ -278,23 +278,6 @@ class DesktopAudioTest {
         assertEquals(3, starts)
         val loud = heard.count { abs(it) > 0.05f } / 16_000.0
         assertTrue(loud in 0.8..1.05, "heard $loud s of the two half-second clips")
-    }
-
-    @Test
-    fun recordsMarksAndSavesToTheLibrary() = runBlocking {
-        val library = Library(root)
-        val saved = ArrayList<String>()
-        val recorder = Recorder(library, CoroutineScope(Dispatchers.Default)) { saved += it.id }
-        recorder.start(RecordingKind.Class) { SilentSource() }
-        recorder.start(RecordingKind.Meeting) { error("a second recording must not start") }
-        withTimeout(5_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
-        recorder.mark("exam")
-        recorder.stop()
-        withTimeout(5_000) { recorder.isRecording.first { !it } }
-        val recording = library.items.value.single().recording
-        assertEquals(listOf(recording.id), saved)
-        assertTrue(recording.marks.single().atMs >= 1_200)
-        assertTrue(assertNotNull(recording.durationMs) >= 1_200)
     }
 
     @Test

@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
+import app.glaud.data.Folder
 import app.glaud.data.RecordingKind
 import app.glaud.data.attempt
 import app.glaud.picture.NewPicture
@@ -64,8 +65,8 @@ class Phone(private val context: Context) : Platform {
         waiting?.let(::start)
     }
 
-    override fun startRecording(kind: RecordingKind) {
-        activity.get()?.record { GlaudService.startRecording(context, kind) }
+    override fun startRecording(kind: RecordingKind, folder: Folder?) {
+        activity.get()?.record { GlaudService.startRecording(context, kind, folder?.name) }
     }
 
     override fun continueRecording(id: String) {

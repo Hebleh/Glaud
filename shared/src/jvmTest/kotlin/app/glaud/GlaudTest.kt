@@ -2,6 +2,7 @@ package app.glaud
 
 import app.glaud.audio.PcmSink
 import app.glaud.audio.SilentSource
+import app.glaud.data.Folder
 import app.glaud.data.Pairing
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
@@ -51,6 +52,7 @@ class GlaudTest {
             oldDir.resolve("transcript.json").writeText("{ damaged")
             File(root, "settings.json").mkdirs()
             File(root, "voices.json").mkdirs()
+            File(root, "folders.json").mkdirs()
             app = Glaud(root, Device(false, 2, 0, root), scope) { NoSpeaker }
             val glaud = app!!
             assertEquals("Old", glaud.library.get(old)?.title)
@@ -61,8 +63,10 @@ class GlaudTest {
             glaud.onRecorded = { error("a notification that fails") }
             glaud.processor.enqueue(old, Step.Transcribe) // without a speech model, and from a damaged file
             scope.launch { glaud.sync { error("no network") } }
-            glaud.recorder.start(RecordingKind.Class) { SilentSource() }
+            glaud.saveFolder(Folder("Biology"))
+            glaud.recorder.start(RecordingKind.Class, glaud.library.folders.find("Biology")) { SilentSource() }
             val id = glaud.recorder.live.value!!.id
+            assertEquals("Biology", glaud.library.get(id)?.title)
             withTimeout(30_000) { glaud.recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
             glaud.recorder.mark()
             glaud.recorder.stop()

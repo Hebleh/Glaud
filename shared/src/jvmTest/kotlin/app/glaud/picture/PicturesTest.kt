@@ -73,7 +73,7 @@ class PicturesTest {
     }
 
     private fun lecture(title: String, start: Instant, minutes: Long): String {
-        val id = library.create(RecordingKind.Class, start, title).id
+        val id = library.create(RecordingKind.Class, start, title = title).id
         library.update(id) { it.copy(durationMs = minutes * 60_000, clock = listOf(ClockPoint(0, start.toEpochMilli()))) }
         return id
     }
@@ -281,7 +281,7 @@ class PicturesTest {
 
     @Test
     fun aRecordingThatIsStillArrivingDoesNotAttractPictures() {
-        val id = library.create(RecordingKind.Class, nine, "Physics").id // its length is not known yet
+        val id = library.create(RecordingKind.Class, nine, title = "Physics").id // its length is not known yet
         assertNull(placer.placeFor(nine.plusSeconds(10 * 3_600).toEpochMilli(), null))
         assertEquals(id, placer.placeFor(nine.plusSeconds(60).toEpochMilli(), id)?.recording?.id, "unless it is on the screen")
     }

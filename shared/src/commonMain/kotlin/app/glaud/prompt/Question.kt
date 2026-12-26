@@ -17,7 +17,7 @@ class PassageSearch(passages: List<Passage>) {
     private class Entry(val passage: Passage, val counts: Map<String, Int>, val length: Int)
 
     private val entries = passages.map { passage ->
-        val words = words("${passage.recording.title} ${passage.text}")
+        val words = words("${passage.recording.folder?.name.orEmpty()} ${passage.recording.title} ${passage.text}")
         Entry(passage, words.groupingBy { it }.eachCount(), words.size)
     }
     private val averageLength = entries.map { it.length }.average()

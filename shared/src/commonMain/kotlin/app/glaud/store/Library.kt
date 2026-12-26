@@ -1,6 +1,7 @@
 package app.glaud.store
 
 import app.glaud.audio.OggOpusReader
+import app.glaud.data.Folder
 import app.glaud.data.KnownVoice
 import app.glaud.data.LibraryItem
 import app.glaud.data.Mark
@@ -27,7 +28,8 @@ import kotlinx.serialization.json.Json
 
 /**
  * Everything the app knows, stored as plain files so it stays readable without the app:
- * `recordings/<id>/{recording.json, audio.opus, transcript.json, summary.md, pictures/}`.
+ * `recordings/<id>/{recording.json, audio.opus, transcript.json, summary.md, pictures/}`. What a [Folder] is about is in
+ * each of its recordings, and in `folders.json`.
  *
  * The audio is the one thing that cannot be made again. It is never deleted by anything but the user, and then only
  * after [KEEP_DELETED_DAYS] days in `trash/`. A recording whose details are damaged is rebuilt from its audio.
@@ -44,6 +46,7 @@ class Library(val root: File) {
     private val _items = MutableStateFlow<List<LibraryItem>>(emptyList())
     val items: StateFlow<List<LibraryItem>> = _items.asStateFlow()
 
+    val folders = Folders(this)
     val settings: StateFlow<Settings> get() = storedSettings.value
     val voices: StateFlow<List<KnownVoice>> get() = storedVoices.value
 
@@ -62,6 +65,7 @@ class Library(val root: File) {
     init {
         recoverInterrupted()
         refresh()
+        folders.adopt()
         interrupted = runCatching { activeFile.readText().trim() }.getOrNull()?.takeIf { get(it) != null }
     }
 
@@ -117,8 +121,8 @@ class Library(val root: File) {
     }
 
     @Synchronized
-    fun create(kind: RecordingKind, now: Instant = Instant.now(), title: String = defaultTitle(kind, now)): Recording {
-        return Recording(newId(now), title, kind, now.toEpochMilli()).also(::add)
+    fun create(kind: RecordingKind, now: Instant = Instant.now(), folder: Folder? = null, title: String = defaultTitle(kind, now, folder)): Recording {
+        return Recording(newId(now), title, kind, now.toEpochMilli(), folder = folder).also(::add)
     }
 
     private fun newId(at: Instant): String =
@@ -129,7 +133,7 @@ class Library(val root: File) {
     fun add(recording: Recording) {
         dir(recording.id).mkdirs()
         metaFile(recording.id).writeJson(Recording.serializer(), recording)
-        refresh()
+        show(recording)
     }
 
     fun get(id: String): Recording? = _items.value.find { it.recording.id == id }?.recording
@@ -143,7 +147,7 @@ class Library(val root: File) {
     /** Adds a note [instead] of another one, if there is one. An empty text only removes that. */
     fun writeNote(id: String, atMs: Long, text: String, instead: Mark? = null) = update(id) { recording ->
         val note = Mark(atMs, text.trim()).takeIf { it.note.isNotEmpty() }
-        recording.copy(marks = (recording.marks.filterNot { it == instead } + listOfNotNull(note)).sortedBy { it.atMs })
+        recording.copy(marks = (recording.marks.filterNot { it == instead || it == note } + listOfNotNull(note)).sortedBy { it.atMs })
     }
 
     /** Adds a picture to a recording, unless it has the very same one already. */
@@ -190,12 +194,14 @@ class Library(val root: File) {
         refresh()
     }
 
-    @Synchronized
     fun restore(id: String) {
         require(ID_PATTERN.matches(id)) { "Invalid recording id" }
-        Files.move(File(trashDir, id).toPath(), dir(id).toPath())
-        refresh()
-        update(id) { it.copy(deletedAtMs = null) }
+        synchronized(this) {
+            Files.move(File(trashDir, id).toPath(), dir(id).toPath())
+            refresh()
+            update(id) { it.copy(deletedAtMs = null) }
+        }
+        folders.adopt()
     }
 
     @Synchronized
@@ -226,7 +232,7 @@ class Library(val root: File) {
     fun saveTranscript(id: String, transcript: Transcript) {
         if (!dir(id).exists()) return
         transcriptFile(id).writeJson(Transcript.serializer(), transcript)
-        refresh()
+        get(id)?.let(::show)
     }
 
     fun summary(id: String): String? = summaryFile(id).takeIf { it.exists() }?.readText()
@@ -235,7 +241,7 @@ class Library(val root: File) {
     fun saveSummary(id: String, summary: String) {
         if (!dir(id).exists()) return
         summaryFile(id).writeAtomically(summary)
-        refresh()
+        get(id)?.let(::show)
     }
 
     /** Names a speaker in one recording and remembers the voice, so later recordings use the name automatically. */
@@ -294,11 +300,24 @@ class Library(val root: File) {
         File(it, "recording.json").readJson(Recording.serializer())?.copy(id = it.name)
     }
 
+    private fun itemOf(recording: Recording) = LibraryItem(recording, transcriptFile(recording.id).exists(), summaryFile(recording.id).exists())
+
+    /** One recording that has changed. Reading all of them again would take longer with every one that is made. */
+    private fun show(recording: Recording) {
+        _items.value = (_items.value.filterNot { it.recording.id == recording.id } + itemOf(recording)).sortedByDescending { it.recording.createdAtMs }
+    }
+
+    /** Gives every recording the current version of its folder. */
+    @Synchronized
+    internal fun showFolders() {
+        _items.value = _items.value.map { it.copy(recording = it.recording.withCurrentFolder()) }
+    }
+
+    private fun Recording.withCurrentFolder() = copy(folder = folders.find(folder?.name) ?: folder)
+
     @Synchronized
     private fun refresh() {
-        _items.value = readAll(recordingsDir).sortedByDescending { it.createdAtMs }.map {
-            LibraryItem(it, transcriptFile(it.id).exists(), summaryFile(it.id).exists())
-        }
+        _items.value = readAll(recordingsDir).sortedByDescending { it.createdAtMs }.map { itemOf(it.withCurrentFolder()) }
         _trash.value = readAll(trashDir).sortedByDescending { it.deletedAtMs }
     }
 

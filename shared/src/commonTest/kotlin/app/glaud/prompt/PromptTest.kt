@@ -1,5 +1,6 @@
 package app.glaud.prompt
 
+import app.glaud.data.Folder
 import app.glaud.data.Gap
 import app.glaud.data.Mark
 import app.glaud.data.Picture
@@ -45,12 +46,18 @@ class PromptTest {
 
     @Test
     fun givesTheRightSpelling() {
-        val biology = recording.copy(terms = listOf("Cima", "Siobhan Nguyen"))
+        val biology = recording.copy(folder = Folder("Biology 101", terms = listOf("Cima", "Siobhan Nguyen")))
         for (prompt in listOf(buildSummaryPrompt(biology, "Ask Seema."), buildAudioPrompt(biology))) {
             assertContains(prompt, "Names and terms: Cima, Siobhan Nguyen\n\n")
             assertContains(prompt, "even where the transcript has them wrong")
         }
         assertFalse("ames and terms" in buildSummaryPrompt(recording, "Ask Seema."))
+    }
+
+    @Test
+    fun saysWhichClassItIs() {
+        assertContains(buildSummaryPrompt(recording.copy(title = "Photosynthesis", folder = Folder("Biology 101")), "Hello"), "Title: Photosynthesis (Biology 101)\n")
+        assertContains(buildSummaryPrompt(recording.copy(title = "Biology 101 meeting", folder = Folder("Biology 101")), "Hello"), "Title: Biology 101 meeting\n")
     }
 
     @Test

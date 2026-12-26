@@ -84,23 +84,4 @@ class PictureTest {
         assertFailsWith<java.io.IOException>("nobody brings a deleted recording back") { library.addPicture(id, byteArrayOf(1), "jpg", 0, null) }
         assertTrue(library.items.value.isEmpty() && !File(root, "recordings/$id").exists())
     }
-
-    @Test
-    fun suggestsTheNameOfTheSameClass() {
-        fun at(day: Int, hour: Int, minute: Int, title: String?, kind: RecordingKind = RecordingKind.Class): Recording {
-            val time = LocalDateTime.of(2026, 9, day, hour, minute).atZone(ZoneId.systemDefault()).toInstant()
-            return Recording("202609%02d-%02d%02d00-abcd".format(day, hour, minute), title ?: defaultTitle(kind, time), kind, time.toEpochMilli())
-        }
-        val now = at(15, 9, 2, null)
-        val all = listOf(
-            at(14, 9, 0, "Physics"), at(8, 8, 58, "Biology 101"), at(8, 14, 0, "Chemistry"), at(1, 9, 0, "Biology 101"), at(14, 16, 0, "Budget", RecordingKind.Meeting),
-            at(13, 9, 0, null), now,
-        )
-        assertEquals(listOf("Biology 101", "Physics", "Chemistry", "Budget"), suggestNames(now, all))
-        assertEquals(listOf("Biology 101"), suggestNames(now, all, count = 1))
-        assertTrue(now.isUnnamed && now.copy(title = "Recovered, ${now.title}").isUnnamed && !all[0].isUnnamed)
-        assertEquals("Biology 101, 8 Sep 2026", all[1].fileName)
-        assertEquals("Class, Tue 15 Sep, 09:02", now.fileName, "says when it was already")
-    }
-
 }

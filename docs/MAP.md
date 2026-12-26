@@ -79,6 +79,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `data/Recording.kt` | A recording and all that is known about it: kind, marks, gaps, pictures, terms. What files made from it are called, and which changes other devices hear about (`details`) |
 | `data/Transcript.kt` | The text with its times and speakers, and how times are written |
 | `data/Picture.kt` | A picture, and which moment of a recording belongs to a time on the clock |
+| `data/Folder.kt` | A folder: what it is called, the people in it, its names and terms |
 | `data/KnownVoice.kt` | A voice that has a name |
 | `data/Pairing.kt` | What is in a pairing code |
 | `data/Attempt.kt` | `attempt { }`, for what may fail without anyone needing to know |
@@ -106,7 +107,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `store/Settings.kt` | Every setting with its default. One that nobody has touched follows the default |
 | `store/StoredValue.kt` | Saves files so that they are never half written |
 | `store/ModelDownload.kt` | Downloads models, goes on after an interruption, and checks them |
-| `store/Names.kt` | Earlier names that a recording may get, and the terms that come along with a name |
+| `store/Folders.kt` | The folders, which recordings are in them, and which folder a recording may belong to |
 
 | Recording | |
 |---|---|
@@ -167,6 +168,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `ui/Platform.kt` | What the screens ask of the phone or the computer |
 | `ui/RecordingsScreen.kt` | The first screen: Record, the running recording, the list, **Recently deleted** |
 | `ui/RecordingScreen.kt` | One recording: its buttons, summary and transcript, and naming a speaker |
+| `ui/Folders.kt` | A folder in the list, its title, the chips to choose one, and the dialog to change it |
 | `ui/Naming.kt` | The pencil next to a name, and the question for a name before sharing |
 | `ui/Pictures.kt` | The pictures of a recording, and moving one |
 | `ui/Notes.kt` | The field **Write a note**, and notes in a transcript |
@@ -244,7 +246,7 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `audio/DesktopAudioTest.kt` | Microphones that fail or change, calls, importing, going on after a crash |
 | `store/LibraryTest.kt` | Nothing is lost by restarting, damage, a full storage or deleting |
 | `store/CompatibilityTest.kt` | Files of older versions still open |
-| `store/NamesTest.kt` | Terms come along with a name |
+| `store/FoldersTest.kt` | What recordings get from their folder, new names, damaged files, two devices |
 | `store/PictureTest.kt` | Pictures are kept with their recording, and earlier names are offered |
 | `store/ModelDownloadTest.kt` | Downloads go on, and damaged ones are refused |
 | `recording/RecordingEngineTest.kt` | Breaks the microphone, the disk and the memory on purpose, and the lecture is still there |
@@ -308,6 +310,7 @@ Computers keep everything in `~/Glaud`, or in `~/Glaud recordings` if the source
 | `recordings/` | One folder for each, with `audio.opus`, `recording.json`, `transcript.json`, `summary.md` and `pictures/`. An unfinished transcript also has `transcript.partial` |
 | `trash/` | Deleted recordings, for 30 days |
 | `settings.json`, `voices.json` | The settings, and the voices that have a name |
+| `folders.json` | The folders. Each recording has a copy of its own in `recording.json`, in case this file is damaged |
 | `models/` | What was downloaded for speech and summaries |
 | `active` | The name of the recording that is running, to go on with it after a crash |
 | `reserve.bin` | Room for about two more hours, given up when the storage is full |

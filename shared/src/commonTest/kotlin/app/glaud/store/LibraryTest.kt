@@ -56,7 +56,7 @@ class LibraryTest {
         library.update(id) { it.copy(marks = listOf(Mark(3_000))) }
         assertEquals(before, library.get(id)!!.details, "or the paired computer would get every old recording again after an update")
         library.writeNote(id, 5_000, " ask about the exam ")
-        library.writeNote(id, 1_000, "Room 4B")
+        repeat(2) { library.writeNote(id, 1_000, "Room 4B") }
         assertEquals(listOf(Mark(1_000, "Room 4B"), Mark(3_000), Mark(5_000, "ask about the exam")), Library(root).get(id)?.marks)
         assertNotEquals(before, library.get(id)!!.details)
         library.writeNote(id, 5_000, "the exam is in May", instead = Mark(5_000, "ask about the exam"))

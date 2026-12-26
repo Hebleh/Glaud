@@ -2,6 +2,7 @@ package app.glaud.recording
 
 import app.glaud.audio.PcmSource
 import app.glaud.data.ClockPoint
+import app.glaud.data.Folder
 import app.glaud.data.Gap
 import app.glaud.data.Mark
 import app.glaud.data.Recording
@@ -38,10 +39,10 @@ class Recorder(
 
     /** Does nothing if a recording is already running. */
     @Synchronized
-    fun start(kind: RecordingKind, openSource: () -> PcmSource) {
+    fun start(kind: RecordingKind, folder: Folder? = null, openSource: () -> PcmSource) {
         if (_isRecording.value) return
         val source = openSource() // may throw, before anything is created
-        begin(source, openSource) { library.create(kind) }
+        begin(source, openSource) { library.create(kind, folder = folder) }
     }
 
     /** Adds to a recording that was interrupted, or stopped too early. */

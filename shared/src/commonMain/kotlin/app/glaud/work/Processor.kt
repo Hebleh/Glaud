@@ -208,7 +208,7 @@ class Processor(
         val transcript = writer.write(
             library.audioFile(id), library.settings.value.labelSpeakers, Checkpoint(file), terms,
             // If it is only written again because of other terms, the old one stays until everything is done.
-            onText = { if (old == null || old.terms == recording.terms) library.saveTranscript(id, it) },
+            onText = { if (old == null || !recording.hasTermsAfter(old)) library.saveTranscript(id, it) },
         ) { done ->
             if (file.length() > savedBytes) { // it got further, so whatever stopped it before did not stop it now
                 savedBytes = Long.MAX_VALUE

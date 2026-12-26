@@ -44,8 +44,8 @@ data class Recording(
     val pictures: List<Picture> = emptyList(),
     /** The files of pictures that were taken out, so that the paired computer does the same. */
     val removedPictures: List<String> = emptyList(),
-    /** Names and terms that come up in it, spelled correctly. The transcript is checked for them, and whatever writes a summary gets them. */
-    val terms: List<String> = emptyList(),
+    /** The folder that it is in, as it is now. */
+    val folder: Folder? = null,
     /** The [details] that the paired computer has, or null if it does not have this recording. */
     val sentDetails: Int? = null,
 ) {
@@ -55,25 +55,46 @@ data class Recording(
     /** What the user wrote, each with its moment. All other [marks] are stars. */
     val notes: List<Mark> get() = marks.filter { it.note.isNotBlank() }
 
-    /** Stands for everything that people can still change once a recording has ended. */
-    val details: Int get() = (listOf(title, pictures) + terms + notes).hashCode()
+    val terms: List<String> get() = folder?.terms.orEmpty()
 
-    /** True for as long as it has the name that Glaud gave it. */
-    val isUnnamed: Boolean get() = title.endsWith(defaultTitle(kind, Instant.ofEpochMilli(createdAtMs)))
+    /** Whether some of the [terms] are newer than the [transcript], which then was not checked for them. */
+    fun hasTermsAfter(transcript: Transcript): Boolean = terms.any { it !in transcript.terms }
+
+    /**
+     * Stands for everything that people can still change once a recording has ended. Made of text and numbers only,
+     * because the hash of anything else can be another one after the next start.
+     */
+    val details: Int
+        get() {
+            val aboutFolder = folder?.run { listOf(name, group) + terms + people.flatMap { listOf(it.name, it.role.name) } }.orEmpty()
+            return (listOf(title, pictures) + notes + aboutFolder).hashCode()
+        }
+
+    private val createdAt: Instant get() = Instant.ofEpochMilli(createdAtMs)
+
+    /** True for as long as nothing but its time tells it apart. In a folder, it is called like that. */
+    val isUnnamed: Boolean get() = title.endsWith(defaultTitle(kind, createdAt))
+
+    /** The same recording in another [folder], or in none. If Glaud came up with its name, that changes too. */
+    fun into(folder: Folder?): Recording =
+        copy(folder = folder, title = if (isUnnamed || title == defaultTitle(kind, createdAt, this.folder)) defaultTitle(kind, createdAt, folder) else title)
 
     /** What to call a file that is made from it. Classes tend to have the same name every week. */
     val fileName: String
         get() {
             val short = title.take(60).dropLastWhile(Char::isHighSurrogate).trimEnd() // Windows refuses paths that are too long
-            return if (isUnnamed) short else "$short, ${FILE_DATE.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(createdAtMs))}"
+            return if (isUnnamed) short else "$short, ${FILE_DATE.withZone(ZoneId.systemDefault()).format(createdAt)}"
         }
 }
 
 private val FILE_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
 /** The name Glaud gives a recording before the person names it. */
-fun defaultTitle(kind: RecordingKind, at: Instant): String =
-    "${kind.label}, ${DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(at)}"
+fun defaultTitle(kind: RecordingKind, at: Instant, folder: Folder? = null): String = when {
+    folder == null -> "${kind.label}, ${DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(at)}"
+    kind == RecordingKind.Class -> folder.name
+    else -> "${folder.name} ${kind.label.lowercase()}"
+}
 
 /** A recording plus what has been produced from it so far. */
 data class LibraryItem(val recording: Recording, val hasTranscript: Boolean, val hasSummary: Boolean)

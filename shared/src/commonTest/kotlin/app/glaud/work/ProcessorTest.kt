@@ -1,5 +1,6 @@
 package app.glaud.work
 
+import app.glaud.data.Folder
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
@@ -296,7 +297,7 @@ class ProcessorTest {
         val lee = Speaker(0, "Dr. Lee", listOf(1f, 0f))
         val old = Transcript(listOf(Segment(0, 1_000, "Ask Seema.", 0)), listOf(lee))
         library.saveTranscript(id, old)
-        library.update(id) { it.copy(terms = listOf("Cima")) }
+        library.update(id) { it.copy(folder = Folder("Biology 101", terms = listOf("Cima"))) }
         var meanwhile: Transcript? = null
         writer = TranscriptWriter { _, _, _, terms, onText, _ ->
             onText(transcript)
@@ -317,7 +318,7 @@ class ProcessorTest {
         val processor = processor()
         for (crashes in 0 until Processor.MAX_ATTEMPTS) {
             val id = newRecording()
-            library.update(id) { it.copy(terms = listOf("Cima"), attempts = crashes) }
+            library.update(id) { it.copy(folder = Folder("Biology 101", terms = listOf("Cima")), attempts = crashes) }
             processor.enqueue(id, Step.Transcribe)
             processor.finishAll()
             assertEquals(listOf("Cima"), library.transcript(id)?.terms, "nothing starts over by itself")

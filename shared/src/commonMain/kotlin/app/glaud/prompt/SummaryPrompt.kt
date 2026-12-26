@@ -129,7 +129,8 @@ fun buildPrompt(recording: Recording, intro: String, text: String?, task: String
         .format(Instant.ofEpochMilli(recording.createdAtMs))
     return buildString {
         appendLine(intro).appendLine()
-        appendLine("Title: ${recording.title}")
+        val folder = recording.folder?.name?.takeIf { it !in recording.title }
+        appendLine("Title: ${recording.title}${folder?.let { " ($it)" }.orEmpty()}")
         appendLine("Recorded: $date")
         if (recording.terms.isNotEmpty()) appendLine("Names and terms: ${recording.terms.joinToString()}")
         appendLine()

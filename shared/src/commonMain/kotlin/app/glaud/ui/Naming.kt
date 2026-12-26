@@ -3,8 +3,6 @@ package app.glaud.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,7 +14,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,12 +33,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.glaud.data.Folder
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
-import app.glaud.store.readTerms
-import app.glaud.store.suggestNames
 
-/** The name of a recording. A tap changes it, and while it has none, earlier names are one tap away. */
+/** The name of a recording. A tap changes it, and while it has none, the folders are one tap away. */
 @Composable
 internal fun Name(model: AppModel, recording: Recording, style: TextStyle, modifier: Modifier = Modifier) = Column(modifier) {
     var changing by remember(recording.id) { mutableStateOf(false) }
@@ -49,30 +45,28 @@ internal fun Name(model: AppModel, recording: Recording, style: TextStyle, modif
         Text(recording.title, Modifier.weight(1f, fill = false), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Icon(Icons.Edit, "Change the name", Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (recording.isUnnamed) EarlierNames(model, recording) { name -> model.change { model.glaud.rename(recording.id, name) } }
+    if (recording.isUnnamed) FolderChips(model, recording, chosen = null, most = 4) { model.change { model.glaud.move(recording.id, it) } }
     if (changing) NameDialog(model, recording, onDismiss = { changing = false })
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun EarlierNames(model: AppModel, recording: Recording, onChoose: (String) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    val names = remember(recording.id) { suggestNames(recording, model.glaud.library.items.value.map { it.recording }) }
-    for (name in names) SuggestionChip(onClick = { onChoose(name) }, label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
 }
 
 /** [onSkip] goes on without a name, for when something is waiting for it. [onNamed] goes on with it. */
 @Composable
 internal fun NameDialog(model: AppModel, recording: Recording, onDismiss: () -> Unit, onSkip: (() -> Unit)? = null, onNamed: () -> Unit = {}) {
-    val now = if (recording.isUnnamed) "" else recording.title
-    var name by remember { mutableStateOf(TextFieldValue(now, TextRange(now.length))) }
-    var typed by remember { mutableStateOf<String?>(null) }
-    val terms = typed ?: model.glaud.termsFor(recording.id, name.text).joinToString()
+    fun nameOf(recording: Recording) = (if (recording.isUnnamed) "" else recording.title).let { TextFieldValue(it, TextRange(it.length)) }
+    var name by remember { mutableStateOf(nameOf(recording)) }
+    var folder by remember { mutableStateOf(recording.folder) }
     val field = remember { FocusRequester() }
     fun save() {
         if (name.text.isBlank()) return
         onDismiss()
-        model.change { model.glaud.rename(recording.id, name.text, readTerms(terms)) }
+        model.change { model.glaud.rename(recording.id, name.text, folder) }
         onNamed()
+    }
+    /** What someone typed stays. A name that came from a folder goes with it. */
+    fun choose(new: Folder?) {
+        val now = recording.copy(folder = folder, title = name.text.ifBlank { recording.copy(title = "").into(null).title })
+        name = nameOf(now.into(new))
+        folder = new
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -87,18 +81,11 @@ internal fun NameDialog(model: AppModel, recording: Recording, onDismiss: () -> 
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FolderChips(model, recording, folder, onChoose = ::choose)
                 OutlinedTextField(
                     name, { name = it }, Modifier.focusRequester(field), label = { Text("Name") }, singleLine = true,
+                    supportingText = { Text("Files you share or export are called like this, with the date.") },
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { save() },
-                )
-                EarlierNames(model, recording) {
-                    name = TextFieldValue(it, TextRange(it.length))
-                    typed = null // that name has its own
-                }
-                Hint("Files you share or export are called like this, with the date.")
-                OutlinedTextField(
-                    terms, { typed = it }, label = { Text("Names and terms") }, placeholder = { Text("Siobhan Nguyen, exergonic") }, maxLines = 4,
-                    supportingText = { Text("Separate them with commas. Glaud listens for them, now and whenever something is called like this.") },
                 )
             }
             LaunchedEffect(Unit) { field.requestFocus() }

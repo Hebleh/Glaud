@@ -77,7 +77,8 @@ class GlaudService : Service() {
         when (intent?.action) {
             RECORD -> {
                 val kind = RecordingKind.valueOf(intent.getStringExtra(KIND)!!)
-                if (!record { glaud.recorder.start(kind) { MicrophoneSource(this) } }) Alerts.show(this, "Not recording", startError ?: "Open Glaud and start again.")
+                val folder = glaud.library.folders.find(intent.getStringExtra(FOLDER))
+                if (!record { glaud.recorder.start(kind, folder) { MicrophoneSource(this) } }) Alerts.show(this, "Not recording", startError ?: "Open Glaud and start again.")
             }
             CONTINUE -> {
                 val id = intent.getStringExtra(RECORDING)!!
@@ -249,6 +250,7 @@ class GlaudService : Service() {
     companion object {
         private const val ID = 1
         private const val KIND = "kind"
+        private const val FOLDER = "folder"
         const val RECORD = "record"
         const val STOP = "stop"
         const val MARK = "mark"
@@ -261,8 +263,8 @@ class GlaudService : Service() {
         /** Why the last recording could not start, for the app to show once. */
         @Volatile var startError: String? = null
 
-        fun startRecording(context: Context, kind: RecordingKind) {
-            context.startForegroundService(Intent(context, GlaudService::class.java).setAction(RECORD).putExtra(KIND, kind.name))
+        fun startRecording(context: Context, kind: RecordingKind, folder: String? = null) {
+            context.startForegroundService(Intent(context, GlaudService::class.java).setAction(RECORD).putExtra(KIND, kind.name).putExtra(FOLDER, folder))
         }
 
         fun continueRecording(context: Context, id: String) {

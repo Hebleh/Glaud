@@ -31,6 +31,9 @@ enum class Tab(val label: String) { Recordings("Recordings"), Ask("Ask"), Settin
 class AppModel(val glaud: Glaud, val platform: Platform) {
     var tab by mutableStateOf(Tab.Recordings)
     var openRecording by mutableStateOf<String?>(null)
+
+    /** The name of the folder whose recordings are listed. Null for the list of all folders. */
+    var openFolder by mutableStateOf<String?>(null)
     var message by mutableStateOf<String?>(null)
 
     var question by mutableStateOf("")
@@ -45,6 +48,7 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
     fun open(id: String) {
         tab = Tab.Recordings
         openRecording = id
+        openFolder = glaud.library.get(id)?.folder?.name
     }
 
     /** Runs a change that a button asked for. On a full storage it can fail, which must not close the app. */
@@ -58,11 +62,14 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
     fun canContinue(recording: Recording) = !glaud.recorder.isRecording.value && !recording.received &&
         System.currentTimeMillis() - recording.createdAtMs - (recording.durationMs ?: 0) < 12 * 3_600_000L
 
-    /** Returns false when there is nowhere to go back to. */
-    fun back(): Boolean = when {
-        openRecording != null -> true.also { openRecording = null }
-        tab != Tab.Recordings -> true.also { tab = Tab.Recordings }
-        else -> false
+    val canGoBack: Boolean get() = openRecording != null || openFolder != null || tab != Tab.Recordings
+
+    fun back() {
+        when {
+            tab != Tab.Recordings -> tab = Tab.Recordings
+            openRecording != null -> openRecording = null
+            else -> openFolder = null
+        }
     }
 
     /** Moves a recording to the bin. Windows refuses for a moment if it was just being played. */

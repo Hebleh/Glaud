@@ -7,6 +7,7 @@ import app.glaud.audio.CaptureHelper
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.data.Folder
 import app.glaud.data.Gap
 import app.glaud.data.Mark
 import app.glaud.data.Pairing
@@ -35,6 +36,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
 import java.text.Normalizer
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -70,7 +72,7 @@ class ScreensTest {
 
     private fun addLecture(): String {
         val library = app.glaud.library
-        val id = library.create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z"), "Biology 101: Photosynthesis").id
+        val id = library.create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z"), title = "Biology 101: Photosynthesis").id
         OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * 2)) }
         library.update(id) { it.copy(durationMs = 4_980_000, marks = listOf(Mark(65_000)), gaps = listOf(Gap(80_500, 17_000))) }
         library.saveTranscript(
@@ -90,7 +92,7 @@ class ScreensTest {
                 "happen in the thylakoid membrane and release oxygen.\n* **Calvin cycle:** turns carbon dioxide into glucose in the stroma.\n\n" +
                 "## To do and exam hints\n- [ ] Lab report, due Friday\n- [ ] Read chapter 7",
         )
-        library.create(RecordingKind.Meeting, Instant.parse("2026-08-31T15:00:00Z"), "Study group").let { r -> library.update(r.id) { it.copy(durationMs = 1_800_000) } }
+        library.create(RecordingKind.Meeting, Instant.parse("2026-08-31T15:00:00Z"), title = "Study group").let { r -> library.update(r.id) { it.copy(durationMs = 1_800_000) } }
         return id
     }
 
@@ -219,7 +221,7 @@ class ScreensTest {
         app.model.write(lecture, 62_000, "Compare this with last week.\nPage 212 in the book.")
         assertEquals(emptyList(), app.glaud.library.get(lecture)?.notes, "not before it is done")
         app.startRecording(RecordingKind.Class)
-        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 500 } } }!!.id
+        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 1_200 } } }!!.id
         app.model.write(id, 100, "Office hours are")
         assertEquals(62_000, app.glaud.library.get(lecture)?.notes?.single()?.atMs, "the other one is kept")
         app.model.write(id, 300, "Office hours are on Tuesday")
@@ -239,19 +241,35 @@ class ScreensTest {
     }
 
     @Test
-    fun namesAndTermsBelongToTheName() {
-        val last = addLecture()
-        app.glaud.rename(last, "Biology 101", listOf("Siobhan Nguyen", "exergonic", "Michaelis-Menten constant", "rubisco"))
-        app.model.open(last)
-        draw("phone-other-terms", 630, 1290)
-        draw("computer-other-terms", 1680, 1110)
+    fun recordingsAreMadeInFolders() {
+        val lecture = addLecture()
+        val library = app.glaud.library
+        app.glaud.saveFolder(Folder("Biology 101", group = "3", terms = listOf("Siobhan Nguyen", "exergonic", "Michaelis-Menten constant")))
+        app.glaud.saveFolder(Folder("Organic chemistry"))
+        for (week in 1..3) library.create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z").plus(Duration.ofDays(7L * week)), library.folders.find("Biology 101")).let { r ->
+            library.update(r.id) { it.copy(durationMs = 3_000_000L + week) }
+        }
+        draw("phone-folders", 630, 1290)
+        app.glaud.move(lecture, library.folders.find("Biology 101"))
+        assertEquals("Biology 101: Photosynthesis", library.get(lecture)?.title)
 
-        val next = app.glaud.library.create(RecordingKind.Class).id
-        app.glaud.rename(next, "biology 101")
-        assertEquals("Siobhan Nguyen", app.glaud.library.get(next)?.terms?.first())
-        app.model.naming = AppModel.Naming(next) {}
-        draw("phone-names-and-terms", 630, 1290)
-        draw("computer-names-and-terms", 1680, 1110)
+        app.model.openFolder = "Biology 101"
+        draw("phone-folder", 630, 1290)
+        app.startRecording(RecordingKind.Meeting, library.folders.find(app.model.openFolder))
+        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 1_200 } } }!!.id
+        assertEquals("Biology 101 meeting", library.get(id)?.title)
+        draw("phone-folder-running", 630, 1290)
+        app.glaud.recorder.stop()
+
+        app.model.open(lecture)
+        draw("phone-new-terms", 630, 1290)
+        draw("computer-folder", 1680, 1110)
+        val steps = generateSequence { if (app.model.canGoBack) app.model.back().let { app.model.openRecording to app.model.openFolder } else null }.toList()
+        assertEquals(listOf(null to "Biology 101", null to null), steps)
+
+        app.model.naming = AppModel.Naming(library.create(RecordingKind.Class).id) {}
+        draw("phone-asks-for-a-name", 630, 1290)
+        draw("computer-asks-which-folder", 1680, 1110)
     }
 
     /** What a chat app gets, and how, on a system that hands over short texts directly. */

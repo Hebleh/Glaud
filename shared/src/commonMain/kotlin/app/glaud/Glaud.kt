@@ -3,6 +3,7 @@ package app.glaud
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.PcmSink
 import app.glaud.audio.Player
+import app.glaud.data.Folder
 import app.glaud.data.Mark
 import app.glaud.data.Pairing
 import app.glaud.data.Recording
@@ -16,9 +17,9 @@ import app.glaud.speech.Transcriber
 import app.glaud.speech.quietly
 import app.glaud.speech.sherpaModels
 import app.glaud.speech.speechModelFiles
+import app.glaud.store.Folders
 import app.glaud.store.Library
 import app.glaud.store.ModelDownload
-import app.glaud.store.termsFor
 import app.glaud.sync.Sender
 import app.glaud.work.Device
 import app.glaud.work.Finished
@@ -99,8 +100,8 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     }
 
     /** Adds existing audio. [convert] writes the given file as Ogg Opus, and may take a while. */
-    fun import(name: String, convert: (File) -> Unit) {
-        val recording = library.create(library.settings.value.defaultKind, title = name)
+    fun import(name: String, folder: Folder? = null, convert: (File) -> Unit) {
+        val recording = library.create(library.settings.value.defaultKind, folder = folder, title = name)
         try {
             convert(library.audioFile(recording.id))
             library.update(recording.id) { it.copy(durationMs = OggOpusReader.durationMs(library.audioFile(recording.id)), imported = true) }
@@ -145,15 +146,23 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     /** Writes the transcript again, wherever that is usually done, because it was not checked for the current terms. The old one stays until then. */
     fun transcribeAgain(id: String) = if (library.settings.value.computer != null) sendToComputer(id) else processHere(id)
 
-    /** What to listen for in this recording once it is called [title]. */
-    fun termsFor(id: String, title: String): List<String> =
-        library.get(id)?.let { termsFor(title.trim(), it, library.items.value.map { item -> item.recording }) }.orEmpty()
-
-    /** Gives a recording another name, here and on the paired computer. The [terms] come along with the name, unless they are given. */
-    fun rename(id: String, title: String, terms: List<String> = termsFor(id, title)) {
+    /** Gives a recording another name, and maybe another folder, here and on the paired computer. */
+    fun rename(id: String, title: String, folder: Folder? = library.get(id)?.folder) {
         if (title.isBlank()) return
-        library.update(id) { it.copy(title = title.trim(), terms = terms) }
+        library.update(id) { it.copy(title = title.trim(), folder = folder) }
         tellComputer(id)
+    }
+
+    /** Puts a recording into a folder, or takes it out of all of them. */
+    fun move(id: String, folder: Folder?) {
+        library.update(id) { it.into(folder) }
+        tellComputer(id)
+    }
+
+    /** See [Folders.save]. The paired computer gets it too, along with the recordings. */
+    fun saveFolder(folder: Folder, instead: String = folder.name) {
+        library.folders.save(folder, instead)
+        if (library.settings.value.computer != null) onSendToComputer()
     }
 
     /** See [Library.writeNote]. The paired computer gets it too. */

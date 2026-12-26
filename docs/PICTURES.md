@@ -97,7 +97,7 @@ Folders are parts of `shared`, see [the map](MAP.md).
 | Clock times during a recording | `noteClock` in `recording/RecordingEngine.kt` |
 | Making pictures smaller, and several into one | `picture/Pictures.kt`, with a part for each system |
 | JPEGs in place of Android's own pictures in a PDF | `picture/Pdf.kt` |
-| Names | `store/Names.kt` and `ui/Naming.kt` |
+| Names | `data/Recording.kt` and `ui/Naming.kt` |
 | What the chat apps are told | `prompt/SummaryPrompt.kt` |
 | What each app gets on the phone | `Phone.kt`, and `OneFile.kt` for the PDF |
 | What each app gets on a computer | `DesktopChat.kt`, with `copyOnMac` for the clipboard of a Mac |

@@ -85,8 +85,9 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
                 if (onBack != null) IconButton(onBack) { Icon(Icons.Back, "Back") }
                 Column(Modifier.weight(1f)) {
                     Name(model, item.recording, MaterialTheme.typography.headlineSmall)
+                    val folder = item.recording.folder?.name?.takeIf { it !in item.recording.title }
                     Text(
-                        listOfNotNull(dateOf(item.recording.createdAtMs), item.recording.durationMs?.let(::formatTimestamp), if (running) "Recording" else statusOf(item, job)).joinToString("  ·  "),
+                        listOfNotNull(folder, dateOf(item.recording.createdAtMs), item.recording.durationMs?.let(::formatTimestamp), if (running) "Recording" else statusOf(item, job)).joinToString("  ·  "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -106,7 +107,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
         missingFrom(item.recording)?.let { missing -> item { Hint("Could not be recorded: $missing") } }
         if (!running) item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
         if (!running) item { NoteField(model, id, position ?: item.recording.durationMs ?: 0) }
-        if (!running && job == null && transcript != null && transcript.terms != item.recording.terms) item { OtherTerms(model, item.recording) }
+        if (!running && job == null && transcript != null && item.recording.hasTermsAfter(transcript)) item { NewTerms(model, item.recording) }
 
         if (summary != null && transcript != null) {
             item {
@@ -189,11 +190,11 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
     }
 }
 
-/** For a transcript that was written before the names and terms were what they are now. */
+/** For a transcript that was not checked for all names and terms of its folder. */
 @Composable
-private fun OtherTerms(model: AppModel, recording: Recording) = Column {
+private fun NewTerms(model: AppModel, recording: Recording) = Column {
     if (recording.sendToComputer) return@Column Hint("Your computer writes the transcript again, with the new names and terms.")
-    Hint("The names and terms have changed since the transcript was written.")
+    Hint("This folder has names and terms that were added after the transcript was written.")
     OutlinedButton(onClick = { model.change { model.glaud.transcribeAgain(recording.id) } }) { Text("Transcribe again") }
 }
 

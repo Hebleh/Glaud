@@ -4,8 +4,8 @@ import app.glaud.audio.OggOpusReader
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.importAudioFile
 import app.glaud.data.Transcript
+import app.glaud.data.readTerms
 import app.glaud.store.Library
-import app.glaud.store.readTerms
 import java.io.File
 
 /**

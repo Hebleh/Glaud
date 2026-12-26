@@ -2,6 +2,7 @@ package app.glaud.sync
 
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.data.Folder
 import app.glaud.data.KnownVoice
 import app.glaud.data.Pairing
 import app.glaud.data.Picture
@@ -202,26 +203,18 @@ class SyncTest {
             return client.result("127.0.0.1", id).transcript?.terms
         }
         assertEquals(emptyList(), termsAfterSending())
-        phone.update(id) { it.copy(terms = listOf("Cima")) }
+        phone.folders.save(Folder("Biology 101", terms = listOf("Cima")))
         client.sendDetails("127.0.0.1", phone.get(id)!!) { null }
         assertEquals(listOf("Cima"), computer.get(id)?.terms)
+        assertEquals(listOf("Cima"), computer.folders.find("Biology 101")?.terms)
         assertEquals(emptyList(), computer.transcript(id)?.terms)
         assertEquals(listOf("Cima"), termsAfterSending())
-        client.sendDetails("127.0.0.1", phone.get(id)!!.copy(terms = emptyList())) { null }
-        assertEquals(listOf("Cima"), computer.get(id)?.terms, "someone may have typed them here")
-    }
 
-    @Test
-    fun thePhoneLearnsTheTermsOfTheComputer() = runBlocking {
-        val id = recordOnPhone(2)
-        phone.update(id) { it.copy(sendToComputer = true) }
-        phone.updateSettings { it.copy(computer = pairing) }
-        SyncClient(pairing).send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
-        computer.update(id) { it.copy(terms = listOf("Cima")) }
-        withTimeout(30.seconds) { processor.jobs.first { it.isEmpty() } }
-        withTimeout(30.seconds) { assertTrue(sender().run()) }
-        assertEquals(listOf("Cima"), phone.transcript(id)?.terms)
-        assertEquals(listOf("Cima"), phone.get(id)?.terms, "or the phone would offer to write it again, over and over")
+        computer.folders.save(computer.folders.find("Biology 101")!!.copy(terms = listOf("Cima", "rubisco")))
+        client.sendDetails("127.0.0.1", phone.get(id)!!) { null }
+        assertEquals(listOf("Cima", "rubisco"), computer.get(id)?.terms, "typed there, and later")
+        client.sendDetails("127.0.0.1", phone.get(id)!!.copy(folder = null)) { null }
+        assertEquals("Biology 101", computer.get(id)?.folder?.name)
     }
 
     @Test

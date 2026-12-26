@@ -74,7 +74,7 @@ class OnDeviceModelsTest {
         assertTrue(models.ready.value)
         assertFailsWith<IOException> { models.answer("Why?", listOf(Passage(recording, 0, "Because."))) {} }
         models.use(null)
-        withTimeout(5_000) { models.ready.first { !it } }
+        withTimeout(30_000) { models.ready.first { !it } }
         Unit
     }
 

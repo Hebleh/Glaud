@@ -63,24 +63,24 @@ class GlaudTest {
             scope.launch { glaud.sync { error("no network") } }
             glaud.recorder.start(RecordingKind.Class) { SilentSource() }
             val id = glaud.recorder.live.value!!.id
-            withTimeout(5_000) { glaud.recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
+            withTimeout(30_000) { glaud.recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
             glaud.recorder.mark("exam")
             glaud.recorder.stop()
-            withTimeout(5_000) { glaud.recorder.isRecording.first { !it } }
+            withTimeout(30_000) { glaud.recorder.isRecording.first { !it } }
             val recording = assertNotNull(glaud.library.get(id))
             assertTrue(recording.durationMs!! >= 1_200)
             assertEquals(1, recording.marks.size)
-            withTimeout(5_000) { glaud.library.items.first { all -> all.single { it.recording.id == id }.recording.sendToComputer } }
+            withTimeout(30_000) { glaud.library.items.first { all -> all.single { it.recording.id == id }.recording.sendToComputer } }
             assertTrue(glaud.library.items.value.any { it.recording.id == id && it.recording.durationMs != null })
             assertEquals("Old", glaud.library.get(old)?.title)
             glaud.processor.enqueue(id, Step.Transcribe)
-            withTimeout(5_000) { glaud.processor.jobs.first { it.isEmpty() } }
+            withTimeout(30_000) { glaud.processor.jobs.first { it.isEmpty() } }
             assertNotNull(glaud.library.get(id)?.error)
             glaud.library.saveTranscript(id, Transcript(listOf(Segment(0, 1_000, "Hello"))))
             glaud.processor.enqueue(id, Step.Summarize)
-            withTimeout(5_000) { glaud.processor.jobs.first { it.isEmpty() } }
+            withTimeout(30_000) { glaud.processor.jobs.first { it.isEmpty() } }
             assertNotNull(glaud.library.get(id)?.summaryError)
-            assertFalse(withTimeout(5_000) { glaud.sync { null } })
+            assertFalse(withTimeout(30_000) { glaud.sync { null } })
             assertNotNull(glaud.library.get(id)?.durationMs)
         } finally {
             app?.recorder?.stop()

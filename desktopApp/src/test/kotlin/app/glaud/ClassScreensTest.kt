@@ -118,6 +118,7 @@ class ClassScreensTest : DrawnScreens() {
         draw("phone-knows-the-voices", 630, 1290)
         app.model.back()
         draw("phone-people", 630, 1290)
+        draw("phone-person", 630, 1290, clicks = arrayOf(361 to 636))
         draw("computer-people", 1680, 1110)
     }
 
@@ -135,6 +136,7 @@ class ClassScreensTest : DrawnScreens() {
         }
         open("We should meet again before the poster session. How about tomorrow at 3?", "Tomorrow at three works for me.")
         draw("phone-meeting-agreed", 630, 1290)
+        draw("phone-calendar", 630, 1290, clicks = arrayOf(165 to 306))
         draw("computer-meeting-agreed", 1680, 1110)
         open("We should meet again before the poster session. How about tomorrow at 3?", "Not sure, I have to check my shifts first.")
         draw("phone-meeting-open", 630, 1290)

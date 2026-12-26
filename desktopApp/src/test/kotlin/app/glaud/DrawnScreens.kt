@@ -1,6 +1,8 @@
 package app.glaud
 
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import app.glaud.audio.OggOpusWriter
@@ -22,9 +24,11 @@ import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.AfterTest
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -68,10 +72,19 @@ abstract class DrawnScreens {
         return id
     }
 
-    protected fun draw(name: String, width: Int, height: Int, model: AppModel = app.model) {
-        ImageComposeScene(width, height, Density(1.5f)) { App(model) }.use { scene ->
+    /**
+     * What the screen shows after these [clicks]. Whatever loads meanwhile arrives on the thread that draws, as in a real
+     * window. Otherwise parts can be missing from the picture.
+     */
+    protected fun draw(name: String, width: Int, height: Int, model: AppModel = app.model, vararg clicks: Pair<Int, Int>) = runBlocking {
+        ImageComposeScene(width, height, Density(1.5f), coroutineContext[ContinuationInterceptor]!!) { App(model) }.use { scene ->
             var time = 0L
-            repeat(20) { scene.render(time); time += 50_000_000; Thread.sleep(10) } // let animations settle, and pictures load
+            suspend fun settle() = repeat(20) { scene.render(time); time += 50_000_000; delay(10) } // let animations settle, and pictures load
+            settle()
+            for ((x, y) in clicks) {
+                for (event in listOf(PointerEventType.Move, PointerEventType.Press, PointerEventType.Release)) scene.sendPointerEvent(event, Offset(x.toFloat(), y.toFloat()))
+                settle()
+            }
             val image = scene.render(time)
             val target = File("build/screens/$name.png").apply { parentFile.mkdirs() }
             target.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)

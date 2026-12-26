@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -48,7 +50,7 @@ fun App(model: AppModel) = GlaudTheme {
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = { if (!wide && model.openRecording == null) BottomBar(model) },
         ) { padding ->
-            Box(Modifier.padding(padding).fillMaxSize()) {
+            Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) { // for the keyboard of a phone
                 if (wide) WideLayout(model) else NarrowLayout(model)
             }
         }

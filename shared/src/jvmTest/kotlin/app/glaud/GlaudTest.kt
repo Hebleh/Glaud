@@ -64,7 +64,7 @@ class GlaudTest {
             glaud.recorder.start(RecordingKind.Class) { SilentSource() }
             val id = glaud.recorder.live.value!!.id
             withTimeout(30_000) { glaud.recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
-            glaud.recorder.mark("exam")
+            glaud.recorder.mark()
             glaud.recorder.stop()
             withTimeout(30_000) { glaud.recorder.isRecording.first { !it } }
             val recording = assertNotNull(glaud.library.get(id))

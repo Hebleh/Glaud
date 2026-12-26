@@ -76,9 +76,10 @@ class Recorder(
             finished(id, duration, continuing, error)
         }
         this.engine = engine
-        _live.value = engine.state.value.copy(markCount = recording.marks.size)
+        val marked = (recording.marks - recording.notes).size // before it was continued
+        _live.value = engine.state.value.copy(markCount = marked)
         _isRecording.value = true
-        updates = scope.launch { engine.state.collect { if (_isRecording.value) _live.value = it.copy(markCount = recording.marks.size + it.markCount) } }
+        updates = scope.launch { engine.state.collect { if (_isRecording.value) _live.value = it.copy(markCount = marked + it.markCount) } }
         attempt { library.setActive(id) }
         engine.start()
     }
@@ -93,9 +94,9 @@ class Recorder(
     }
 
     /** Flags this moment. Saved at once, so it survives even if the app is killed. */
-    fun mark(note: String = "") {
+    fun mark() {
         val engine = engine?.takeIf { _isRecording.value } ?: return
-        val mark = Mark(engine.mark(), note)
+        val mark = Mark(engine.mark())
         try {
             library.update(engine.state.value.id) { it.copy(marks = it.marks + mark) }
         } catch (_: java.io.IOException) {

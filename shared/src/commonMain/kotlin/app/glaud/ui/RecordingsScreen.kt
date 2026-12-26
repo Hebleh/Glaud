@@ -180,6 +180,7 @@ private fun StartPanel(model: AppModel) = Panel {
 @Composable
 private fun LivePanel(model: AppModel, live: LiveRecording, recording: Recording?) = Panel {
     val recorder = model.glaud.recorder
+    var changing by remember { mutableStateOf<Mark?>(null) }
     if (recording != null) Name(model, recording, MaterialTheme.typography.titleMedium)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(if (live.paused) MaterialTheme.colorScheme.outline else RecordRed))
@@ -229,6 +230,9 @@ private fun LivePanel(model: AppModel, live: LiveRecording, recording: Recording
             Text(" Stop")
         }
     }
+    NoteField(model, live.id, live.elapsedMs)
+    if (recording != null) for (note in recording.notes.reversed()) NoteRow(note) { changing = note }
+    changing?.let { NoteDialog(model, recording!!, it, onDismiss = { changing = null }) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
         if (model.platform.isPhone) OutlinedButton(onClick = model.platform::takePicture, contentPadding = PaddingValues(horizontal = 16.dp)) {
             Icon(Icons.Camera, contentDescription = null, Modifier.size(18.dp))

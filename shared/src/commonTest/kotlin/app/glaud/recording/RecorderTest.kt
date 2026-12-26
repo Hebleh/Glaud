@@ -36,7 +36,7 @@ class RecorderTest {
         recorder.start(RecordingKind.Class) { SilentSource() }
         recorder.start(RecordingKind.Meeting) { error("a second recording must not start") }
         withTimeout(30_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
-        recorder.mark("exam")
+        recorder.mark()
         recorder.stop()
         withTimeout(30_000) { recorder.isRecording.first { !it } }
         val recording = library.items.value.single().recording

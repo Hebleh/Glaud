@@ -65,14 +65,14 @@ fun ModelRow(download: ModelDownload) = Column(verticalArrangement = Arrangement
 private fun sizeOf(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "${bytes / 1_000_000} MB"
 
 @Composable
-fun TextDialog(title: String, initial: String, label: String, onDismiss: () -> Unit, note: String? = null, onSave: (String) -> Unit) {
+fun TextDialog(title: String, initial: String, label: String, onDismiss: () -> Unit, note: String? = null, singleLine: Boolean = true, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = true)
+                OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = singleLine)
                 note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         },

@@ -214,6 +214,31 @@ class ScreensTest {
     }
 
     @Test
+    fun notesAreWrittenWhileItRecords() {
+        val lecture = addLecture()
+        app.model.write(lecture, 62_000, "Compare this with last week.\nPage 212 in the book.")
+        assertEquals(emptyList(), app.glaud.library.get(lecture)?.notes, "not before it is done")
+        app.startRecording(RecordingKind.Class)
+        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 500 } } }!!.id
+        app.model.write(id, 100, "Office hours are")
+        assertEquals(62_000, app.glaud.library.get(lecture)?.notes?.single()?.atMs, "the other one is kept")
+        app.model.write(id, 300, "Office hours are on Tuesday")
+        app.model.saveNote()
+        assertNull(app.model.draft)
+        assertEquals(listOf(Mark(100, "Office hours are on Tuesday")), app.glaud.library.get(id)?.marks)
+        app.model.write(id, 400, "Read chapter")
+        draw("computer-running-notes", 1680, 1110)
+        draw("phone-running-notes", 630, 1290, AppModel(app.glaud, object : Platform by app { override val isPhone = true; override val pictureHint = null }).apply { write(id, 400, "Read chapter") })
+        app.glaud.recorder.stop()
+        runBlocking { withTimeout(30_000) { app.glaud.library.items.first { items -> items.any { it.recording.id == id && it.recording.notes.size == 2 } } } }
+
+        app.model.open(lecture)
+        draw("phone-recording-notes", 630, 1290)
+        File(root, "recordings/$lecture/summary.md").delete()
+        draw("phone-transcript-notes", 630, 1290)
+    }
+
+    @Test
     fun namesAndTermsBelongToTheName() {
         val last = addLecture()
         app.glaud.rename(last, "Biology 101", listOf("Siobhan Nguyen", "exergonic", "Michaelis-Menten constant", "rubisco"))

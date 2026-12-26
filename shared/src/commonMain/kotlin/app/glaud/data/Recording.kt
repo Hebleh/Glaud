@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 
 enum class RecordingKind(val label: String) { Class("Class"), Meeting("Meeting"), Note("Voice note") }
 
-/** A moment the user flagged as important while recording. */
+/** A moment that the user flagged as important, or a [note] that they wrote about it. */
 @Serializable
 data class Mark(val atMs: Long, val note: String = "")
 
@@ -52,8 +52,11 @@ data class Recording(
     /** The [gaps] that are long enough to mention. */
     val missing: List<Gap> get() = gaps.filter { it.lostMs >= 1_000 }
 
+    /** What the user wrote, each with its moment. All other [marks] are stars. */
+    val notes: List<Mark> get() = marks.filter { it.note.isNotBlank() }
+
     /** Stands for everything that people can still change once a recording has ended. */
-    val details: Int get() = (listOf(title, pictures) + terms).hashCode()
+    val details: Int get() = (listOf(title, pictures) + terms + notes).hashCode()
 
     /** True for as long as it has the name that Glaud gave it. */
     val isUnnamed: Boolean get() = title.endsWith(defaultTitle(kind, Instant.ofEpochMilli(createdAtMs)))

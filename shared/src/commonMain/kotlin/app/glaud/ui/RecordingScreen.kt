@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.glaud.data.Gap
 import app.glaud.data.LibraryItem
+import app.glaud.data.Mark
 import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.Segment
@@ -57,6 +58,7 @@ private sealed interface Dialog {
     data object Delete : Dialog
     data class NameSpeaker(val speaker: Speaker) : Dialog
     data class ShowPicture(val picture: Picture) : Dialog
+    data class ChangeNote(val note: Mark) : Dialog
 }
 
 @Composable
@@ -103,6 +105,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
         }
         missingFrom(item.recording)?.let { missing -> item { Hint("Could not be recorded: $missing") } }
         if (!running) item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
+        if (!running) item { NoteField(model, id, position ?: item.recording.durationMs ?: 0) }
         if (!running && job == null && transcript != null && transcript.terms != item.recording.terms) item { OtherTerms(model, item.recording) }
 
         if (summary != null && transcript != null) {
@@ -114,18 +117,19 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
             }
         }
         val open = { picture: Picture -> dialog = Dialog.ShowPicture(picture) }
-        if (summary != null && !showTranscript) {
+        val change = { note: Mark -> dialog = Dialog.ChangeNote(note) }
+        if (transcript != null && (summary == null || showTranscript)) {
+            transcriptItems(transcript, item, position, onPlay = ::play, onSpeaker = { dialog = Dialog.NameSpeaker(it) }, change) { PictureStrip(model, item.recording, it, open) }
+        } else {
             if (item.recording.pictures.isNotEmpty()) item { PictureStrip(model, item.recording, onOpen = open) }
-            item { Markdown(summary) }
-        } else if (transcript != null) {
-            transcriptItems(transcript, item, position, onPlay = ::play, onSpeaker = { dialog = Dialog.NameSpeaker(it) }) { PictureStrip(model, item.recording, it, open) }
-        } else if (item.recording.pictures.isNotEmpty()) {
-            item { PictureStrip(model, item.recording, onOpen = open) }
+            item { Column { for (note in item.recording.notes) NoteRow(note) { change(note) } } }
+            if (summary != null) item { Markdown(summary) }
         }
     }
 
     when (val open = dialog) {
         null -> Unit
+        is Dialog.ChangeNote -> NoteDialog(model, item.recording, open.note, onDismiss = { dialog = null })
         is Dialog.ShowPicture -> PictureDialog(model, item.recording, open.picture, onPlay = ::play, onClose = { dialog = null })
         is Dialog.NameSpeaker -> TextDialog(
             "Who is ${open.speaker.label}?", open.speaker.name.orEmpty(), "Name", onDismiss = { dialog = null },
@@ -209,13 +213,14 @@ private fun ErrorCard(text: String) = Surface(shape = RoundedCornerShape(12.dp),
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.transcriptItems(
-    transcript: Transcript, item: LibraryItem, position: Long?, onPlay: (Long) -> Unit, onSpeaker: (Speaker) -> Unit,
+    transcript: Transcript, item: LibraryItem, position: Long?, onPlay: (Long) -> Unit, onSpeaker: (Speaker) -> Unit, onNote: (Mark) -> Unit,
     showPictures: @Composable (List<Picture>) -> Unit,
 ) {
+    val stars = item.recording.marks - item.recording.notes
     if (transcript.segments.isEmpty()) {
         item { Text("No speech was found in this recording.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-    item { NotSpoken(item.recording, 0, transcript.segments.firstOrNull()?.startMs ?: Long.MAX_VALUE, showPictures) }
+    item { NotSpoken(item.recording, 0, transcript.segments.firstOrNull()?.startMs ?: Long.MAX_VALUE, onNote, showPictures) }
     itemsIndexed(transcript.segments) { index, segment ->
         val end = transcript.segments.getOrNull(index + 1)?.startMs ?: Long.MAX_VALUE
         val from = if (index == 0) 0 else segment.startMs
@@ -224,24 +229,25 @@ private fun androidx.compose.foundation.lazy.LazyListScope.transcriptItems(
             segment,
             speaker?.takeIf { transcript.speakers.size > 1 || it.name != null },
             showSpeaker = index == 0 || transcript.segments[index - 1].speaker != segment.speaker,
-            marked = item.recording.marks.any { it.atMs in from until end },
+            marked = stars.any { it.atMs in from until end },
             playing = position != null && position in from until end,
             onPlay = { onPlay(segment.startMs) },
             onSpeaker = onSpeaker,
         )
-        NotSpoken(item.recording, segment.startMs, end, showPictures)
+        NotSpoken(item.recording, segment.startMs, end, onNote, showPictures)
     }
 }
 
-/** The pictures from this part of a recording, and what is missing there, in their order. */
+/** The pictures and notes from this part of a recording, and what is missing there, in their order. */
 @Composable
-private fun NotSpoken(recording: Recording, fromMs: Long, untilMs: Long, showPictures: @Composable (List<Picture>) -> Unit) {
+private fun NotSpoken(recording: Recording, fromMs: Long, untilMs: Long, onNote: (Mark) -> Unit, showPictures: @Composable (List<Picture>) -> Unit) {
+    val others = (recording.missing.map { it.atMs to it } + recording.notes.map { it.atMs to it }).filter { it.first in fromMs until untilMs }.sortedBy { it.first }
     var shownUntil = fromMs
-    for (gap in recording.missing.filter { it.atMs in fromMs until untilMs } + null) {
-        val next = gap?.atMs ?: untilMs
+    for ((next, other) in others + (untilMs to null)) {
         val pictures = recording.pictures.filter { it.atMs in shownUntil until next }
         if (pictures.isNotEmpty()) Box(Modifier.padding(start = 64.dp, top = 4.dp, bottom = 4.dp)) { showPictures(pictures) }
-        if (gap != null) MissingRow(gap)
+        if (other is Gap) MissingRow(other)
+        if (other is Mark) NoteRow(other) { onNote(other) }
         shownUntil = next
     }
 }

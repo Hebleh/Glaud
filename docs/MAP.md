@@ -169,6 +169,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `ui/RecordingScreen.kt` | One recording: its buttons, summary and transcript, and naming a speaker |
 | `ui/Naming.kt` | The pencil next to a name, and the question for a name before sharing |
 | `ui/Pictures.kt` | The pictures of a recording, and moving one |
+| `ui/Notes.kt` | The field **Write a note**, and notes in a transcript |
 | `ui/Markdown.kt` | How a summary is drawn |
 | `ui/AskScreen.kt` | The tab **Ask** |
 | `ui/SettingsScreen.kt` | The tab **Settings**, with the known voices |

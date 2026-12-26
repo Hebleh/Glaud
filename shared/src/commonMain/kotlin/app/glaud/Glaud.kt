@@ -3,6 +3,7 @@ package app.glaud
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.PcmSink
 import app.glaud.audio.Player
+import app.glaud.data.Mark
 import app.glaud.data.Pairing
 import app.glaud.data.Recording
 import app.glaud.data.attempt
@@ -152,6 +153,12 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     fun rename(id: String, title: String, terms: List<String> = termsFor(id, title)) {
         if (title.isBlank()) return
         library.update(id) { it.copy(title = title.trim(), terms = terms) }
+        tellComputer(id)
+    }
+
+    /** See [Library.writeNote]. The paired computer gets it too. */
+    fun writeNote(id: String, atMs: Long, text: String, instead: Mark? = null) {
+        library.writeNote(id, atMs, text, instead)
         tellComputer(id)
     }
 

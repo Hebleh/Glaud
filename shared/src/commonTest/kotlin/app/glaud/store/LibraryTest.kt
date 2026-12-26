@@ -16,6 +16,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -45,6 +46,23 @@ class LibraryTest {
         assertTrue(item.hasTranscript && !item.hasSummary)
         reopened.delete(id)
         assertTrue(Library(root).items.value.isEmpty())
+    }
+
+    @Test
+    fun notesKeepTheirPlace() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        val before = library.get(id)!!.details
+        library.update(id) { it.copy(marks = listOf(Mark(3_000))) }
+        assertEquals(before, library.get(id)!!.details, "or the paired computer would get every old recording again after an update")
+        library.writeNote(id, 5_000, " ask about the exam ")
+        library.writeNote(id, 1_000, "Room 4B")
+        assertEquals(listOf(Mark(1_000, "Room 4B"), Mark(3_000), Mark(5_000, "ask about the exam")), Library(root).get(id)?.marks)
+        assertNotEquals(before, library.get(id)!!.details)
+        library.writeNote(id, 5_000, "the exam is in May", instead = Mark(5_000, "ask about the exam"))
+        library.writeNote(id, 1_000, "", instead = Mark(1_000, "Room 4B"))
+        assertEquals(listOf(Mark(5_000, "the exam is in May")), library.get(id)?.notes)
+        assertEquals(2, library.get(id)?.marks?.size, "a star is no note")
     }
 
     @Test

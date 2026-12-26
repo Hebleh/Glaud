@@ -21,6 +21,8 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String) { Recordings("Recordings"), Ask("Ask"), Settings("Settings") }
@@ -109,6 +111,28 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
             if (passages.isEmpty()) message = "Nothing in your transcripts matches that question."
             else openChat(buildQuestionPrompt(text, passages))
         }
+    }
+
+    /** A note that someone is still writing. It belongs to the moment when they began, because that is what it is about. */
+    class Draft(val id: String, val atMs: Long, val text: String)
+
+    var draft by mutableStateOf<Draft?>(null)
+        private set
+
+    fun write(id: String, atMs: Long, text: String) {
+        if (draft != null && draft?.id != id) saveNote() // of another recording
+        draft = if (text.isEmpty()) null else Draft(id, draft?.takeIf { it.id == id }?.atMs ?: atMs, text)
+    }
+
+    /** Stays in its field if it cannot be saved. */
+    fun saveNote() = change {
+        draft?.let { glaud.writeNote(it.id, it.atMs, it.text) }
+        draft = null
+    }
+
+    init {
+        // Whoever presses Stop does not think of what is still in that field.
+        glaud.scope.launch { glaud.recorder.live.map { it?.id }.distinctUntilChanged().collect { id -> if (draft != null && draft?.id != id) saveNote() } }
     }
 
     /** The files that this makes are called like the recording. So this asks for its name first, if it has none yet. */

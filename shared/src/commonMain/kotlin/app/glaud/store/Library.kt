@@ -3,6 +3,7 @@ package app.glaud.store
 import app.glaud.audio.OggOpusReader
 import app.glaud.data.KnownVoice
 import app.glaud.data.LibraryItem
+import app.glaud.data.Mark
 import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
@@ -137,6 +138,12 @@ class Library(val root: File) {
     fun update(id: String, change: (Recording) -> Recording) {
         val current = get(id) ?: return // deleted in the meantime
         add(change(current))
+    }
+
+    /** Adds a note [instead] of another one, if there is one. An empty text only removes that. */
+    fun writeNote(id: String, atMs: Long, text: String, instead: Mark? = null) = update(id) { recording ->
+        val note = Mark(atMs, text.trim()).takeIf { it.note.isNotEmpty() }
+        recording.copy(marks = (recording.marks.filterNot { it == instead } + listOfNotNull(note)).sortedBy { it.atMs })
     }
 
     /** Adds a picture to a recording, unless it has the very same one already. */

@@ -42,6 +42,17 @@ class LlamaServerTest {
     }
 
     @Test
+    fun countsTokensItself() = runBlocking {
+        open().use { llm ->
+            val once = llm.count("Once upon a time")
+            assertTrue(once in 3..12, "$once tokens")
+            assertTrue(llm.count("Once upon a time. ".repeat(20)) > once * 10)
+            enginesRunning().single().run { destroyForcibly(); onExit().get(5, TimeUnit.SECONDS) }
+            assertEquals(Summarizer.estimateTokens("Once upon a time"), llm.count("Once upon a time"))
+        }
+    }
+
+    @Test
     fun stopsAtOnceWhenARecordingStarts() = runBlocking {
         val llm = open()
         val writing = CompletableDeferred<Unit>()

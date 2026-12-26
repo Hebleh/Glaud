@@ -4,7 +4,6 @@ import app.glaud.work.Device
 import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CompletableDeferred
@@ -33,6 +32,12 @@ class LlamaServer(private val program: File, private val threads: Int) {
         var (index, running) = startNext(file, model, contextTokens, attempts, from = 0)
         return object : LanguageModel {
             override val contextTokens = contextTokens
+
+            override suspend fun count(text: String): Int = try {
+                running.chat.countTokens(text)
+            } catch (_: IOException) {
+                super.count(text) // [generate] deals with an engine that has died
+            }
 
             override suspend fun generate(prompt: String, maxTokens: Int, onReading: (Float) -> Unit, onText: (String) -> Unit): String {
                 while (true) {
@@ -132,7 +137,6 @@ class LlamaServer(private val program: File, private val threads: Int) {
         private val LISTENING = Regex("listening on http://(?:127\\.0\\.0\\.1|localhost):(\\d+)")
         private val DEVICE_MEMORY = Regex("\\((\\d+)\\s*MiB\\b")
         private val TRUE = kotlinx.serialization.json.JsonPrimitive(true)
-        private val hardwareCache = ConcurrentHashMap<String, Hardware>()
 
         /** Where each platform keeps it. Android only packages programs that are named like a library. */
         private val PLACES = listOf("libllama-server.so", "llama/llama-server.exe", "llama/llama-server")
@@ -172,11 +176,9 @@ class LlamaServer(private val program: File, private val threads: Int) {
             return Hardware(hasHtp = hasHtp, hasOpenCl = hasOpenCl, hasMetal = hasMetal, maxGpuVramBytes = maxVram)
         }
 
-        /** Probes available accelerators once per program path, returning null safely if missing or slow. */
+        /** What this device can calculate on, or null if the server does not say. Never wait for it where the screen is drawn: the first time takes seconds. */
         fun probeHardware(device: Device): Hardware? {
             val program = findProgram(device) ?: return null
-            val cacheKey = program.absolutePath
-            hardwareCache[cacheKey]?.let { return it }
             return try {
                 if (!program.canExecute()) program.setExecutable(true)
                 val builder = ProcessBuilder(program.path, "--list-devices").redirectErrorStream(true)
@@ -190,13 +192,13 @@ class LlamaServer(private val program: File, private val threads: Int) {
                         // Stopped on timeout.
                     }
                 }
-                if (!process.waitFor(3, TimeUnit.SECONDS)) {
+                if (!process.waitFor(20, TimeUnit.SECONDS)) {
                     process.destroyForcibly()
                     return null
                 }
                 reader.join(500)
                 if (process.exitValue() != 0) return null
-                parseDevices(output.toString()).also { hardwareCache[cacheKey] = it }
+                parseDevices(output.toString())
             } catch (_: Throwable) {
                 null
             }

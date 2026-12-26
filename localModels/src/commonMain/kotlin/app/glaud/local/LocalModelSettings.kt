@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,7 +31,8 @@ import app.glaud.ui.Toggle
 internal fun LocalModelSettings(models: OnDeviceModels, library: Library, isPhone: Boolean, onMessage: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     val settings by library.settings.collectAsState()
     Section("Summaries on this device")
-    ModelRow(models.download)
+    val download by produceState(models.begun(), models) { if (value == null) value = models.best() }
+    download?.let { ModelRow(it) } ?: Hint("Choosing a model for this device")
     if (!isPhone) Toggle("Summarize automatically after transcribing", settings.summarizeAutomatically) { on ->
         library.updateSettings { it.copy(summarizeAutomatically = on) }
     }

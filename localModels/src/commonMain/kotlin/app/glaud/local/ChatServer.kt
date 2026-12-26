@@ -6,7 +6,9 @@ import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
 import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -67,6 +69,13 @@ class ChatServer(
         }
     }
 
+    /** Counts exactly, but only the packaged server can do it: this is not part of the OpenAI API, and lies next to `/v1`. */
+    suspend fun countTokens(text: String): Int = withContext(Dispatchers.IO) {
+        val connection = connect("../tokenize")
+        send(connection, buildJsonObject { put("content", text) })
+        (Json.parseToJsonElement(body(connection))["tokens"] as? JsonArray)?.size ?: throw IOException("The model server cannot count")
+    }
+
     /** The models this server offers. */
     fun models(): List<String> = try {
         val connection = connect("models").apply { connectTimeout = minOf(connectTimeoutMs, 3_000); readTimeout = 10_000 }
@@ -79,7 +88,7 @@ class ChatServer(
     override fun close() = onClose()
 
     private fun connect(path: String): HttpURLConnection {
-        val connection = URI("$address/$path").toURL().openConnection() as HttpURLConnection
+        val connection = URI("$address/$path").normalize().toURL().openConnection() as HttpURLConnection
         connection.connectTimeout = connectTimeoutMs
         connection.readTimeout = 15 * 60_000 // a phone can take minutes to read a long lecture
         if (key.isNotEmpty()) connection.setRequestProperty("Authorization", "Bearer $key")

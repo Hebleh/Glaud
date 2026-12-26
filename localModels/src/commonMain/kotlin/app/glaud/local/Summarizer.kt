@@ -16,7 +16,7 @@ class Summarizer(private val model: LanguageModel) {
     private val inputTokens = model.contextTokens - PROMPT_TOKENS - ANSWER_TOKENS
 
     suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit = {}): String {
-        var pieces = split(transcriptLines(transcript, recording), inputTokens)
+        var pieces = pieces(transcriptLines(transcript, recording))
         if (transcript.segments.isEmpty() || pieces.isEmpty()) return "" // models make something up from pictures alone
         val calls = if (pieces.size == 1) 2 else pieces.size * 2 + 1
         var finished = 0
@@ -40,7 +40,7 @@ class Summarizer(private val model: LanguageModel) {
                 if (round == 0) tasks += tasksIn(ask(buildTasksPrompt(recording, piece), TASK_TOKENS))
                 "Part ${i + 1}:\n" + ask(buildPartPrompt(recording, piece, i + 1, pieces.size), PART_TOKENS)
             }
-            pieces = split(notes.flatMap { it.lines() }, inputTokens)
+            pieces = pieces(notes.flatMap { it.lines() })
             round++
         }
         val text = pieces.single()
@@ -48,6 +48,12 @@ class Summarizer(private val model: LanguageModel) {
         val summary = ask(if (round == 0) buildSummaryPrompt(recording, text) else buildCombinePrompt(recording, text), ANSWER_TOKENS)
         onProgress(1f)
         return plainFormulas(withPictures(withTasks(normalizeHeadings(summary), tasks, tasksHeading(recording.kind)), recording, transcript))
+    }
+
+    /** As few pieces as the model can read. A word takes up to twice as many tokens in some languages as in English, so the model counts. */
+    private suspend fun pieces(lines: List<String>): List<String> {
+        val text = lines.joinToString("\n")
+        return split(lines, (inputTokens.toLong() * estimateTokens(text) / model.count(text).coerceAtLeast(1)).toInt())
     }
 
     internal companion object {
@@ -61,24 +67,15 @@ class Summarizer(private val model: LanguageModel) {
         fun tasksIn(answer: String): List<String> = answer.lines().map { it.trim() }
             .filter { Regex("(?:[-*]|\\d+[.)]) .+").matches(it) }
             .map { "- [ ] " + it.replace(Regex("^(?:[-*]|\\d+[.)])\\s+(?:\\[[ xX]?]\\s*)?"), "") }
-            .filterNot { line ->
-                val body = line.removePrefix("- [ ] ")
-                NOTHING.matches(body) || IN_MEETING.containsMatchIn(body) || NOT_ASSIGNED.containsMatchIn(body)
-            }
-            .distinctBy(::taskKey)
+            .filterNot { NOTHING.matches(it.removePrefix("- [ ] ")) || DONE.containsMatchIn(it) }
+            .distinctBy { task -> task.replace(TIME, "").lowercase().filter(Char::isLetterOrDigit) } // the same one, mentioned again later
 
         /** How models say that there is nothing to list, although they were asked not to list that. */
         private val NOTHING = Regex("\\W*(?:none|nothing|n/a|no (?:\\w+ ){0,8}(?:mentioned|assigned|given|stated|discussed)\\b.*)\\W*", RegexOption.IGNORE_CASE)
-        private val IN_MEETING = Regex("\\(during (?:the )?(?:\\w+ ){0,2}meeting\\)", RegexOption.IGNORE_CASE)
-        private val NOT_ASSIGNED = Regex("\\((?:(?:suggested|discussed|mentioned),?(?: but)? )?not assigned\\)", RegexOption.IGNORE_CASE)
-        private val TRAILING_TIMESTAMP = Regex("\\s*\\(\\d{1,2}:\\d{2}(?::\\d{2})?\\)\\s*$")
 
-        private fun taskKey(task: String): String = task
-            .removePrefix("- [ ] ")
-            .replace(TRAILING_TIMESTAMP, "")
-            .lowercase()
-            .replace(Regex("[^a-z0-9]+"), " ")
-            .trim()
+        /** What was done in this meeting is no task any more. A next meeting still is one, so this has to be exact. */
+        private val DONE = Regex("\\(during (?:the|this|the first|the current) meeting\\)", RegexOption.IGNORE_CASE)
+        private val TIME = Regex("\\(\\d{1,2}:\\d{2}(?::\\d{2})?\\)\\s*$")
 
         /** Promotes top-level H1 headings (`# `) to H2 (`## `) outside fenced code blocks. */
         fun normalizeHeadings(summary: String): String {
@@ -117,8 +114,11 @@ class Summarizer(private val model: LanguageModel) {
             }
         }
 
-        /** Deliberately pessimistic: English averages four characters per token, timestamps and other languages fewer. */
-        fun estimateTokens(text: String) = (text.length * 10 + text.count { it.code >= 0x2E80 } * 20) / 34 + 1
+        /** For models that cannot count: what English takes, with some room. */
+        fun estimateTokens(text: String) = (text.length * 10 + text.count { it.code >= 0x2E80 } * 20) / 30 + 1
+
+        /** Room for [text] in every language Glaud can write. The hardest one, Maltese, has 2.1 characters per token. */
+        fun mostTokens(text: String) = maxOf(text.length / 2, estimateTokens(text))
 
         /** Packs whole lines into evenly sized pieces, so the last one is not a tiny leftover. */
         fun split(lines: List<String>, maxTokens: Int): List<String> {

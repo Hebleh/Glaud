@@ -15,8 +15,9 @@ import kotlinx.coroutines.runBlocking
 class SummarizerTest {
     private val recording = Recording("20260901-090000-abcd", "Biology 101", RecordingKind.Class, 1_756_700_000_000)
 
-    private class FakeModel(override val contextTokens: Int = 16_384, val tasks: String = "None") : LanguageModel {
+    private class FakeModel(override val contextTokens: Int = 16_384, val tasks: String = "None", val counted: ((String) -> Int)? = null) : LanguageModel {
         val prompts = ArrayList<String>()
+        override suspend fun count(text: String) = counted?.invoke(text) ?: super.count(text)
         override suspend fun generate(prompt: String, maxTokens: Int, onReading: (Float) -> Unit, onText: (String) -> Unit): String {
             prompts += prompt
             onReading(1f)
@@ -64,9 +65,6 @@ class SummarizerTest {
             2. Read chapter 7 (48:10)
             - [ ] Lab report, due Friday (14:05)
             - [ ] Agree on team roles (during the first meeting)
-            - [ ] Build a prototype (suggested, not assigned)
-            - [ ] Review budget (discussed but not assigned)
-            - [ ] Send slides (not assigned)
             - [ ] No specific homework or reading assignments were mentioned in the transcript
             * None.
             - No laptops in the exam (50:00)
@@ -75,6 +73,17 @@ class SummarizerTest {
             listOf("- [ ] Lab report, due Friday (12:30)", "- [ ] Read chapter 7 (48:10)", "- [ ] No laptops in the exam (50:00)"),
             Summarizer.tasksIn(answer),
         )
+    }
+
+    /** Losing a task is the worst mistake a summary can make. */
+    @Test
+    fun noTaskIsLost() {
+        val tasks = listOf(
+            "- [ ] Сдать лабораторную до пятницы (12:30)", "- [ ] Прочитать седьмую главу (48:10)", "- [ ] Διαβάστε το κεφάλαιο επτά",
+            "- [ ] Présenter le budget", "- [ ] Presenter une idée", // almost the same, but not quite
+            "- [ ] Anna: show the prototype (during the next meeting)", "- [ ] Send the slides (not assigned)",
+        )
+        assertEquals(tasks, Summarizer.tasksIn(tasks.joinToString("\n")))
     }
 
     @Test
@@ -129,7 +138,7 @@ class SummarizerTest {
             val progress = ArrayList<Float>()
             Summarizer(model).summarize(recording, lecture(180)) { progress += it }
             val parts = model.prompts.filter { "on this part only" in it }
-            assertTrue(parts.size in 3..20, "${parts.size} parts")
+            assertTrue(parts.size in 4..20, "${parts.size} parts")
             repeat(540) { n -> assertEquals(1, parts.count { "Sentence number $n." in it }, "sentence $n") }
             assertEquals(parts.size, model.prompts.count { "answer only: None" in it })
             assertTrue(model.prompts.all { it.length / 4 < contextTokens - Summarizer.ANSWER_TOKENS })
@@ -137,6 +146,24 @@ class SummarizerTest {
             assertEquals(progress.sorted(), progress)
             assertEquals(1f, progress.last())
         }
+    }
+
+    /** Czech takes more than half as many tokens again as English does. */
+    @Test
+    fun theModelDecidesHowMuchFits() = runBlocking {
+        val lecture = lecture(60) // 41,000 characters
+        fun pieces(model: FakeModel) = runBlocking { Summarizer(model).summarize(recording, lecture); model.prompts.count { "on this part only" in it } }
+        assertEquals(0, pieces(FakeModel(16_384, counted = { it.length / 4 })))
+        val czech = FakeModel(16_384, counted = { it.length * 10 / 24 })
+        assertEquals(2, pieces(czech))
+        assertTrue(czech.prompts.all { it.length * 10 / 24 < 16_384 - Summarizer.PART_TOKENS })
+    }
+
+    @Test
+    fun thereIsRoomForEveryLanguage() {
+        val maltese = "Ftakru li l-bidla totali fl-enerġija ħielsa tibqa' eżattament l-istess. ".repeat(50) // 2.1 characters per token
+        assertTrue(Summarizer.mostTokens(maltese) + Summarizer.PROMPT_TOKENS > maltese.length / 2.1)
+        assertTrue(Summarizer.mostTokens("能量".repeat(500)) >= 1_000)
     }
 
     @Test
@@ -157,5 +184,7 @@ class SummarizerTest {
         assertEquals("costs $5/lb or $6/lb", plainFormulas("costs $5/lb or $6/lb"))
         assertEquals("price is $5 - $10", plainFormulas("price is $5 - $10"))
         assertEquals("price is $5 ($10 in winter)", plainFormulas("price is $5 ($10 in winter)"))
+        for (prices in listOf("S$5-S$10", "HK$50/HK$60", "US$5 = S$7", "$5M-$10M", "$5-a-day", "5$ and 6$")) assertEquals(prices, plainFormulas(prices))
+        assertEquals("costs $5 if Q is 3, so P = 5", plainFormulas("costs $5 if \$Q\$ is 3, so \$P = 5\$"))
     }
 }

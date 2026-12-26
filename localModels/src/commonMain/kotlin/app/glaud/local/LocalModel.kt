@@ -22,7 +22,7 @@ class LocalModel(
     /** Extra arguments for the llama.cpp server. */
     val arguments: List<String> = emptyList(),
 ) {
-    /** Just enough for [textTokens], because context costs memory. */
+    /** Just enough for [textTokens], because context costs memory: all of it 0.7 GB more than the least with the 9B. */
     fun contextFor(textTokens: Int): Int = ((textTokens + 4_095) / 4_096 * 4_096).coerceIn(4_096, maxContextTokens)
 
     companion object {
@@ -61,6 +61,9 @@ class LocalModel(
             ),
             maxContextTokens = 24_576, REQUEST, SERVER_ARGS,
         )
+
+        /** Every current model, the best one first. */
+        val all = listOf(computer, phone)
 
         /** For a computer with [memoryBytes] of memory. The 9B model would not leave enough of 8 GB for anything else. */
         fun forComputer(memoryBytes: Long) = if (memoryBytes > 12_000_000_000) computer else phone

@@ -45,7 +45,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Taking photos | The phone's own camera app | The best pictures of a distant board, and a crash in it cannot reach the recording. |
 | What is kept of a picture | At most 2,560 points wide or high, without anything hidden in it, such as the place | Small enough to send anywhere, and still readable. |
 | Names | Asked for when something is shared without one. Earlier names are offered, those from the same time of the week first | Files are called after the recording, and the same class comes back every week. |
-| Local summaries | One model per device: Gemma 4 E4B on the phone, Ternary Bonsai 27B on computers | Tested against ten others, see [localModels](../localModels/README.md). |
+| Local summaries | Two models, and Glaud picks one: Qwen3.5 9B where there is enough memory and a chip that is fast enough, otherwise Qwen3.5 4B. Whichever is on the device is kept and used | Tested against ten others, see [localModels](../localModels/README.md). What a graphics driver reports can change from one start to the next, and must not cost a download of 5 GB. |
 | Local models are optional | A module of their own, which the app finds when it is first needed. The app also builds and works without it | Whatever goes wrong there cannot reach a recording or a transcript, and someone else can work on it separately. |
 | Structure | The base app is sorted into parts with a fixed order, and a part only uses the ones above it. `StructureTest` reads that order from [STRUCTURE.md](STRUCTURE.md) | Something new, or a fix, must not break anything else, and recording least of all. |
 | Order of work | Recordings, then the text, then speakers, then summaries. The text is saved before the speakers are added, and a phone gets it back from the computer right then | Whatever comes later may fail, get stuck or take long without holding up the text. |
@@ -75,7 +75,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Transcripts and speakers | Work on Windows, on a Mac and on a real phone, where 20 minutes became text in a minute and a half. The new way to tell speakers apart works on Windows and on a Mac, and has not run on a real phone yet |
 | Pictures and names | Work on a real phone, on a Mac and on Windows, during a recording and afterwards |
 | Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On a page made for that, Chrome and Edge on Windows get every file byte for byte, and so do Chrome and the engine of Safari on a Mac. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
-| Local summaries | Work on Windows. On the emulator the engine ran with a tiny model. On a Mac with 16 GB, a 29-minute lecture takes 6 minutes, but the memory gets tight. **Not tried on a phone** |
+| Local summaries | Work on Windows and on a Mac with 16 GB, where a 49-minute lecture takes about 3 minutes and the memory stays free. The engine also runs on the OnePlus 15, on the part of its chip made for such models, but has only answered one short question there. **No whole class has been summarized on a phone yet** |
 | Own models | Works with LM Studio on the PC, including loading and unloading |
 | Phone to computer | Works between a real phone and a Mac over a cable, also when the connection breaks in the middle, and between the emulator and the PC. **Not tried on real Wi-Fi or Tailscale** |
 | Relay | Works against a stand-in for Google, from the PC and the emulator, also when the connection keeps failing. **Not tried on Google itself** |
@@ -144,6 +144,6 @@ The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big on
 - **Laptop lid.** Closing it stops the sound. The gap is noted in the transcript. A MacBook turns its own microphone off even when an external screen keeps it awake.
 - **Calls through loudspeakers.** The microphone hears the other side as well, slightly late. Headphones avoid this.
 - **Six-hour limit.** Android allows background processing for six hours a day. Unfinished work continues when the app is opened.
-- **A PC without a graphics card** gets the same 27B model as other computers, which is slow there.
+- **A PC without a fast graphics card** gets the smaller summary model if the card reports less than 6 GB. Some chips inside a processor report shared memory instead and may get the larger one, which is slow there. Nobody has tried.
 - **Pictures** that were removed stay on a paired computer. The rest is in [PICTURES.md](PICTURES.md#known-limits).
 - **Consent.** Recording laws and school rules vary, and some places need everyone's agreement.

@@ -6,7 +6,9 @@ import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
 import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -36,6 +38,7 @@ class ChatServer(
     override val contextTokens: Int,
     private val options: Map<String, JsonElement> = emptyMap(),
     private val limitAnswers: Boolean = false,
+    private val connectTimeoutMs: Int = 5_000,
     private val onClose: () -> Unit = {},
 ) : LanguageModel {
     private val address = address.trim().trimEnd('/')
@@ -66,9 +69,16 @@ class ChatServer(
         }
     }
 
+    /** Counts exactly, but only the packaged server can do it: this is not part of the OpenAI API, and lies next to `/v1`. */
+    suspend fun countTokens(text: String): Int = withContext(Dispatchers.IO) {
+        val connection = connect("../tokenize")
+        send(connection, buildJsonObject { put("content", text) })
+        (Json.parseToJsonElement(body(connection))["tokens"] as? JsonArray)?.size ?: throw IOException("The model server cannot count")
+    }
+
     /** The models this server offers. */
     fun models(): List<String> = try {
-        val connection = connect("models").apply { connectTimeout = 3_000; readTimeout = 10_000 }
+        val connection = connect("models").apply { connectTimeout = minOf(connectTimeoutMs, 3_000); readTimeout = 10_000 }
         val reply = Json.parseToJsonElement(body(connection))
         (reply["data"] as? JsonArray).orEmpty().mapNotNull { it["id"].text }
     } catch (e: Exception) {
@@ -78,8 +88,8 @@ class ChatServer(
     override fun close() = onClose()
 
     private fun connect(path: String): HttpURLConnection {
-        val connection = URI("$address/$path").toURL().openConnection() as HttpURLConnection
-        connection.connectTimeout = 5_000
+        val connection = URI("$address/$path").normalize().toURL().openConnection() as HttpURLConnection
+        connection.connectTimeout = connectTimeoutMs
         connection.readTimeout = 15 * 60_000 // a phone can take minutes to read a long lecture
         if (key.isNotEmpty()) connection.setRequestProperty("Authorization", "Bearer $key")
         return connection
@@ -137,7 +147,11 @@ class ChatServer(
             promptTokens?.let {
                 if (it > 0 && it < prompt.length / 6) throw IOException("The model server only read part of the text. Give the model a longer context there.")
             }
-            return withoutThinking(text.toString()).trim().ifEmpty { throw IOException("The model gave no answer") }
+            val raw = text.toString()
+            if (raw.trimStart().startsWith("<think>") && "</think>" !in raw) {
+                throw IOException("The model stopped while thinking before writing an answer. Turn off thinking mode or give it a larger output limit.")
+            }
+            return withoutThinking(raw).trim().ifEmpty { throw IOException("The model gave no answer") }
         }
 
         /** Some servers leave the model's thinking in the answer. */

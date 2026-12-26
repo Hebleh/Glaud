@@ -43,93 +43,187 @@ A one-part summary takes two questions: first the tasks and deadlines, then the 
 
 ## The current choice
 
-| Device | Model | Download | Memory in use |
-|---|---|---|---|
-| Phone, or a computer with less than 12 GB of memory | Gemma 4 E4B, 4-bit | 4.2 GB | 5.3 GB |
-| Computer | Ternary Bonsai 27B, 2-bit | 7.7 GB | 9.7 GB |
+| Device | Model | Download |
+|---|---|---|
+| Phone (≤ 12 GB RAM, or without Hexagon NPU access), Mac (≤ 12 GB RAM), PC (≤ 12 GB RAM, or < 6 GB GPU VRAM) | Qwen3.5 4B, Q4_0 | 2.6 GB |
+| Phone (> 12 GB RAM with Hexagon NPU), Mac (> 12 GB RAM), PC (> 12 GB RAM with ≥ 6 GB GPU VRAM) | Qwen3.5 9B, Q4_0 | 5.4 GB |
 
-There is one per device on purpose, so nobody has to choose.
+Both models are Apache 2.0, run on `llama.cpp` `b13712` with `-fa on -ctk q8_0 -ctv q8_0`, `temperature = 0.3`, `top_p = 0.9`, `top_k = 20`, `min_p = 0`, and `enable_thinking: false`.
 
-- **Computer:** of everything that fits in 16 GB, the 27B made the fewest wrong statements in the summaries that were read. It needs a graphics card or an Apple chip. On a processor alone it takes very long.
-- **Phone:** the 9B ternary model scores higher, but reads about five times slower on a processor. On classes alone the two are level.
+Selection is automatic via `LocalModel.choose` in `LocalModel.kt` and `LlamaServer.probeHardware` in `LlamaServer.kt`. It only happens when the settings offer a download:
+
+- **A model that is already on the device stays and is used**, also half a download, whatever the hardware reports today.
+- **Asking the engine for its devices can take long.** On a Mac that had not used it for a while it took 5.6 seconds, and 0.05 seconds after that. So it runs in the background, and never while the app starts.
+
+What runs where:
+
+- **Android (Snapdragon build):** probes `llama-server --list-devices` (setting `LD_LIBRARY_PATH` system-first with `/system/lib64:/vendor/lib64` and `ADSP_LIBRARY_PATH` so vendor `libc++` does not shadow system `libc++`). Runs `HTP0 -ngl 99 --fit off` → `GPUOpenCL -ngl 99 --fit off` → `--device none`. `--fit off` is required because `llama-server` enables `--fit` by default, and `HTP0` reports `0 MiB` free memory.
+- **Desktop:** uses the default GPU, falling back to `--device none` if it fails or crashes.
+- **Own server:** LM Studio, Ollama, llama.cpp or vLLM on ports `1234`, `11434`, `8080`, `8000` (or any OpenAI-compatible API address).
+
+`Summarizer.kt` keeps `buildSummaryPrompt` for the summary call (preserving the shared transcript prefix so call #2 reuses the KV cache), promotes stray H1 headings (`# `) to H2 (`## `) outside code blocks, leaves out tasks that were done during the meeting, removes duplicates, and converts LaTeX math to plain symbols via `Formulas.kt`. When in doubt it keeps a task, because losing one is the worst mistake a summary can make.
+
+**How much text fits** is counted by the engine itself, because languages differ a lot. With Qwen3.5, transcript lines have 3.5 characters per token in English, 3.3 in German, 2.4 in Czech and 2.1 in Maltese. A fixed estimate for English made the engine refuse an hour of Czech. Servers of your own cannot count, so there the estimate for English still applies, and other languages may need a longer context than the text suggests.
 
 ## Results
 
-Three public recordings, summarized three times each with the app's own code. The numbers are how many facts from a hand-written list the summary contains. Runs of the same model differ by up to 3 facts, so small differences mean nothing.
+### Phase 2 — Verified via `:localModels:evaluate` (current code)
+
+Three public recordings (MIT 7.016 F18 lecture 5, MIT 14.01 F18 lecture 11, AMI ES2004a meeting), three runs each with the app's own `Summarizer` and `Formulas` code on `llama.cpp` `b13712` (idle RTX 3090, `Vulkan1`, `-fa on -ctk q8_0 -ctv q8_0`, 0 anti-fact mistakes on both models):
+
+| Model | Download | Biology class (20) | Economics class (19) | Meeting (14) | 3-run mean |
+|---|---:|---|---|---|---:|
+| **Qwen3.5 9B, Q4_0** | 5.4 GB | 17, 18, 18 (17.7) | 15, 17, 16 (16.0) | 12, 13, 13 (12.7) | **46.3 / 53 (87.4%)** |
+| **Qwen3.5 4B, Q4_0** | 2.6 GB | 19, 18, 18 (18.3) | 13, 16, 16 (15.0) | 11, 11, 13 (11.7) | **45.0 / 53 (84.9%)** |
+
+All 18 runs had `0` H1 headings and `0` in-meeting action-item noise; 17 of 18 runs had `0` leftover `$...$` LaTeX fragments (one 9B economics run left `$P(Q)$` and `$P < Average Variable Cost (AVC)$`).
+
+> Note: an earlier draft of `localModels` added `presence_penalty = 0.1`, `min_p = 0.05`, and extra negative rules in `buildTasksPrompt`, which regressed 9B to 83.6% and 4B to 79.9% (with 1 anti-fact) and truncated 9B's meeting task list. Reverting those restored 87.4% / 84.9% with 0 anti-facts.
+
+### Phase 1 — Candidate Comparison (`llama.cpp` `b13712`, RTX 3090 `Vulkan1`, `-fa on -ctk q8_0 -ctv q8_0`)
+
+1-pass scores across the same three recordings:
+
+| Model | File | Bio (20) | Econ (19) | Meet (14) | Total (53) | Avg |
+|---|---:|---:|---:|---:|---:|---:|
+| **Qwen3.5 4B, Q4_0** | 2.41 GB | 18 | 17 | 13 | 48 | 90.6% |
+| Qwen3.6 35B-A3B, UD-Q4_K_M *(ceiling)* | 20.61 GB | 19 | 15 | 13 | 47 | 88.7% |
+| **Qwen3.5 9B, Q4_0** | 5.01 GB | 17 | 17 | 10 | 44 | 83.0% |
+| Ternary Bonsai 2.5 27B, Q2_0 *(previous desktop)* | 7.15 GB | 17 | 15 | 12 | 44 | 83.0% |
+| Gemma 4 12B QAT, Q4_0 | 6.50 GB | 17 | 15 | 10 | 42 | 79.2% |
+| NVIDIA Nemotron 3.5 Bolt E4B, UD-Q4_K_XL | 4.71 GB | 17 | 15 | 10 | 42 | 79.2% |
+| Gemma 4 26B-A4B QAT, UD-Q4_K_XL *(ceiling)* | 13.27 GB | 16 | 14 | 12 | 42 | 79.2% |
+| Ternary Bonsai 2 4B, Q2_0 | 1.13 GB | 12 | 17 | 9 | 38 | 71.7% |
+| Gemma 4 E4B QAT, UD-Q4_K_XL *(previous phone)* | 3.93 GB | 15 | 14 | 8 | 37 | 69.8% |
+| Gemma 4 E4B, Q4_0 | 4.50 GB | 13 | 15 | 7 | 35 | 66.0% |
+| Ternary Bonsai 2 9B, Q2_0 | 2.38 GB | 12 | 13 | 7 | 32 | 60.4% |
+
+3-run verification of the top five contenders (9 runs each, 0 anti-facts):
+
+| Model | Bio (20) | Econ (19) | Meet (14) | 3-run mean |
+|---|---:|---:|---:|---:|
+| **Qwen3.5 9B, Q4_0** | 17.3 | 16.7 | 12.3 | **46.3 / 53 (87.4%)** |
+| **Qwen3.5 4B, Q4_0** | 17.7 | 15.3 | 12.7 | **45.7 / 53 (86.2%)** |
+| Ternary Bonsai 2.5 27B, Q2_0 | 17.7 | 15.0 | 12.0 | 44.7 / 53 (84.3%) |
+| Gemma 4 12B QAT, Q4_0 | 15.7 | 14.3 | 11.0 | 41.0 / 53 (77.4%) |
+| NVIDIA Nemotron 3.5 Bolt E4B | 17.0 | 14.7 | 7.7 | 39.3 / 53 (74.2%) |
+
+Eliminated variants in `b13712`:
+
+- **Ternary Bonsai 2.5 27B `PTQ1_0`:** lacks Vulkan shaders and Hexagon HTP kernels (spilled to CPU / timed out).
+- **Ternary Bonsai 2.5 27B `Q2_0-mtp`:** identical decode speed to non-MTP (`59.9 / 62.1` vs `59.7 / 62.3 t/s`) at +220 MB.
+- **Qwen3.8 27B `UD-IQ2_XS`:** fell back to CPU on Vulkan `b13712`.
+- **Thinking mode (`--reasoning-budget 512`):** slower and worse (triggered an anti-fact error on 9B and 14-item task spam on 4B). Passing `reasoning_budget` in JSON is ignored by `b13712`.
+
+### Earlier baseline (`llama.cpp` `b13368`, pre-upgrade)
 
 | Model | Size | Biology class (20) | Economics class (19) | Meeting (14) | Average |
 |---|---|---|---|---|---|
 | Qwen3.6 35B-A3B, 4-bit | 22.1 GB | 19, 20, 19 | 15, 16, 14 | 14, 13, 14 | 91% |
 | Ternary Bonsai 9B, maker's settings | 2.6 GB | 18, 17, 14 | 14, 14, 14 | 13, 12, 13 | 83% |
-| **Ternary Bonsai 27B, temperature 0.3** | 7.7 GB | 17, 18, 17 | 14, 15, 12 | 12, 13 | 83% |
-| Ternary Bonsai 4B, temperature 0.3 | 1.2 GB | 13, 11, 17 | 16, 16, 16 | 12, 13, 13 | 81% |
-| Ternary Bonsai 27B, maker's settings | 7.7 GB | 16, 17, 18 | 16, 14, 13 | 11, 11, 12 | 80% |
-| Gemma 4 26B-A4B, 4-bit | 14.2 GB | 18, 16, 15 | 14, 12, 13 | 12, 13, 13 | 80% |
-| Ternary Bonsai 9B, temperature 0.3 | 2.6 GB | 16, 15, 17 | 17, 13, 15 | 10, 11, 11 | 78% |
-| Gemma 4 12B, 4-bit | 7.0 GB | 16, 16, 15 | 16, 14, 16 | 10, 12, 9 | 78% |
-| **Gemma 4 E4B, 4-bit** | 4.2 GB | 15, 15, 13 | 14, 16, 16 | 8, 9, 6 | 69% |
-| Gemma 4 E2B, 4-bit | 2.6 GB | 10, 14, 10 | 10, 13, 11 | 10, 10, 10 | 63% |
-| Gemma 4 E4B, 2-bit | 3.2 GB | 4, 3, 5 | 5, 8, 5 | 5, 5, 3 | 28% |
+| Ternary Bonsai 27B, temperature 0.3 | 7.7 GB | 17, 18, 17 | 14, 15, 12 | 12, 13 | 83% |
+| Gemma 4 E4B, 4-bit | 4.2 GB | 15, 15, 13 | 14, 16, 16 | 8, 9, 6 | 69% |
 | Gemma 4 E2B, 2-bit | 2.2 GB | 4, 4, 3 | 4, 3, 2 | 2, 2, 2 | 16% |
 
-For comparison, a 31B model at 5 bits on a PC's own server found all 20 biology facts.
+### Speed & Memory
 
-**The list does not catch wrong statements.** One or two summaries per model were read against the transcript:
+**Flash attention + Q8 KV cache (`-fa on -ctk q8_0 -ctv q8_0`, RTX 3080 Ti, `ctx = 24,576`, Bonsai 27B):** cut VRAM by `498 MiB`, peak RSS by `553 MiB`, sped up meeting prefill `2.86×` (`142.0 → 406.6 t/s`, `41.3 → 24.9 s`), and turned a `>7 min` stall on the 12K economics class into `87.7 s`. Prompt-prefix KV cache reuse hits `87–96%` on call #2 for Qwen3.5 and Bonsai (`95–98%` for Gemma 4).
 
-- **27B:** accurate, with one slip, which mixed up activation energy and ΔG.
-- **12B:** nearly as good. One wrong formula, and a guessed deadline.
-- **9B:** small errors, such as an example told backwards and a guessed deadline.
-- **E4B:** long and mostly right, but copies misheard words, such as "hexagonic".
-- **4B:** garbles the task list and invents details, despite its score.
-- **2-bit Gemma:** unusable. Much of the content is made up.
+**Desktop (Ryzen 9 5900XT, RTX 3090 `Vulkan1` / CPU-4T):**
 
-Afterwards the question about tasks was reworded, because every model filled the list with things like "change the slide". With the final wording, one run each:
+| Where | Model | Reads (t/s) | Writes (t/s) | Bio wall |
+|---|---|---:|---:|---:|
+| RTX 3090, `Vulkan1` | **Qwen3.5 9B, Q4_0** | 3,687 | 104 | 16–18 s |
+| RTX 3090, `Vulkan1` | **Qwen3.5 4B, Q4_0** | 5,090 | 144 | 10–13 s |
+| CPU, 4 threads (`-p 1024 -n 128`) | **Qwen3.5 4B, Q4_0** | 31.7 | 6.45 | — |
+| CPU, 4 threads (`-p 1024 -n 128`) | Gemma 4 E4B, Q4_K_XL | 48.2 | 5.65 | — |
+| CPU, 4 threads (`-p 1024 -n 128`) | **Qwen3.5 9B, Q4_0** | 17.1 | 3.34 | — |
 
-| Model | Biology class (20) | Economics class (19) | Meeting (14) |
-|---|---|---|---|
-| Ternary Bonsai 27B, on a graphics card | 17 | 15 | 14 |
-| Gemma 4 E4B, on four processor cores | 14 | 16 | 11 |
+**OnePlus 15 (`CPH2747`, `SM8850`, 16 GB RAM, Adreno 840 + Hexagon v81, `llama.cpp` `b13712`):**
 
-### Speed
+`llama-bench` (`pp2048/tg128` on `HTP0`, `pp512/tg64` on OpenCL/CPU):
 
-Reading speed matters most: a 50-minute class is about 10,400 tokens to read and 1,300 to write.
+| Model | `HTP0` | `GPUOpenCL` | `CPU-t6` | `CPU-t4` |
+|---|---:|---:|---:|---:|
+| **Qwen3.5 4B, Q4_0** | **3,741 / 24.93** | 445 / 19.28 | 58.1 / 14.55 | 45.1 / 10.46 |
+| **Qwen3.5 9B, Q4_0** | **2,464 / 13.88** | 196 / 10.76 | 30.1 / 8.89 | 20.6 / 5.96 |
+| Gemma 4 E4B, Q4_K_XL | 4,485 / 24.59 | 793 / 11.93 | 121.8 / 18.92 | 80.3 / 14.55 |
+| Ternary Bonsai 2.5 27B, Q2_0 | 508 / 8.42 | 38.8 / 5.61 | timeout | timeout |
 
-| Where | Model | Reads per second | Writes per second |
-|---|---|---|---|
-| Four cores of a Ryzen 9 5900XT | E2B, 4-bit | 308 tokens | 27 |
-| | E4B, 4-bit | 82 | 14 |
-| | Ternary 4B | 29 | 19 |
-| | Ternary 9B | 16 | 11 |
-| An Apple laptop, through LM Studio | E4B | 220 | not measured |
-| MacBook Air, M3, 16 GB | **Ternary 27B** | 46 | 10 |
+End-to-end `llama-server` on OnePlus 15 via `adb shell` (`ctx = 16,384`, 1,853-token biology excerpt):
 
-With an RTX 3090 and a 3080 Ti, the 27B summarizes a class in 26 to 39 seconds.
+| Model | Flags | Startup | Reads (t/s) | Writes (t/s) | Peak RSS | Temp |
+|---|---|---:|---:|---:|---:|---|
+| Qwen3.5 4B, Q4_0 | `--device HTP0` *(default `--fit on`)* | 21.1 s | 35.9 | 7.8 | 3,039 MB | 39.2 → 39.4 °C |
+| **Qwen3.5 4B, Q4_0** | **`--device HTP0 -ngl 99 --fit off -fa on -ctk q8_0 -ctv q8_0`** | **5.1 s** | **2,705** | **23.9** | **631 MB** | **38.0 → 38.0 °C** |
+| **Qwen3.5 9B, Q4_0** | **`--device HTP0 -ngl 99 --fit off -fa on -ctk q8_0 -ctv q8_0`** | **13.2 s** | **1,552** | **13.1** | **935 MB** | **36.8 → 36.7 °C** |
 
-**Nothing has been measured on a phone.** On the MacBook Air, the 27B summarized a 29-minute lecture in 5 minutes and 46 seconds, so a 50-minute class should take 7 to 8. Its memory filled up to the yellow level in Activity Monitor, and 3 GB of other programs moved to the disk. A recording that ran at the same time lost nothing.
+Inside Android's `untrusted_app` sandbox (`PhoneTest`, `app.glaud.local.test`, `Qwen3.5 9B Q4_0`), `fastrpc_apps_user` automatically routed through the `dsp-manager` HAL (`domain 3`): `probeHardware` reported `hasHtp=true, hasOpenCl=true`, the default chain loaded in `9,320 ms` and answered in `848 ms`, and explicit `HTP0` loaded in `7,194 ms` and answered in `839 ms`.
+
+**MacBook Air M3 (16 GB, macOS 26.6.2, `llama.cpp` `b13712`, Metal `MTL0`):**
+
+`llama-server --list-devices` reports `MTL0: Apple M3 (12124 MiB, 12123 MiB free)` and `BLAS: Accelerate (0 MiB, 0 MiB free)`. `LlamaServer.parseDevices` detects `hasMetal=true` and `LocalModel.choose` selects **Qwen3.5 9B**.
+
+Verified via `:localModels:evaluate` on the same three public recordings (3 runs each, 0 anti-facts, `h1=0` and `inMeet=0` across all 18 runs; MIT 7.016 Bio `49m 19s`, MIT 14.01 Econ `50m 33s`, AMI ES2004a Meet `17m 29s`, freshly transcribed on M3 via `:shared:evaluate`):
+
+| Model | Bio (20) | Econ (19) | Meet (14) | 3-run mean | Mean wall (Bio / Econ / Meet) |
+|---|---|---|---:|---:|---|
+| **Qwen3.5 9B, Q4_0** | 17, 18, 18 (17.7) | 15, 16, 15 (15.3) | 11, 13, 12 (12.0) | **45.0 / 53 (84.9%)** | **189 s / 231 s / 76 s** |
+| **Qwen3.5 4B, Q4_0** | 14, 18, 17 (16.3) | 17, 17, 17 (17.0) | 10, 11, 12 (11.0) | **44.3 / 53 (83.6%)** | **96 s / 124 s / 39 s** |
+
+*(Before the `Formulas.kt` `|` edge fix, 1 of 9 Qwen3.5 9B runs left `$|E| < 1$` and 2 of 9 Qwen3.5 4B Econ runs left `$|E| > 1$`/`$|E| < 1$`/`$= -1 / |E|$`; run 3's 2 `$` matches were real dollar prices `$4`/`$16`. `Formulas.kt` now handles `|`-bounded expressions. Spot-reading Qwen3.5 9B found accurate biology/meeting summaries; 4B missed "problem set due at three" in one Bio run and "next meeting in half an hour" in all three Meet runs.)*
+
+Direct `llama-server` throughput and memory telemetry on the 49m 19s Biology prompt (`10,358` tokens, `ctx = 24,576`, `-fa on -ctk q8_0 -ctv q8_0`, idle Gradle daemon, 72% system RAM free before launch, `95.0%` KV cache reuse on call #2 for all three):
+
+| Model | Startup | Reads (t/s) | Writes (t/s) | Bio wall | `MTL0` / Host | Peak RSS | Pressure | Swap delta |
+|---|---:|---:|---:|---:|---|---:|---|---:|
+| **Qwen3.5 9B, Q4_0** | **0.89 s** *(warm)* | **154.5** | **14.93** | **173.5 s (2m 54s)** | 5.47 GB / 0.64 GB | **5.91 GB** | **`green`** | **0 MB** *(−8 MB)* |
+| **Qwen3.5 4B, Q4_0** | **2.12 s** | **268.0** | **24.66** | **110.7 s (1m 51s)** | — | **3.16 GB** | **`green`** | **0 MB** *(−8 MB)* |
+| Ternary Bonsai 2.5 27B, Q2_0 | 6.17 s | 38.7 | 7.39 | 485.3 s (8m 05s) | — | 7.85 GB | `yellow` | +111.6 MB |
+
+*(When Safari, Claude, Antigravity, and a Gradle daemon were simultaneously using memory against a `1.47 GB` swap baseline, a cold Qwen3.5 9B load took `9.49 s` and briefly spiked to `red` pressure / `+2.2 GB` swap; Qwen3.5 4B stayed `green` with `+0.2 MB`. Killing `llama-server` mid-generation stopped it in `75.4 ms` with zero orphan processes.)*
+
+### Late-2026 Model Exploration on M3 (`llama.cpp` `b13712`, Metal `MTL0`)
+
+Beyond Qwen3.5, seven newer/ultra-quantized/MoE candidates were probed and evaluated (1 pass each across the same Bio/Econ/Meet prompts, `ctx = 24,576`, `-fa on -ctk q8_0 -ctv q8_0`). `b13712` macOS ARM64 includes Metal kernels for `Q1_0`, `TQ1_0`, `IQ1_S/M`, `IQ2_XXS/XS/S`, `IQ3_XXS`, `Q2_0`, `Q4_0` (not `PQ2_0`), and architectures including `qwen4exp`, `inkling2_loop`, `lfm2moe`, `granite_hybrid`, `glm4_moe`, and `muse_glimmer`.
+
+| Model | License | File | Bio / Econ / Meet | Total (53) | Bio pp / tg (t/s) | Bio wall | Peak RSS | Pressure / Swap Δ | Notes |
+|---|---|---:|---|---:|---:|---:|---:|---|---|
+| **Muse Glimmer 1.5 30B, `GSQ-RCO-7950M`** | Apache 2.0 | 7.95 GB | 19 / 18 / 12 | **49 (92.5%)** | 38.0 / 5.09 | 523 s | 8.13 GB | `green` / 0 MB | Needs `--reasoning-budget 0` (`--reasoning off` still reasoned). Tiny **`0.23 GB` KV** (`ctx=24,576`), `dollar=0` raw (3/3), great Econ derivation; 1 Bio phrasing slip & **3.0× slower** than Qwen3.5 9B. |
+| Muse Glimmer 1.5 30B, `GSQ-RCO-7950M` + `dflash Q4_0` | Apache 2.0 | 9.52 GB | 18 / — / 13 | — | 30.5 / 5.89 | 532 s | 9.37 GB | `yellow` / +41 MB | Slight decode gain (`+0.8 t/s`) offset by slower prefill (`−7.5 t/s`); net Bio wall time slightly worse. |
+| **Muse Glimmer 1.5 30B, `UD-IQ2_XXS`** | Apache 2.0 | 10.74 GB | **20** / 18 / 11 | **49 (92.5%)** | 29.6 / 4.05 | 685 s | 10.47 GB | `yellow` / +174 MB | Needs `--reasoning-budget 0`. Best Bio summary read (`20/20`, 0 raw LaTeX across all 3 runs; 1 `$` match was `$4`/`$16`), **3.9× slower** than Qwen3.5 9B (`MTL0=10.54 GB`). |
+| **Qwen3.8 27B, `UD-IQ2_XS`** | Apache 2.0 | 7.63 GB | 19 / 16 / 13 | **48 (90.6%)** | 27.8 / 4.00 | 732 s | 9.23 GB | `green` / 0 MB | Cleanest Bio summary read; **4.2× slower** than Qwen3.5 9B on M3 and fell back to CPU on Vulkan `b13712`. |
+| Granite 4.2 8B, `Q4_K_M` | Apache 2.0 | 5.35 GB | 18 / 17 / 14 | 49 (92.5%)* | 101.6 / 10.16 | 301 s | 7.26 GB | `yellow` / +1.40 GB | *Inflated by task spam (13–16 items, hit 500-tok cap on Bio & Meet); factual error ("A/B/AB cannot receive O blood"); 4.4× larger KV cache (`2.14 GB` vs `0.48 GB`). |
+| **Gemma 4 26B-A4B, `UD-IQ2_XXS`** | Apache 2.0 | 9.92 GB | 17 / 15 / 13 | **45 (84.9%)** | **227.5 / 9.95** *(16.8 Econ, 21.4 Meet)* | **125 s** | 8.41 GB | `yellow` / +1.26 GB | Fastest clean 2-bit MoE (1.4–2.2× faster than Qwen3.5 9B), accurate and concise (527–553 words), but `MTL0` takes `10.56 GB` (only `2.16 GB` free). |
+| Bonsai 27B, `Q1_0` | Apache 2.0 | 3.80 GB | 11 / 14 / 12 | 37 (69.8%) | 45.2 / 11.14 | 312 s | 5.62 GB | `green` / 0 MB | Full Metal offload (`4.87 GB` GPU), but terse (448–543 words) and far less accurate than Qwen3.5 9B. |
+| GLM-4.7-Flash, `UD-TQ1_0` | MIT | 8.33 GB | 10 / 9 / 5 | 24 (45.3%) | 74.0 / 7.31 | 286 s | 9.37 GB | `green` / 0 MB | `TQ1_0` runs on Metal, but 1.56 bpw collapses quality and hits the 500-token task cap on all 3 calls. |
+| LFM2.5 24B-A2B, `UD-IQ3_XXS` | `lfm1.0` | 8.96 GB | 0 / 0 / 0 | 0 | **385.3 / 29.42** | 128 s | 9.17 GB | `green` / 0 MB | Fastest overall (`0.27 GB` KV), **but ignored both `enable_thinking: false` and `--reasoning off`**, writing 100% into `reasoning_content` (`content=""`). |
+| Inkling-2-Mini, `UD-IQ2_XXS` | Apache 2.0 | 8.49 GB | timeout | — | — | >600 s | 9.76 GB | `green` / 0 MB | BLAS outer-product fallback warning; timed out on Bio and Meet even with `--reasoning off`. |
+| Ternary Bonsai 2.5 27B, `PTQ1_0` | Apache 2.0 | 5.99 GB | probe fail | — | 0.27 / 0.07 | — | 5.93 GB | `green` / 0 MB | Put `5.88 GB` on Host CPU (`83.5 s` for `"ready"`). |
+
+Also checked as non-fits on 16 GB unified memory: **Qwen4-35B-A3B** (`≥ 21.27 GB` even at `UD-IQ1_S` due to a fixed `11.52 GB` Engram shard) and **NVIDIA Nemotron 3.5 Lightning 30B-A3B** (`≥ 18.90 GB`).
+
+**Takeaway:** `LocalModel.kt` remains on **Qwen3.5 9B / 4B** for now because it is the best cross-platform balance of accuracy, speed, memory headroom (`green` / 0 MB swap), KV cache efficiency (`0.48 GB`), Apache 2.0 licensing, and Vulkan/Metal/Hexagon parity. **Muse Glimmer 1.5 30B `GSQ-RCO-7950M`** (`49/53`, `green`, `0.23 GB` KV, `--reasoning-budget 0`, 3× slower), **Gemma 4 26B-A4B `UD-IQ2_XXS`** (fast MoE, tight RAM), and **Qwen3.8 27B `UD-IQ2_XS`** (`48/53`, 4.2× slower / Vulkan CPU fallback) are the top candidates for an optional desktop/Mac-only tier.
 
 ### BigMoeOnEdge
 
-[BigMoeOnEdge](https://github.com/Helldez/BigMoeOnEdge) runs models larger than the memory by reading the needed parts from storage. It would bring the best model in the table, the 35B, to a phone. Version 0.59.0 with a 4.3 GB cache, on eight cores of the PC:
+[BigMoeOnEdge](https://github.com/Helldez/BigMoeOnEdge) `v0.59.0` (Apache 2.0) streams MoE experts from storage so a 20.6 GiB `Qwen3.6 35B-A3B` fits in less RAM. On a 16 GB laptop simulation (`--cache-mb 6000 --overlap -t 4`, 5K-token biology prompt + 256 output tokens, RTX 3090 prefill + CPU-4T decode):
 
-- It read the class in 144 seconds (72 tokens a second) and wrote 4 tokens a second, so about 8 minutes in all.
-- It used 10 GB of memory and read 31 GB from the drive for the one class.
-- Its makers report 5 to 6 tokens a second for writing on a 12 GB phone.
+- Wall time: `204.1 s` (`282.2 ms/tok`, ~3.5 t/s decode ceiling), `87%` expert cache hit rate.
+- Flash read: `4,129.5 MiB` during decode alone (plus streaming reads during prefill).
 
-It is not used because it needs a 21 GB download, a second engine, and heavy reading from the phone's storage for every class. It is worth another look for work done overnight on a charger.
+It is not used as the default because `Qwen3.5 9B` (5.4 GB) comes within ~1% of 35B's quality with zero flash streaming and ~10× faster speeds.
 
 ## What to try next
 
-In order of what it is likely to bring:
-
-1. **Measure on the real phone.** Everything about the phone's choice rests on a PC's processor.
-2. **Use the phone's graphics or AI chip.** llama.cpp publishes a Snapdragon build with both. If the ternary 9B reads fast there, it should replace E4B.
-3. **Use the 27B on a Mac with 16 GB in daily life.** It works, but the memory is tight. If other apps get slow meanwhile, the ternary 9B needs 3.7 GB.
-4. **Better questions.** The task list and misheard words are the weakest parts. `Prompts.kt` is only for local models. `SummaryPrompt.kt` in the base app also changes what chat apps get, so check both.
-5. **Choose by graphics memory on Windows.** A PC without a graphics card gets the 27B too, which is slow there.
+1. **Test `GPUOpenCL` fallback on a non-Hexagon phone** (or an Android device where the FastRPC HAL is restricted).
+2. **Per-course word lists** to fix misheard proper nouns (like "Cima" heard as "SEMA") where text context alone gives no clue.
+3. **Optional desktop/Mac-only tier evaluation:** consider Gemma 4 26B-A4B `UD-IQ2_XXS` (fast MoE, tight on 16 GB) or Qwen3.8 27B `UD-IQ2_XS` (90.6% quality once Vulkan/Metal speed improves).
+4. **Optional overnight MoE mode** (BigMoeOnEdge) only if users ask for a plugged-in, >20 GB tier.
 
 ### Measuring on a phone
 
-This installs a separate test app, so it is safe on a phone with real recordings. It runs the engine exactly as Glaud does, and writes the speed to the log:
+This installs a separate test app (`app.glaud.local.test`), so it is safe on a phone with real recordings. It runs the engine exactly as Glaud does, and writes the speed to the log:
 
 ```powershell
 .\gradlew.bat :localModels:assembleAndroidDeviceTest
@@ -139,18 +233,16 @@ adb shell am instrument -w -e model /data/local/tmp/model.gguf app.glaud.local.t
 adb logcat -d -s GlaudTest
 ```
 
-To compare the processor with the phone's other chips, unpack `llama-b13368-bin-android-arm64-snapdragon.tar.gz` from the [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b13368), then:
+To compare the processor with the phone's other chips, unpack `llama-b13712-bin-android-arm64-snapdragon.tar.gz` from the [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b13712), then:
 
 ```powershell
-adb push llama-b13368 /data/local/tmp/llama
+adb push llama-b13712 /data/local/tmp/llama
 adb push model.gguf /data/local/tmp/model.gguf
 adb shell "cd /data/local/tmp/llama && chmod +x llama-bench && LD_LIBRARY_PATH=. ADSP_LIBRARY_PATH=. ./llama-bench -m ../model.gguf --list-devices"
 adb shell "cd /data/local/tmp/llama && LD_LIBRARY_PATH=. ADSP_LIBRARY_PATH=. ./llama-bench -m ../model.gguf -dev none -t 4 -p 2048 -n 64"
 ```
 
-Then replace `none` with each device from the list. Run every test twice, because phones slow down when they get warm. Delete both from `/data/local/tmp` afterwards.
-
-To package that build, change the `android` entry in `llama/build.gradle.kts`. The app also has to declare `libOpenCL.so` and `libcdsprpc.so` with `<uses-native-library android:required="false">`. If the chip fails, `LlamaServer` already starts again on the processor.
+Then replace `none` with each device from the list (e.g. `HTP0`, `GPUOpenCL`). Run every test twice, because phones slow down when they get warm. Delete both from `/data/local/tmp` afterwards.
 
 ### Trying another model
 

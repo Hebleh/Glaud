@@ -136,13 +136,13 @@ The code is in `native/capture`, and in `ComputerAudio.kt`.
 
 This is a convenience, because the chat apps can summarize too. Do not spend long here.
 
-- [ ] **Memory.** Download the summary model in the settings (7.7 GB) and record a class with your usual apps open. The summary starts by itself after the transcript, and needs 9.7 GB. On a Mac with 16 GB that works, but it is tight. If the Mac gets slow, turn off **Summarize automatically after transcribing**, or switch Macs like this to the smaller Ternary Bonsai 9B, which needs 3.7 GB. The choice is made by `forComputer` in `LocalModel.kt`, and [localModels](../localModels/README.md) has the results of both.
+- [ ] **Memory.** Download the summary model in the settings (5.4 GB, or 2.6 GB on a Mac with 8 GB of memory) and record a class with your usual apps open. The summary starts by itself after the transcript, and needs about 6 GB. On a Mac with 16 GB, macOS stayed at the green level when little else was open, and turned red for a moment with many apps open. If that bothers you, turn off **Summarize automatically after transcribing**. The choice of the model is made by `choose` in `LocalModel.kt`, and [localModels](../localModels/README.md) has the results.
 - [ ] **Your own models**, if LM Studio or Ollama runs on the Mac: **Find on this computer** lists them.
 
 If the model does not start, run the engine by hand to see why:
 
 ```bash
-"$(find /Applications/Glaud.app -name llama-server)" -m ~/Glaud/models/summary/ternary-bonsai-2.5-27b.gguf -c 16384 --port 8123
+"$(find /Applications/Glaud.app -name llama-server)" -m ~/Glaud/models/summary/qwen3.5-9b-q4_0.gguf -c 16384 -fa on -ctk q8_0 -ctv q8_0 --port 8123
 ```
 
 ## 9. Phone, PC and other networks
@@ -333,4 +333,4 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 | **Installer** for other Macs | Contains the tested app. Nobody has installed it by hand yet |
 | **Icon in the menu bar** | There, to the right of the notch, with 13 icons in the menu bar |
 | **Menus** | **Settings** and **Window**, **Close** work while recording. Nobody has pressed the shortcut keys yet |
-| **Summaries** | The 29-minute lecture took under 6 minutes, and the summary has 19 of the 20 points on a checklist. Misheard names are still wrong in it, such as "steric acid". Meanwhile the memory was tight: macOS showed the yellow level all the time and moved 3 GB of other programs to the disk. A recording that starts stops the model within 10 ms, and it leaves nothing behind when Glaud is quit or killed. Afterwards the summary starts over by itself |
+| **Summaries** | With Qwen3.5 9B, a real biology lecture of 49 minutes took about 3 minutes when nothing else was running, and the summary has 17 to 18 of the 20 points on a checklist. The engine takes 5.9 GB, and macOS stayed at the green level. **It does get in the way of a game:** while one was running, reading a lecture of 45 minutes alone took over 2 minutes, and only 17% of the memory was free. A recording that starts stops the model within 0.1 seconds, and nothing is left behind |

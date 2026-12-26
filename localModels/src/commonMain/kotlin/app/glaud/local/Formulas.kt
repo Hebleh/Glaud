@@ -4,12 +4,13 @@ package app.glaud.local
  * Turns the LaTeX that language models like to write into plain symbols, so `$\text{H}_2\text{O}$` shows as H₂O
  * everywhere, including in exported notes. Prices such as $5 are left alone.
  */
-fun plainFormulas(text: String): String = MATH.replace(text) { match ->
-    val inner = match.groupValues.drop(1).first { it.isNotEmpty() }
-    if (inner.any { it in "\\^_{" } || Regex("\\s*[A-Za-z]\\s*").matches(inner)) convert(inner) else match.value
-}
+fun plainFormulas(text: String): String = MATH.replace(text) { match -> convert(match.groupValues.drop(1).first { it.isNotEmpty() }) }
 
-private val MATH = Regex("""\$\$(.+?)\$\$|\$([^$\n]+?)\$|\\\((.+?)\\\)|\\\[(.+?)\\]""")
+/**
+ * A dollar sign only starts a formula if no letter or digit is in front of it and no space behind it, and only ends one
+ * the other way round, without a digit behind it. That leaves prices alone, such as "$5 to $10" and "S$5/S$10".
+ */
+private val MATH = Regex("""\$\$(.+?)\$\$|(?<![A-Za-z0-9])\$(?=\S)([^$\n]*?\S)\$(?!\d)|\\\((.+?)\\\)|\\\[(.+?)\\]""")
 
 private val SYMBOLS = mapOf(
     "alpha" to "α", "beta" to "β", "gamma" to "γ", "delta" to "δ", "epsilon" to "ε", "varepsilon" to "ε", "theta" to "θ", "lambda" to "λ",

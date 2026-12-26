@@ -48,7 +48,7 @@ Recording laws and school rules vary, so ask before you record.
 |---|---|
 | **Summarize in Gemini, ChatGPT or Claude** hands over the instructions, the transcript and your pictures. On a phone, all that is left is to press Send. On a computer, paste them into the page that opens. **Share as one file** (**Copy as one file** on a computer) is for any other app. | Nothing. This is the recommended way |
 | **Send audio** hands over the recording itself, for when there is no transcript. | A chat app that takes long audio |
-| **Summarize on this device**, without the internet. | A 4.2 GB download on the phone, 7.7 GB on a computer |
+| **Summarize on this device**, without the internet. | A 2.6 GB download, or 5.4 GB on devices that are fast enough for the better model |
 | **Your own models** on a computer, through LM Studio, Ollama or any server with an OpenAI-compatible API. | A running server. Choose it in the computer's settings |
 | **Another computer does the work.** Turn on **Transcribe and summarize recordings from my other devices** there, then scan or paste its pairing code. | Both devices on one network, [Tailscale](https://tailscale.com), or a [relay in your own Google account](docs/RELAY.md) |
 
@@ -86,6 +86,6 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 
 - Speech: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC BY 4.0), and [Silero VAD](https://github.com/snakers4/silero-vad) (MIT)
 - Speakers: [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) (CC BY 4.0)
-- Summaries: [Gemma 4](https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF) by Google and [Ternary Bonsai 27B](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF) by PrismML (both Apache 2.0)
+- Summaries: [Qwen3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) and [Qwen3.5 9B](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF) (Apache 2.0)
 
 Glaud is not connected to Plaud or to any of the companies named here.

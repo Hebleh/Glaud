@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.jetbrains.skia.EncodedImageFormat
+import org.junit.Assume.assumeFalse
 
 /** The module as the base app sees it. */
 class OnDeviceModelsTest {
@@ -79,12 +80,42 @@ class OnDeviceModelsTest {
 
     @Test
     fun removesModelsThatWereReplaced() {
-        val current = LocalModel.computer.file
-        for (name in listOf("models/gemma/old.litertlm", "models/summary/old.gguf", "models/${current.path}.part", "models/parakeet/tokens.txt")) {
+        for (name in listOf(
+            "models/gemma/old.litertlm",
+            "models/summary/old.gguf",
+            "models/summary/gemma-4-e4b-q4.gguf",
+            "models/summary/ternary-bonsai-2.5-27b.gguf",
+            "models/parakeet/tokens.txt",
+        )) {
             File(root, name).apply { parentFile.mkdirs() }.writeText("x")
         }
         find()
-        assertEquals(setOf(File(current.path).name + ".part", "tokens.txt"), File(root, "models").walk().filter { it.isFile }.map { it.name }.toSet())
+        assertEquals(setOf("tokens.txt"), File(root, "models").walk().filter { it.isFile }.map { it.name }.toSet())
+    }
+
+    /** What the graphics driver says can change from one start to the next. A download of 5 GB must not depend on it. */
+    @Test
+    fun keepsAndUsesWhicheverCurrentModelIsHere() {
+        assertEquals(null, find().begun())
+        for (model in LocalModel.all) {
+            val part = File(root, "models/${model.file.path}.part").apply { parentFile.mkdirs(); writeText("x") }
+            assertEquals(model.name, find().begun()?.model?.name)
+            assertTrue(part.delete(), "${model.name} is gone")
+        }
+    }
+
+    /** Asking the engine what it can use took 5.6 seconds on a Mac that had not used it for a while, on the thread that draws the screen. */
+    @Test
+    fun startingDoesNotWaitForTheEngine() = runBlocking {
+        assumeFalse(System.getProperty("os.name").startsWith("Windows")) // this needs a program that is a script
+        val asked = File(root, "asked")
+        File(root, "llama/llama-server").apply { parentFile.mkdirs(); writeText("#!/bin/sh\ntouch '$asked'\necho '  Vulkan0: Small (4096 MiB, 4000 MiB free)'\n"); setExecutable(true) }
+        val models = find()
+        assertEquals(null, models.begun())
+        assertFalse(models.ready.value)
+        assertFalse(asked.exists())
+        assertEquals(LocalModel.phone.name, models.best().model.name)
+        assertTrue(asked.exists())
     }
 
     /** Draws the settings without opening a window and saves them to build/screens for a look. */
@@ -95,7 +126,7 @@ class OnDeviceModelsTest {
         val app = AppModel(glaud, NoPlatform).apply { tab = Tab.Settings }
         fun draw(name: String) = ImageComposeScene(1680, 2400, Density(1.5f)) { App(app) }.use { scene ->
             var time = 0L
-            repeat(10) { scene.render(time); time += 50_000_000 } // let animations settle
+            repeat(20) { scene.render(time); time += 50_000_000; Thread.sleep(20) } // let animations settle, and the best model be found
             File("build/screens/$name.png").apply { parentFile.mkdirs() }.writeBytes(scene.render(time).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
         draw("nothing-set-up")

@@ -15,8 +15,9 @@ import kotlinx.coroutines.runBlocking
 class SummarizerTest {
     private val recording = Recording("20260901-090000-abcd", "Biology 101", RecordingKind.Class, 1_756_700_000_000)
 
-    private class FakeModel(override val contextTokens: Int = 16_384, val tasks: String = "None") : LanguageModel {
+    private class FakeModel(override val contextTokens: Int = 16_384, val tasks: String = "None", val counted: ((String) -> Int)? = null) : LanguageModel {
         val prompts = ArrayList<String>()
+        override suspend fun count(text: String) = counted?.invoke(text) ?: super.count(text)
         override suspend fun generate(prompt: String, maxTokens: Int, onReading: (Float) -> Unit, onText: (String) -> Unit): String {
             prompts += prompt
             onReading(1f)
@@ -38,6 +39,7 @@ class SummarizerTest {
         // The same start lets the second prompt reuse what the model read for the first.
         val shared = model.prompts[0].commonPrefixWith(model.prompts[1])
         assertContains(shared, "Sentence number 89.")
+        assertContains(shared, "</text>")
     }
 
     @Test
@@ -61,6 +63,8 @@ class SummarizerTest {
             Here are the tasks:
             - [ ] Lab report, due Friday (12:30)
             2. Read chapter 7 (48:10)
+            - [ ] Lab report, due Friday (14:05)
+            - [ ] Agree on team roles (during the first meeting)
             - [ ] No specific homework or reading assignments were mentioned in the transcript
             * None.
             - No laptops in the exam (50:00)
@@ -68,6 +72,26 @@ class SummarizerTest {
         assertEquals(
             listOf("- [ ] Lab report, due Friday (12:30)", "- [ ] Read chapter 7 (48:10)", "- [ ] No laptops in the exam (50:00)"),
             Summarizer.tasksIn(answer),
+        )
+    }
+
+    /** Losing a task is the worst mistake a summary can make. */
+    @Test
+    fun noTaskIsLost() {
+        val tasks = listOf(
+            "- [ ] Сдать лабораторную до пятницы (12:30)", "- [ ] Прочитать седьмую главу (48:10)", "- [ ] Διαβάστε το κεφάλαιο επτά",
+            "- [ ] Présenter le budget", "- [ ] Presenter une idée", // almost the same, but not quite
+            "- [ ] Anna: show the prototype (during the next meeting)", "- [ ] Send the slides (not assigned)",
+        )
+        assertEquals(tasks, Summarizer.tasksIn(tasks.joinToString("\n")))
+    }
+
+    @Test
+    fun promotesTopLevelHeadingsOutsideCodeBlocks() {
+        val raw = "# Overview\nText\n## Key ideas\n### Sub\n```bash\n# comment\n```\n# Review questions"
+        assertEquals(
+            "## Overview\nText\n## Key ideas\n### Sub\n```bash\n# comment\n```\n## Review questions",
+            Summarizer.normalizeHeadings(raw),
         )
     }
 
@@ -88,6 +112,23 @@ class SummarizerTest {
         assertEquals(LocalModel.computer, LocalModel.forComputer(17_000_000_000)) // a 16 GB laptop
         assertEquals(8_192, LocalModel.computer.contextFor(5_000))
         assertEquals(24_576, LocalModel.computer.contextFor(60_000))
+
+        val htpPhone = LlamaServer.Hardware(hasHtp = true, hasOpenCl = true)
+        val noHtpPhone = LlamaServer.Hardware(hasOpenCl = true)
+        val cpuPc = LlamaServer.Hardware()
+        val smallGpuPc = LlamaServer.Hardware(maxGpuVramBytes = 4_000_000_000L)
+        val bigGpuPc = LlamaServer.Hardware(maxGpuVramBytes = 8_000_000_000L)
+        val mac = LlamaServer.Hardware(hasMetal = true, maxGpuVramBytes = 10_000_000_000L)
+
+        assertEquals(LocalModel.computer, LocalModel.choose(isPhone = true, 16_000_000_000L, htpPhone))
+        assertEquals(LocalModel.phone, LocalModel.choose(isPhone = true, 16_000_000_000L, noHtpPhone))
+        assertEquals(LocalModel.phone, LocalModel.choose(isPhone = true, 8_000_000_000L, htpPhone))
+        assertEquals(LocalModel.computer, LocalModel.choose(isPhone = false, 16_000_000_000L, null))
+        assertEquals(LocalModel.computer, LocalModel.choose(isPhone = false, 16_000_000_000L, mac))
+        assertEquals(LocalModel.phone, LocalModel.choose(isPhone = false, 16_000_000_000L, cpuPc))
+        assertEquals(LocalModel.phone, LocalModel.choose(isPhone = false, 16_000_000_000L, smallGpuPc))
+        assertEquals(LocalModel.computer, LocalModel.choose(isPhone = false, 16_000_000_000L, bigGpuPc))
+        assertEquals(LocalModel.phone, LocalModel.choose(isPhone = false, 8_000_000_000L, bigGpuPc))
     }
 
     @Test
@@ -107,6 +148,24 @@ class SummarizerTest {
         }
     }
 
+    /** Czech takes more than half as many tokens again as English does. */
+    @Test
+    fun theModelDecidesHowMuchFits() = runBlocking {
+        val lecture = lecture(60) // 41,000 characters
+        fun pieces(model: FakeModel) = runBlocking { Summarizer(model).summarize(recording, lecture); model.prompts.count { "on this part only" in it } }
+        assertEquals(0, pieces(FakeModel(16_384, counted = { it.length / 4 })))
+        val czech = FakeModel(16_384, counted = { it.length * 10 / 24 })
+        assertEquals(2, pieces(czech))
+        assertTrue(czech.prompts.all { it.length * 10 / 24 < 16_384 - Summarizer.PART_TOKENS })
+    }
+
+    @Test
+    fun thereIsRoomForEveryLanguage() {
+        val maltese = "Ftakru li l-bidla totali fl-enerġija ħielsa tibqa' eżattament l-istess. ".repeat(50) // 2.1 characters per token
+        assertTrue(Summarizer.mostTokens(maltese) + Summarizer.PROMPT_TOKENS > maltese.length / 2.1)
+        assertTrue(Summarizer.mostTokens("能量".repeat(500)) >= 1_000)
+    }
+
     @Test
     fun formulasBecomePlainText() {
         // All taken from summaries of a real lecture, except the prices.
@@ -115,6 +174,17 @@ class SummarizerTest {
         assertEquals("by 10⁶ to 10¹⁰ fold", plainFormulas("by $10^6$ to $10^{10}$ fold"))
         assertEquals("A → B → C", plainFormulas("A $\\rightarrow$ B $\\rightarrow$ C"))
         assertEquals("x = (-b ± √(b² - 4ac))/2a", plainFormulas("\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$"))
+        assertEquals("-OH, H+, pH, ΔG < 0, MR = MC, ΔG‡", plainFormulas("\$-OH\$, \$H+\$, \$pH\$, \$ΔG < 0\$, \$MR = MC\$, \$ΔG‡\$"))
+        assertEquals("-1, 0, MC, MR, AVC, (P - MC) / P, -1 / E", plainFormulas("\$-1\$, \$0\$, \$MC\$, \$MR\$, \$AVC\$, \$(P - MC) / P\$, \$-1 / E\$"))
+        assertEquals("|E| < 1, |E| > 1, Markup = -1 / |E|", plainFormulas("\$|E| < 1\$, \$|E| > 1\$, Markup \$= -1 / |E|\$"))
+        assertEquals("cheap ($4) vs expensive ($16)", plainFormulas("cheap ($4) vs expensive ($16)"))
+        assertEquals("optimal price $18 and not $12", plainFormulas("optimal price $18 and not $12"))
         assertEquals("costs $5, or $10 with lab_kit", plainFormulas("costs $5, or $10 with lab_kit"))
+        assertEquals("between $5 to $10", plainFormulas("between $5 to $10"))
+        assertEquals("costs $5/lb or $6/lb", plainFormulas("costs $5/lb or $6/lb"))
+        assertEquals("price is $5 - $10", plainFormulas("price is $5 - $10"))
+        assertEquals("price is $5 ($10 in winter)", plainFormulas("price is $5 ($10 in winter)"))
+        for (prices in listOf("S$5-S$10", "HK$50/HK$60", "US$5 = S$7", "$5M-$10M", "$5-a-day", "5$ and 6$")) assertEquals(prices, plainFormulas(prices))
+        assertEquals("costs $5 if Q is 3, so P = 5", plainFormulas("costs $5 if \$Q\$ is 3, so \$P = 5\$"))
     }
 }

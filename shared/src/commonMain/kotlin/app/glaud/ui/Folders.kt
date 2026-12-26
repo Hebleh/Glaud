@@ -27,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.data.Folder
 import app.glaud.data.Recording
 import app.glaud.data.readTerms
@@ -95,7 +95,7 @@ internal fun FolderTitle(model: AppModel, folder: Folder, recordings: List<Recor
 @Composable
 internal fun FolderChips(model: AppModel, recording: Recording, chosen: Folder?, most: Int = Int.MAX_VALUE, onChoose: (Folder?) -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val folders by model.glaud.library.folders.all.collectAsState()
+        val folders by model.glaud.library.folders.all.collectAsStateWithLifecycle()
         var adding by remember { mutableStateOf(false) }
         val suggested = remember(recording.id, folders) { suggestFolders(recording, folders, model.glaud.library.items.value.map { it.recording }) }
         for (folder in suggested.take(most)) {

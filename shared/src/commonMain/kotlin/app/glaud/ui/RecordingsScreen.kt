@@ -38,7 +38,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.audio.Signal
 import app.glaud.data.Folder
 import app.glaud.data.LibraryItem
@@ -71,13 +71,13 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun RecordingsScreen(model: AppModel) {
-    val items by model.glaud.library.items.collectAsState()
-    val jobs by model.glaud.processor.jobs.collectAsState()
-    val live by model.glaud.recorder.live.collectAsState()
-    val speechModel by model.glaud.speechModel.state.collectAsState()
-    val settings by model.glaud.library.settings.collectAsState()
-    val trash by model.glaud.library.trash.collectAsState()
-    val folders by model.glaud.library.folders.all.collectAsState()
+    val items by model.glaud.library.items.collectAsStateWithLifecycle()
+    val jobs by model.glaud.processor.jobs.collectAsStateWithLifecycle()
+    val live by model.glaud.recorder.live.collectAsStateWithLifecycle()
+    val speechModel by model.glaud.speechModel.state.collectAsStateWithLifecycle()
+    val settings by model.glaud.library.settings.collectAsStateWithLifecycle()
+    val trash by model.glaud.library.trash.collectAsStateWithLifecycle()
+    val folders by model.glaud.library.folders.all.collectAsStateWithLifecycle()
     var showTrash by remember { mutableStateOf(false) }
     var addingFolder by remember { mutableStateOf(false) }
     val folder = folders.find { it.isCalled(model.openFolder) }
@@ -166,7 +166,7 @@ private fun Panel(content: @Composable () -> Unit) = Surface(
 
 @Composable
 private fun StartPanel(model: AppModel, folder: Folder?) = Panel {
-    val settings by model.glaud.library.settings.collectAsState()
+    val settings by model.glaud.library.settings.collectAsStateWithLifecycle()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (kind in RecordingKind.entries) {
             FilterChip(

@@ -11,11 +11,11 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.store.ChatApp
 import app.glaud.store.Settings
 
@@ -24,7 +24,7 @@ fun SettingsScreen(model: AppModel) = Column(
     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     val library = model.glaud.library
-    val settings by library.settings.collectAsState()
+    val settings by library.settings.collectAsStateWithLifecycle()
     val change = { f: (Settings) -> Settings -> library.updateSettings(f) }
 
     if (model.platform.isPhone) {
@@ -57,7 +57,7 @@ fun SettingsScreen(model: AppModel) = Column(
 
 @Composable
 private fun VoicesSection(model: AppModel) {
-    val voices by model.glaud.library.voices.all.collectAsState()
+    val voices by model.glaud.library.voices.all.collectAsStateWithLifecycle()
     Section("Known voices")
     if (voices.isEmpty()) Hint("Tap a speaker in a transcript and say who it is. Glaud then recognizes them in every recording.")
     for (name in voices.map { it.name }.distinct().sorted()) {

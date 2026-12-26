@@ -26,7 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.data.Folder
 import app.glaud.data.ME
 import app.glaud.data.Person
@@ -60,7 +60,7 @@ private val Myself = Person(ME)
 internal fun PeopleCard(model: AppModel, folder: Folder) = Surface(
     Modifier.fillMaxWidth().padding(bottom = 12.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
-    val voices by model.glaud.library.voices.all.collectAsState()
+    val voices by model.glaud.library.voices.all.collectAsStateWithLifecycle()
     var changing by remember { mutableStateOf<Person?>(null) }
     var adding by remember { mutableStateOf<Role?>(null) }
     fun isKnown(person: Person) = voices.any { it.name.equals(person.name, ignoreCase = true) }
@@ -134,7 +134,7 @@ internal fun TalkingChips(model: AppModel, live: LiveRecording, recording: Recor
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WhoIsWho(model: AppModel, recording: Recording, transcript: Transcript, onPlay: (Long) -> Unit) {
-    val voices by model.glaud.library.voices.all.collectAsState()
+    val voices by model.glaud.library.voices.all.collectAsStateWithLifecycle()
     var skipped by remember(recording.id) { mutableStateOf(emptySet<Int>()) }
     var asking by remember(recording.id) { mutableStateOf(false) }
     val folder = recording.folder

@@ -15,7 +15,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.store.ModelDownload
 import app.glaud.store.ModelState
 
@@ -46,7 +46,7 @@ fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(vertic
 /** A model to download or remove. */
 @Composable
 fun ModelRow(download: ModelDownload) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    val state by download.state.collectAsState()
+    val state by download.state.collectAsStateWithLifecycle()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text("${download.model.name}, ${sizeOf(download.model.bytes)}")

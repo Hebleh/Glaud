@@ -34,6 +34,12 @@ class StructureTest {
         assertNone(listOf("shared", "androidApp", "desktopApp").flatMap(::code).filter { (file) -> "app.glaud.local" in file.readText() }
             .map { (file) -> "${file.name} uses the module localModels, which has to stay an extra. Go through LocalModels.kt." })
 
+    /** Compose goes on redrawing a window that nobody sees, for as long as what it shows changes. */
+    @Test
+    fun screensRestWhileNobodyLooks() =
+        assertNone((code("shared") + code("localModels")).filter { (file) -> "collectAsState()" in file.readText() }
+            .map { (file) -> "${file.name} follows a value even behind a locked screen, which costs battery. Use collectAsStateWithLifecycle." })
+
     @Test
     fun theFoldersExist() {
         val path = ArrayList<String>()

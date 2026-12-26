@@ -29,7 +29,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -43,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.calendar.Appointment
 import app.glaud.data.Gap
 import app.glaud.data.LibraryItem
@@ -69,16 +69,16 @@ private sealed interface Dialog {
 
 @Composable
 fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
-    val items by model.glaud.library.items.collectAsState()
+    val items by model.glaud.library.items.collectAsStateWithLifecycle()
     val item = items.find { it.recording.id == id } ?: return EmptyHint("This recording was deleted.")
-    val jobs by model.glaud.processor.jobs.collectAsState()
+    val jobs by model.glaud.processor.jobs.collectAsStateWithLifecycle()
     val job = jobs.find { it.recordingId == id }
-    val voices by model.glaud.library.voices.all.collectAsState()
+    val voices by model.glaud.library.voices.all.collectAsStateWithLifecycle()
     val transcript = remember(id, item, voices) { model.glaud.library.transcript(id) }
     val summary = remember(id, item) { model.glaud.library.summary(id) }
     val meetings by produceState(emptyList<Appointment>(), id, transcript, item.recording) { value = withContext(Dispatchers.Default) { model.glaud.meetingsIn(id) } }
-    val playback by model.glaud.player.state.collectAsState()
-    val recording by model.glaud.recorder.isRecording.collectAsState()
+    val playback by model.glaud.player.state.collectAsStateWithLifecycle()
+    val recording by model.glaud.recorder.isRecording.collectAsStateWithLifecycle()
     val running = recording && model.isRunning(id) // someone pressed Continue
     var showTranscript by remember(id) { mutableStateOf(false) }
     var dialog by remember(id) { mutableStateOf<Dialog?>(null) }
@@ -160,8 +160,8 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
 @Composable
 private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, busy: Boolean, onDelete: () -> Unit) {
     val id = item.recording.id
-    val settings by model.glaud.library.settings.collectAsState()
-    val localModel = model.glaud.localModels?.ready?.collectAsState()?.value == true
+    val settings by model.glaud.library.settings.collectAsStateWithLifecycle()
+    val localModel = model.glaud.localModels?.ready?.collectAsStateWithLifecycle()?.value == true
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // The text can be shared as soon as it exists, even while speakers are still being told apart.
         if (item.recording.durationMs != null) {

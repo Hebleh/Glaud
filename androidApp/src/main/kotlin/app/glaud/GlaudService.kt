@@ -81,7 +81,7 @@ class GlaudService : Service() {
                 if (!record { glaud.recorder.start(kind, folder) { MicrophoneSource(this) } }) Alerts.show(this, "Not recording", startError ?: "Open Glaud and start again.")
             }
             CONTINUE -> {
-                val id = intent.getStringExtra(RECORDING)!!
+                val id = intent.identifier!!
                 if (!record { glaud.recorder.resume(id) { MicrophoneSource(this) } }) RecoveryReceiver.askToContinue(this, id)
             }
             // Asked for from the screen, which lets Android give the microphone back if it had been muted.
@@ -257,7 +257,6 @@ class GlaudService : Service() {
         const val PAUSE = "pause"
         private const val PROCESS = "process"
         private const val CONTINUE = "continue"
-        private const val RECORDING = "recording"
         const val REFRESH = "refresh"
 
         /** Why the last recording could not start, for the app to show once. */
@@ -267,8 +266,10 @@ class GlaudService : Service() {
             context.startForegroundService(Intent(context, GlaudService::class.java).setAction(RECORD).putExtra(KIND, kind.name).putExtra(FOLDER, folder))
         }
 
+        fun toContinue(context: Context, id: String): Intent = Intent(context, GlaudService::class.java).setAction(CONTINUE).setIdentifier(id)
+
         fun continueRecording(context: Context, id: String) {
-            context.startForegroundService(Intent(context, GlaudService::class.java).setAction(CONTINUE).putExtra(RECORDING, id))
+            context.startForegroundService(toContinue(context, id))
         }
 
         fun send(context: Context, action: String) {

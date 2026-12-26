@@ -443,7 +443,7 @@ def pasting(glaud: Glaud, folder: str):
     time.sleep(1)
     check("a table from a spreadsheet stays text", lambda: len(glaud.pictures(name)) == known)
     glaud.desktop.powershell("Set-Clipboard 'Chemistry 5.111'")
-    for command in ("click Change the name", "key A", "key V", "click Save"):
+    for command in ("click Class, ", "key A", "key V", "click Save"):  # a tap on its name, such as "Class, Fri 25 Dec, 13:50"
         glaud.do(command)
         time.sleep(0.3)
     check("text can still be pasted into a field", lambda: until(lambda: glaud.details(name)["title"] == "Chemistry 5.111", "the new name", 3))

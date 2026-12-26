@@ -20,6 +20,7 @@ import javax.swing.SwingUtilities;
  *
  *   says           everything that a screen reader finds in the window
  *   click <text>   on the first thing with this text in it
+ *   last <text>    on the last one, such as in the recording next to the list
  *   type <text>    into the field that has the focus
  *   key V          together with Cmd on a Mac, and Ctrl elsewhere
  *   drop <folder>  all files in it, as if someone had dragged them onto the window. Without a folder, what is on the clipboard
@@ -72,7 +73,7 @@ public class Driver {
                 onScreen(all, found -> names.add(found.getAccessibleName()));
                 names.forEach(name -> log.println("  " + name.replace("\n", " ")));
             }
-            case "click" -> {
+            case "click", "last" -> {
                 List<Point> places = new ArrayList<>();
                 onScreen(all, found -> {
                     if (!found.getAccessibleName().contains(text) || found.getAccessibleComponent() == null) return;
@@ -80,7 +81,7 @@ public class Driver {
                     places.add(new Point((int) place.getCenterX(), (int) place.getCenterY()));
                 });
                 if (places.isEmpty()) throw new IllegalStateException("Nothing says " + text);
-                click(first(all, c -> c.getMouseListeners().length > 0), places.get(0));
+                click(first(all, c -> c.getMouseListeners().length > 0), places.get(command.equals("last") ? places.size() - 1 : 0));
             }
             case "type" -> {
                 Component into = first(all, c -> c.getKeyListeners().length > 0);

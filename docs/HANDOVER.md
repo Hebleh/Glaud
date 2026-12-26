@@ -1,6 +1,6 @@
 # Where to pick up
 
-State on 26 December 2026, after a night on the Mac and a day and a half on the PC and the phone. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules. Change this page as you go, and delete it when nothing is left.
+State on 26 December 2026, after a night on the Mac, a day and a half on the PC and the phone, and a second night on the Mac. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules. Change this page as you go, and delete it when nothing is left.
 
 ## In short
 
@@ -16,11 +16,12 @@ State on 26 December 2026, after a night on the Mac and a day and a half on the 
 |---|---|
 | [1](https://github.com/Hebleh/Glaud/pull/1) | Everything for the Mac |
 | [2](https://github.com/Hebleh/Glaud/pull/2) | Pictures, names, what the chat apps get, light work in the background, [a map of the code](STRUCTURE.md), and what turned up on Windows and on the phone |
+| [3](https://github.com/Hebleh/Glaud/pull/3) | That version tested and measured on a Mac. The app itself is unchanged |
 
 | Device | What is on it |
 |---|---|
 | Phone | This version. No speech model yet. Only test recordings, which can go |
-| Mac | The version from before everything under [Fixed since the Mac](#fixed-since-the-mac). No recordings |
+| Mac | This version, with the speech model. No recordings |
 | PC | Nothing installed. `.\gradlew.bat :desktopApp:packageMsi` makes the installer |
 
 The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so both can update the app on it. **Never remove Glaud from the phone and never install while it records.** How to do it safely is in [DEVELOPING.md](DEVELOPING.md#on-a-phone-with-real-recordings).
@@ -29,7 +30,7 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 ### Without anybody
 
-- [ ] **Update the Mac:** `git switch pre-release` and `git pull`, then `scripts/install-mac.sh`, `scripts/check.sh` and `scripts/check-mac.sh`. None of the changes since the first version has run there, and many touch what all three apps share. Then look in Activity Monitor whether Glaud stays at about two processor cores while it writes a text.
+- [ ] **On the PC: does all of the heavy work have a low priority?** On a Mac, only one of its two threads can get one, because the speech model starts the other by itself, see [PLAN.md](PLAN.md#light-in-the-background). Windows gives new threads the usual priority too, so it is probably the same there. Process Explorer shows the priority of each thread. If the PC stays fine meanwhile, only correct the documents.
 
 ### With the owner
 
@@ -55,10 +56,13 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 - A PDF with the pictures on computers too. The library that draws the app cannot make one, so this takes another library.
 - Read HEIC on Windows.
 - Fewer pictures on a sheet. Chat apps make large pictures smaller, so nine photos of a board on one may be hard to read.
+- A photo from the time between two parts of a continued recording goes into that one while it runs, even if another recording was running back then.
+- The last sheet of pictures can be called "Pictures 9 to 9".
+- One gentle thread instead of two on a Mac. It would use less than half the power and hardly slow anything down, but take twice as long. The numbers are in [PLAN.md](PLAN.md#light-in-the-background).
 
-## Fixed since the Mac
+## Fixed on the PC and the phone
 
-These turned up on the PC and the phone:
+These turned up after the first night on the Mac:
 
 - When a second recording was handed to a chat app, the files of the first one were deleted, also while a browser was still uploading them. Now they stay for an hour.
 - A transparent picture, such as a copied formula, was unreadable in a chat app with a dark background. Now it is on white.
@@ -83,6 +87,13 @@ These turned up on the PC and the phone:
 | **PC** (Windows 11) | `scripts/check.sh` | All good. Of 212 tests, three need a Mac, and one a sound file |
 | | `scripts/check-windows.py`: recording, a crash, opening twice, shutting down, pictures, what Chrome and Edge get, imports and saving | All good |
 | | Recording in the tray, after the first minute | 0.8% of one processor core |
+| **Mac** (M3, macOS 26.6.2) | `scripts/check.sh` and `scripts/check-mac.sh` | All good. The three tests that need a Mac ran |
+| | Recording with the window closed, after the first minute, with the microphone | 3.5% of one processor core |
+| | The text and the speakers of an hour, in the installed app | 3 minutes and 49 seconds with 2.0 cores. macOS never reported heat |
+| | Words and speakers in made-up lectures and talks | At most 2.4% of the words wrong. Two of four voices, who sound alike, became one person |
+| | Pictures dropped and pasted, also copied in Chrome and in Safari's engine | All in the right place |
+| | A text of three hours and ten files at once, copied in Glaud and pasted into both of them | Complete every time |
+| | The window closed and opened again during a recording | The time goes on, and the icon warns when no sound comes in. More in [MAC.md](MAC.md#this-version) |
 | **Emulated phone** | `scripts/torture-recording.sh`: killed, crashed, microphone off, storage full, force-stopped, restarted | All good |
 | | Five minutes of `scripts/stress-recording.sh` with calls, videos, flight mode and power saving, and one with the screen off | 365 seconds went by and 367 are saved. Never muted |
 | | The text after a class, with the screen off. A new class that starts meanwhile. Android killing Glaud in the text, and in the speakers | The text comes by itself, waits for a recording, and goes on where it was. Afterwards nothing keeps running |
@@ -104,13 +115,13 @@ They used recordings of a made-up lecture, computer voices, noise or an empty ro
 | | Text in the background, 20 minutes of a lecture | A minute and a half with 1.9 processor cores, at 36 °C |
 | | The three chat apps, up to the Send button, also with 45 photos | Everything arrives, see the [table](PICTURES.md#what-each-chat-app-gets) |
 | | To the Mac and back, over a cable, also cut off in the middle | Complete to the last byte, with pictures and names |
-| **Mac** (M3, macOS 26.6.2) | `scripts/check-mac.sh`, adding pictures and handing over in the installed app, and nearly three hours of recording | See [MAC.md](MAC.md#results) |
+| **Mac** | Nearly three hours of recording, and an hour of a pretend call | See [MAC.md](MAC.md#earlier-versions) |
 | **Relay** | Automatic tests, with a stand-in for Google | Pictures and names arrive, and a picture that fails holds up nothing |
 
 ## What was not tested
 
 - **Recording with this version on a real phone**, and a whole class with the screen off with any version. The longest stretch was half an hour.
-- **This version on a Mac**, and telling speakers apart on a real phone in the new way.
+- **Telling speakers apart on a real phone** in the new way.
 - **How long the battery of a phone lasts.**
 - **Sending** in a chat app, and what the answer looks like.
 - **Real voices, a real class and a real call**, on any device.

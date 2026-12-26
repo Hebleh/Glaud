@@ -45,7 +45,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Taking photos | The phone's own camera app | The best pictures of a distant board, and a crash in it cannot reach the recording. |
 | What is kept of a picture | At most 2,560 points wide or high, without anything hidden in it, such as the place | Small enough to send anywhere, and still readable. |
 | Names | Asked for when something is shared without one. Earlier names are offered, those from the same time of the week first | Files are called after the recording, and the same class comes back every week. |
-| Local summaries | Qwen3.5 4B (2.6 GB) by default; Qwen3.5 9B (5.4 GB) on >12 GB Macs, >12 GB PCs with ≥6 GB GPU VRAM, or >12 GB Snapdragon phones with accessible Hexagon NPU | Tested against ten other candidates on `llama.cpp` `b13712`, see [localModels](../localModels/README.md). |
+| Local summaries | Two models, and Glaud picks one: Qwen3.5 9B where there is enough memory and a chip that is fast enough, otherwise Qwen3.5 4B. Whichever is on the device is kept and used | Tested against ten others, see [localModels](../localModels/README.md). What a graphics driver reports can change from one start to the next, and must not cost a download of 5 GB. |
 | Local models are optional | A module of their own, which the app finds when it is first needed. The app also builds and works without it | Whatever goes wrong there cannot reach a recording or a transcript, and someone else can work on it separately. |
 | Structure | The base app is sorted into parts with a fixed order, and a part only uses the ones above it. `StructureTest` reads that order from [STRUCTURE.md](STRUCTURE.md) | Something new, or a fix, must not break anything else, and recording least of all. |
 | Order of work | Recordings, then the text, then speakers, then summaries. The text is saved before the speakers are added, and a phone gets it back from the computer right then | Whatever comes later may fail, get stuck or take long without holding up the text. |
@@ -62,7 +62,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Relay | A script in the user's own Google account, with files encrypted on the device | Free, no server to run, and school Wi-Fi does not block Google. See [RELAY.md](RELAY.md). |
 | If the computer stays away | The phone makes its own transcript after a while. The computer still gets its turn | There is always a transcript to work with. |
 | Processing | Pauses while recording | Recording always gets the device's full attention. |
-| In the background | Text and speakers take two threads at a low priority, on every device, whether Glaud is open or not. A computer goes on with a summary by itself, and a phone writes one after a tap | It has to be light, or the phone gets warm, the battery does not last the day, and OxygenOS suggests to restrict Glaud. Rules for the charger, the battery and the temperature were tried and taken out again, because each one needed the next. |
+| In the background | Text and speakers take two threads, on every device, whether Glaud is open or not. Their priority is low, except on a Mac, [where Java cannot set one](#light-in-the-background). A computer goes on with a summary by itself, and a phone writes one after a tap | It has to be light, or the phone gets warm, the battery does not last the day, and OxygenOS suggests to restrict Glaud. Rules for the charger, the battery and the temperature were tried and taken out again, because each one needed the next. |
 | Unfinished work | `transcript.partial` has the words so far. After a crash or a recording in between, it goes on from there. Speakers start over, because they take a minute or two | One file says what is unfinished. |
 
 ## Status
@@ -71,11 +71,11 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 |---|---|
 | Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone nearly two hours in seven recordings, an hour of them in one go. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. **Never more than half an hour with the screen off yet, and the lighter version has only recorded for a minute at a time on it** |
 | Windows app | Recorded ten minutes as a class and ten as a meeting with a real microphone, to the second. In a minute of a meeting, every sample of the computer's own sound that could be traced was in place. Continues within 2 seconds when killed, and finishes the recording when Windows shuts down. `scripts/check-windows.py` checks most of it without a person. Recording in the tray takes about 1% of one processor core. **No real class or call yet** |
-| Mac app | Earlier version: recorded nearly three hours with nothing missing, and an hour of a pretend call. Continues within 2 seconds when killed. **No real class or call yet**, and nobody has listened to a recording. How light it is in the background has not been measured on a Mac. What is left is in [MAC.md](MAC.md) |
-| Transcripts and speakers | Work on Windows, on a Mac and on a real phone, where 20 minutes became text in a minute and a half. The new way to tell speakers apart has only run on Windows |
+| Mac app | An earlier version recorded nearly three hours with nothing missing, and an hour of a pretend call. This one passes all automatic checks, continues within 2 seconds when killed, and takes 3.5% of one processor core while it records. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
+| Transcripts and speakers | Work on Windows, on a Mac and on a real phone, where 20 minutes became text in a minute and a half. The new way to tell speakers apart works on Windows and on a Mac, and has not run on a real phone yet |
 | Pictures and names | Work on a real phone, on a Mac and on Windows, during a recording and afterwards |
-| Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On Windows, Chrome and Edge get every file byte for byte, on a page made for that. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
-| Local summaries | Work on Windows, on the OnePlus 15 (Hexagon `HTP0` via FastRPC HAL inside `untrusted_app`: `Qwen3.5 9B` loads in 7–9 s and answers in 0.85 s), and on a MacBook Air M3 (16 GB, `llama.cpp` `b13712` Metal `MTL0`: `Qwen3.5 9B` summarizes a 49-min lecture in 2m 54s at `154.5 / 14.9 t/s`, 5.91 GB peak RSS, `green` pressure, 0 MB swap added; 9-run eval `45.0/53`) |
+| Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On a page made for that, Chrome and Edge on Windows get every file byte for byte, and so do Chrome and the engine of Safari on a Mac. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
+| Local summaries | Work on Windows and on a Mac with 16 GB, where a 49-minute lecture takes about 3 minutes and the memory stays free. The engine also runs on the OnePlus 15, on the part of its chip made for such models, but has only answered one short question there. **No whole class has been summarized on a phone yet** |
 | Own models | Works with LM Studio on the PC, including loading and unloading |
 | Phone to computer | Works between a real phone and a Mac over a cable, also when the connection breaks in the middle, and between the emulator and the PC. **Not tried on real Wi-Fi or Tailscale** |
 | Relay | Works against a stand-in for Google, from the PC and the emulator, also when the connection keeps failing. **Not tried on Google itself** |
@@ -97,7 +97,7 @@ About half of the lecture "errors" are repeats and false starts that the caption
 
 Summaries are covered in [localModels](../localModels/README.md).
 
-On a MacBook Air with an M3, only computer voices have been measured, which are easier than real ones: at most 2.9% of the words wrong. An hour of speech became text in 3 minutes. Recording a call takes about 3% of one processor core. The other results from that Mac are in [MAC.md](MAC.md#results).
+On a MacBook Air with an M3, only computer voices have been measured, which are easier than real ones: at most 2.4% of the words wrong. An hour of speech became text in 2 minutes and 13 seconds, and its speakers took 1 minute and 36 seconds more. The other results from that Mac are in [MAC.md](MAC.md#results).
 
 An earlier version of this page said that the first summaries covered the lecture's main points. They had missed the homework: both said that no assignments were mentioned, although the professor had set two. That is why tasks are now asked for separately.
 
@@ -109,8 +109,19 @@ An earlier version of this page said that the first summaries covered the lectur
 | Phone, recording | | 2.5% of one core, by Android's estimate 0.7% of the battery an hour |
 | Phone, nothing to do | | Nothing |
 | Windows, recording | | 1% of one core |
+| Mac, recording with the window closed | | 3.5% of one core, nearly always one of the slow, efficient ones. 4 milliwatts |
+| Mac, writing the text of an hour | 4 threads for 3 minutes | 2.0 cores for 2 minutes and 13 seconds |
+| Mac, finding its speakers | 9 minutes | 2.0 cores for 1 minute and 36 seconds |
+| Mac, nothing to do | | 0.5% of one core |
 
-Not measured yet: the speakers on a phone, a Mac, and how long a battery really lasts.
+Not measured yet: the speakers on a phone, and how long a battery really lasts.
+
+**On a Mac, this work has the usual priority.** Java ignores the priority of a thread there. Two threads turned out to be light enough without it, so nothing was added. On a MacBook Air with an M3, while it wrote the text and found the speakers of an hour:
+
+- It took 9.6 watts for less than 4 minutes, which is about 1% of the battery. The processor went from 45 to 66 °C, and macOS never reported heat.
+- Whatever draws the screen woke up as punctually as before. Only heavy calculations in other programs got slower: by 11% on one core, and by 21 to 34% on all eight.
+
+If it ever has to be lighter, this was tried. Asking macOS for a lower quality of service, with `pthread_set_qos_class_self_np`, works for the thread that calls the speech model, but the model starts a second one that keeps the usual priority. So it takes a single thread to be gentle: 4 watts, 8% slower for others at most, and nearly twice the time. On Windows, new threads get the usual priority as well, so there too, probably only one of the two has a low one. Nobody has looked yet.
 
 ## Next
 
@@ -133,6 +144,6 @@ The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big on
 - **Laptop lid.** Closing it stops the sound. The gap is noted in the transcript. A MacBook turns its own microphone off even when an external screen keeps it awake.
 - **Calls through loudspeakers.** The microphone hears the other side as well, slightly late. Headphones avoid this.
 - **Six-hour limit.** Android allows background processing for six hours a day. Unfinished work continues when the app is opened.
-- **A PC without a discrete GPU** (or with `< 6 GB` VRAM) now gets Qwen3.5 4B automatically instead of the larger model.
+- **A PC without a fast graphics card** gets the smaller summary model if the card reports less than 6 GB. Some chips inside a processor report shared memory instead and may get the larger one, which is slow there. Nobody has tried.
 - **Pictures** that were removed stay on a paired computer. The rest is in [PICTURES.md](PICTURES.md#known-limits).
 - **Consent.** Recording laws and school rules vary, and some places need everyone's agreement.

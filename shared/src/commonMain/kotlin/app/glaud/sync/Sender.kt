@@ -20,7 +20,8 @@ import kotlinx.serialization.SerializationException
 
 /**
  * Hands waiting recordings to the paired computer and collects the notes: directly over any network that connects the
- * two, or else through the relay. The recordings themselves always stay here as well.
+ * two, or else through the relay. The recordings themselves always stay here as well. While the two are at it, both get
+ * the folders and voices of the other one.
  *
  * @param findOnNetwork asks the local network where the computer is now, in case its address changed since pairing
  * @param onFinished called when a new transcript or summary has arrived
@@ -41,10 +42,12 @@ class Sender(
     /** Recordings that the computer has, but that got another name or other pictures since. */
     private fun changed(): List<Recording> = finished().filter { !it.sendToComputer && it.sentDetails != null && it.sentDetails != it.details }
 
-    /** Does what it can within [limit]. Returns false if something is still waiting, so try again later. */
+    /**
+     * Does what it can within [limit]. Returns false if a recording is still waiting, so try again later. Everything else
+     * is not worth waking up for, and goes along the next time.
+     */
     suspend fun run(limit: Duration = 8.minutes): Boolean = withContext(Dispatchers.IO) {
         val pairing = library.settings.value.computer ?: return@withContext true
-        if (waiting().isEmpty() && changed().isEmpty()) return@withContext true
         try {
             val client = SyncClient(pairing)
             val host = runInterruptible { client.findHost() }
@@ -52,16 +55,24 @@ class Sender(
             if (host != null) {
                 refresh(pairing, host, runInterruptible { client.hello(host) })
                 sendDirectly(client, host, limit)
+                runInterruptible { exchange(client, host) }
                 for (recording in changed()) runInterruptible { sendDetails(client, host, recording) }
-            } else {
+            } else if (waiting().isNotEmpty()) {
                 openRelay(pairing)?.let { sendThroughRelay(it) }
             }
-        } catch (_: IOException) {
-            return@withContext false
+        } catch (_: IOException) { // it cannot be reached now
         } catch (_: SerializationException) { // such as an answer from a much newer version
-            return@withContext false
         }
-        waiting().isEmpty() // changes are not worth waking up for, they go along with the next recording
+        waiting().isEmpty()
+    }
+
+    private fun exchange(client: SyncClient, host: String) {
+        val theirs = try {
+            client.exchange(host, library.known())
+        } catch (_: Refused) {
+            return
+        }
+        library.learn(theirs)
     }
 
     /** Null if its file is gone or damaged, which must not hold up anything. */
@@ -98,7 +109,7 @@ class Sender(
                 try {
                     runInterruptible {
                         if (sent.add(recording.id)) {
-                            val picturesSent = client.send(host, recording, library.audioFile(recording.id), library.voices.all.value, { picture(recording, it) }) { stopIfAsked() }
+                            val picturesSent = client.send(host, recording, library.audioFile(recording.id), library.voices.all.value, library.folders.withGone, { picture(recording, it) }) { stopIfAsked() }
                             // With any other number, changed() sends what is missing the next time.
                             library.update(recording.id) { it.copy(sentDetails = if (picturesSent) recording.details else recording.details - 1) }
                         }
@@ -145,7 +156,7 @@ class Sender(
             val name = names.picture(picture.file)
             if (name !in files) picture(recording, picture.file)?.let { relay.put(name, it) }
         }
-        val upload = Upload(recording, names.audioBytes, library.voices.all.value)
+        val upload = Upload(recording, names.audioBytes, library.voices.all.value, library.folders.withGone)
         relay.put(names.job, Library.JSON.encodeToString(Upload.serializer(), upload).encodeToByteArray())
         // Nobody says whether the pictures got through. With another number, changed() asks the next time it reaches the computer.
         library.update(recording.id) { it.copy(sentDetails = if (recording.pictures.isEmpty()) recording.details else recording.details - 1) }
@@ -153,7 +164,7 @@ class Sender(
 
     private fun save(recording: Recording, result: RemoteResult) {
         val known = library.writtenTranscript(recording.id)
-        library.voices.learn(result.voices)
+        library.learn(Known(result.folders, result.voices))
         // Text comes ahead of its speakers. Without them it must not replace what is here, where someone may have a name already.
         val transcript = result.transcript?.takeIf { result.done || known == null || it.speakers.isNotEmpty() }?.let { library.finishTranscript(recording.id, it) }
         fun words(transcript: Transcript?) = transcript?.segments?.joinToString(" ") { it.text }

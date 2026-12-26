@@ -3,7 +3,12 @@ package app.glaud.data
 import kotlinx.serialization.Serializable
 import kotlin.math.sqrt
 
-/** How someone sounds, and who that is. Nobody sounds the same in every room, so there can be several of these for one name. */
+/**
+ * How someone sounds, and who that is. Nobody sounds the same in every room, so there can be several of these for one name.
+ *
+ * Paired devices also tell each other what was forgotten. A name without a voiceprint stands for a person whose older
+ * voiceprints do not count any more, and a voiceprint without a name for somebody nobody knows.
+ */
 @Serializable
 data class KnownVoice(
     val name: String,

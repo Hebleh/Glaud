@@ -157,7 +157,7 @@ internal fun FolderDialog(model: AppModel, folder: Folder?, onDismiss: () -> Uni
             TextButton(onClick = {
                 onDismiss()
                 model.openFolder = null
-                model.change { model.glaud.library.folders.delete(folder.name) }
+                model.change { model.glaud.deleteFolder(folder.name) }
             }) { Text("Delete the folder", color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("Keep") } },

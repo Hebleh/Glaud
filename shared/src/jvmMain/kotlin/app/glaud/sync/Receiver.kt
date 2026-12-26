@@ -17,6 +17,12 @@ class Receiver(private val library: Library, private val processor: Processor) {
     private fun partFile(id: String) = File(library.audioFile(id).parentFile, "audio.part")
     private fun sizeFile(id: String) = File(library.audioFile(id).parentFile, "audio.size")
 
+    /** Learns what the sender knows, and returns what both know now. */
+    fun exchange(theirs: Known): Known = library.run {
+        learn(theirs)
+        known()
+    }
+
     /**
      * Prepares for a recording and returns how much of its audio is already here.
      * @throws IllegalArgumentException if the details make no sense
@@ -27,8 +33,7 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val size = upload.audioBytes
         require(size in 1..MAX_AUDIO)
         val here = library.audioFile(id).length() // refuses ids that are not ids
-        library.voices.learn(upload.voices)
-        upload.recording.folder?.let(library.folders::learn)
+        library.learn(Known(upload.folders + listOfNotNull(upload.recording.folder), upload.voices))
         if (here >= size) {
             // Already here, for example when the sender missed the last reply, or wants it checked for other terms. Make sure
             // it gets processed. A recording only ever grows, so a longer one is not for the sender to replace.
@@ -42,7 +47,8 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val details = (library.get(id) ?: upload.recording).withDetailsFrom(upload.recording)
         library.add(
             upload.recording.copy(
-                title = details.title, folder = details.folder, pictures = details.pictures, removedPictures = details.removedPictures,
+                title = details.title, folder = details.folder, marks = details.marks, removedNotes = details.removedNotes, talking = details.talking,
+                pictures = details.pictures, removedPictures = details.removedPictures,
                 durationMs = null, sendToComputer = false, received = true, error = null, attempts = 0, sentDetails = null,
             ),
         )
@@ -54,10 +60,10 @@ class Receiver(private val library: Library, private val processor: Processor) {
         return if (library.audioFile(id).length() == size) size else part.length()
     }
 
-    /** Takes over a new name, another folder and other pictures. Returns false if the recording is not here. */
+    /** Takes over a new name, another folder, and other notes and pictures. Returns false if the recording is not here. */
     fun update(changed: Recording): Boolean {
         if (library.get(changed.id) == null) return false
-        changed.folder?.let(library.folders::learn)
+        library.folders.learn(listOfNotNull(changed.folder))
         library.update(changed.id) { it.withDetailsFrom(changed) }
         deleteRemovedPictures(changed.id)
         return library.get(changed.id) != null
@@ -67,13 +73,15 @@ class Receiver(private val library: Library, private val processor: Processor) {
         for (name in library.get(id)?.removedPictures.orEmpty()) if (Library.isPictureName(name)) library.pictureFile(id, name).delete()
     }
 
-    /** Keeps what was named or added here. A picture that was taken out on one of the two stays out. */
+    /** Keeps what was named or added here. A note or picture that was taken out on one of the two stays out. */
     private fun Recording.withDetailsFrom(sender: Recording): Recording {
         val theirs = sender.pictures.filter { Library.isPictureName(it.file) }
         val mine = pictures.filter { own -> Library.isPictureName(own.file) && theirs.none { it.file == own.file } }
         val removed = (removedPictures + sender.removedPictures).distinct()
-        return copy(
-            title = if (sender.isUnnamed) title else sender.title, folder = library.folders.find(sender.folder?.name) ?: folder,
+        val withoutNotes = (removedNotes + sender.removedNotes).distinct()
+        return copy(title = if (sender.isNamed) sender.title else title).into(library.folders.current(sender.folder) ?: folder).copy(
+            marks = (marks + sender.marks - withoutNotes.toSet()).distinct().sortedBy { it.atMs }, removedNotes = withoutNotes,
+            talking = (talking + sender.talking).distinct().sortedBy { it.atMs },
             pictures = (theirs + mine).filter { it.file !in removed }.sortedBy { it.atMs }, removedPictures = removed,
         )
     }
@@ -124,7 +132,7 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val recognized = library.transcript(id)?.speakers.orEmpty().map { it.name }
         val voices = library.voices.all.value.filter { it.name in recognized }
         val done = job == null && (transcript != null || recording.error != null)
-        return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError, voices) else RemoteResult(done, transcript, voices = voices)
+        return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError, voices, library.folders.withGone) else RemoteResult(done, transcript, voices = voices)
     }
 
     private companion object {

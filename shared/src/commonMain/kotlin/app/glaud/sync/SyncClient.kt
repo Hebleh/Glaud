@@ -1,5 +1,6 @@
 package app.glaud.sync
 
+import app.glaud.data.Folder
 import app.glaud.data.KnownVoice
 import app.glaud.data.Pairing
 import app.glaud.data.Recording
@@ -43,11 +44,15 @@ class SyncClient(private val pairing: Pairing) {
 
     fun hello(host: String): Hello = Library.JSON.decodeFromString(Hello.serializer(), request(host, "GET", "/v1/hello"))
 
+    /** Tells the computer what is [known] here. Returns what it knows, and is refused if that Glaud is older than this. */
+    fun exchange(host: String, known: Known): Known =
+        Library.JSON.decodeFromString(Known.serializer(), request(host, "PUT", "/v1/known", Library.JSON.encodeToString(Known.serializer(), known)))
+
     /** Uploads a recording, continuing a partial upload if there is one. False if a picture is still missing there. */
-    fun send(host: String, recording: Recording, audio: File, voices: List<KnownVoice>, picture: (name: String) -> ByteArray? = { null }, onProgress: (Float) -> Unit = {}): Boolean {
+    fun send(host: String, recording: Recording, audio: File, voices: List<KnownVoice>, folders: List<Folder> = emptyList(), picture: (name: String) -> ByteArray? = { null }, onProgress: (Float) -> Unit = {}): Boolean {
         val path = "/v1/recordings/${recording.id}"
         val size = audio.length()
-        val answer = request(host, "PUT", path, Library.JSON.encodeToString(Upload.serializer(), Upload(recording, size, voices)))
+        val answer = request(host, "PUT", path, Library.JSON.encodeToString(Upload.serializer(), Upload(recording, size, voices, folders)))
         val status = Library.JSON.decodeFromString(UploadStatus.serializer(), answer)
         var sent = status.receivedBytes
         RandomAccessFile(audio, "r").use { file ->

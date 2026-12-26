@@ -11,6 +11,7 @@ import app.glaud.data.Talking
 import app.glaud.data.Transcript
 import app.glaud.data.recognize
 import app.glaud.data.withNamesFrom
+import java.io.File
 import java.nio.file.Files
 import kotlin.math.sqrt
 import kotlin.test.AfterTest
@@ -138,5 +139,25 @@ class VoicesTest {
         assertEquals(listOf("Prof. Lee"), Voices(root).all.value.map { it.name })
         voices.learn(listOf(KnownVoice(" ", ben), KnownVoice("Ben", emptyList())))
         assertEquals(1, voices.all.value.size)
+    }
+
+    @Test
+    fun aForgottenVoiceDoesNotComeBackFromAnotherDevice() {
+        val other = Voices(File(root, "other").apply { mkdirs() })
+        val said = listOf(KnownVoice("Ana", ana, 5), KnownVoice("Ana", like(ana, 0.9f), 6), KnownVoice("Ben", ben, 5), KnownVoice("Dr. Lee", lee, 5))
+        for (voices in listOf(library.voices, other)) voices.learn(said)
+        library.voices.forget("ana")
+        library.voices.forget(ben)
+        library.voices.rename("Dr. Lee", "Prof. Lee")
+        for (i in 1..2) {
+            library.voices.learn(other.withForgotten)
+            other.learn(library.voices.withForgotten)
+        }
+        for (now in listOf(library.voices, other, Voices(root))) assertEquals(listOf("Prof. Lee"), now.all.value.map { it.name })
+
+        val later = System.currentTimeMillis() + 1_000
+        other.learn(listOf(KnownVoice("Ana", like(ana, 0.8f), later), KnownVoice("Ben", ben, later)))
+        library.voices.learn(other.withForgotten)
+        assertEquals(setOf("Ana", "Ben", "Prof. Lee"), library.voices.all.value.map { it.name }.toSet(), "someone said it again")
     }
 }

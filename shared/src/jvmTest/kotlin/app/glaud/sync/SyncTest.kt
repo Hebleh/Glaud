@@ -4,12 +4,16 @@ import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.Folder
 import app.glaud.data.KnownVoice
+import app.glaud.data.Mark
 import app.glaud.data.Pairing
+import app.glaud.data.Person
 import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
+import app.glaud.data.Role
 import app.glaud.data.Segment
 import app.glaud.data.Speaker
+import app.glaud.data.Talking
 import app.glaud.data.Transcript
 import app.glaud.data.defaultTitle
 import app.glaud.store.Library
@@ -118,7 +122,7 @@ class SyncTest {
         assertTrue(sender().run())
         for (recording in listOf(id, older)) assertEquals("Dr. Lee", phone.transcript(recording)?.speakers?.single()?.name)
         assertNull(phone.writtenTranscript(id)?.speakers?.single()?.name, "nobody said so about this recording")
-        assertEquals(listOf("Dr. Lee"), phone.voices.all.value.map { it.name }, "the others were not in it")
+        assertEquals(setOf("Dr. Lee", "Ana"), phone.voices.all.value.map { it.name }.toSet())
     }
 
     @Test
@@ -231,6 +235,67 @@ class SyncTest {
         assertEquals(listOf("Cima", "rubisco"), computer.get(id)?.terms, "typed there, and later")
         client.sendDetails("127.0.0.1", phone.get(id)!!.copy(folder = null)) { null }
         assertEquals("Biology 101", computer.get(id)?.folder?.name)
+    }
+
+    /** No recording has to be on its way for that. */
+    @Test
+    fun foldersAndVoicesAreTheSameOnBothAfterwards() = runBlocking {
+        phone.updateSettings { it.copy(computer = pairing) }
+        computer.folders.save(Folder("Chemistry", people = listOf(Person("Dr. Lee", Role.Professor))))
+        computer.voices.learn(listOf(KnownVoice("Dr. Lee", listOf(1f, 0f), 5)))
+        phone.folders.save(Folder("Bio", group = "3", people = listOf(Person("Ana", Role.Member))))
+        phone.voices.learn(listOf(KnownVoice("Ana", listOf(0f, 1f), 5)))
+        fun meet() {
+            assertTrue(runBlocking { sender().run() })
+            assertEquals(phone.folders.withGone, computer.folders.withGone)
+            assertEquals(phone.voices.withForgotten.toSet(), computer.voices.withForgotten.toSet())
+        }
+        meet()
+        assertEquals(listOf("Bio", "Chemistry"), phone.folders.all.value.map { it.name })
+        assertEquals(setOf("Ana", "Dr. Lee"), phone.voices.all.value.map { it.name }.toSet())
+
+        val there = computer.create(RecordingKind.Class, folder = computer.folders.find("Bio")).id
+        phone.folders.save(phone.folders.find("Bio")!!.copy(name = "Biology"), instead = "Bio")
+        phone.voices.forget("Dr. Lee")
+        computer.folders.delete("Chemistry")
+        meet()
+        assertEquals("Biology" to "3", computer.get(there)?.let { it.title to it.folder?.group })
+        assertEquals(listOf("Biology"), phone.folders.all.value.map { it.name })
+        assertEquals(listOf("Ana"), computer.voices.all.value.map { it.name })
+        assertNull(computer.voices.all.value.find { it.voiceprint == listOf(1f, 0f) })
+    }
+
+    @Test
+    fun notesFromBothDevicesComeTogether() = runBlocking {
+        val id = recordOnPhone(2)
+        phone.update(id) { it.copy(marks = listOf(Mark(500)), talking = listOf(Talking(900, "Ana")), sendToComputer = true) }
+        phone.writeNote(id, 1_000, "Rom 4B")
+        phone.writeNote(id, 0, "Bring the poster")
+        phone.updateSettings { it.copy(computer = pairing) }
+        assertTrue(sender().run())
+        assertEquals(phone.get(id)?.let { it.marks to it.talking }, computer.get(id)?.let { it.marks to it.talking })
+
+        computer.writeNote(id, 0, "Ask about the exam")
+        computer.writeNote(id, 1_000, "Room 4B", instead = Mark(1_000, "Rom 4B"))
+        phone.writeNote(id, 0, "", instead = Mark(0, "Bring the poster"))
+        phone.writeNote(id, 2_000, "Chapter 5")
+        assertTrue(sender().run())
+        assertEquals(listOf(Mark(0, "Ask about the exam"), Mark(500), Mark(1_000, "Room 4B"), Mark(2_000, "Chapter 5")), computer.get(id)?.marks)
+    }
+
+    @Test
+    fun aNameThatGlaudCameUpWithReplacesNone() {
+        val client = SyncClient(pairing)
+        phone.folders.save(Folder("Biology"))
+        val id = recordOnPhone(2)
+        phone.update(id) { it.copy(title = defaultTitle(it.kind, it.createdAt)).into(phone.folders.find("Biology")) }
+        client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
+        assertEquals("Biology", computer.get(id)?.title)
+        computer.update(id) { it.copy(title = "Enzymes") }
+        client.sendDetails("127.0.0.1", phone.get(id)!!.copy(marks = listOf(Mark(0, "Exam")))) { null }
+        assertEquals("Enzymes", computer.get(id)?.title)
+        client.sendDetails("127.0.0.1", phone.get(id)!!.copy(title = "Photosynthesis")) { null }
+        assertEquals("Photosynthesis" to "Biology", computer.get(id)?.let { it.title to it.folder?.name })
     }
 
     @Test

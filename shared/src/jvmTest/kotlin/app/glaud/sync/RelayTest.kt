@@ -3,6 +3,7 @@ package app.glaud.sync
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.data.Folder
 import app.glaud.data.Pairing
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
@@ -115,6 +116,27 @@ class RelayTest {
         assertEquals("A summary", phone.summary(id))
         assertFalse(phone.get(id)!!.sendToComputer)
         assertEquals(emptySet(), memory.files.keys, "nothing stays behind")
+    }
+
+    @Test
+    fun carriesFoldersBothWays() {
+        phone.folders.save(Folder("Bio"))
+        phone.folders.save(phone.folders.find("Bio")!!.copy(name = "Biology", terms = listOf("Cima")), instead = "Bio")
+        computer.folders.save(Folder("Bio"))
+        computer.folders.save(Folder("Chemistry"))
+        val old = computer.create(RecordingKind.Class, folder = computer.folders.find("Bio")).id
+        computer.folders.learn(listOf(Folder("Bio", changedAtMs = 5)))
+        phone.folders.learn(listOf(Folder("Bio", changedAtMs = System.currentTimeMillis() + 1_000, goneTo = "Biology")))
+        val id = recordOnPhone(3)
+        phone.update(id) { it.into(phone.folders.find("Biology")) }
+        send()
+        poll()
+        finishWork()
+        poll()
+        assertTrue(send())
+        for (now in listOf(phone, computer)) assertEquals(listOf("Biology", "Chemistry"), now.folders.all.value.map { it.name })
+        assertEquals(listOf("Cima"), computer.get(id)?.terms)
+        assertEquals("Biology", computer.get(old)?.folder?.name)
     }
 
     @Test

@@ -89,10 +89,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         state.phone.onScreen(this)
-        // Only an app on screen can get the microphone back, in case Android had taken it away.
-        if (glaud.recorder.isRecording.value) GlaudService.send(this, GlaudService.REFRESH)
-        val waiting = glaud.library.items.value.any { it.recording.sendToComputer }
-        if (waiting) SyncWorker.start(this) // no need to wait for the next automatic attempt
+        // Only an app on screen can get the microphone back, in case Android had taken it away. Anything else can wait then.
+        if (glaud.recorder.isRecording.value) GlaudService.send(this, GlaudService.REFRESH) else glaud.contactComputer()
     }
 
     private fun handle(intent: Intent) {

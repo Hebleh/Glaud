@@ -63,7 +63,7 @@ private fun VoicesSection(model: AppModel) {
     for (name in voices.map { it.name }.distinct().sorted()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(name, Modifier.weight(1f))
-            TextButton(onClick = { model.glaud.library.voices.forget(name) }) { Text("Forget") }
+            TextButton(onClick = { model.glaud.forgetVoice(name) }) { Text("Forget") }
         }
     }
 }

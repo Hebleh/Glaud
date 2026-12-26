@@ -154,6 +154,7 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
         }.collectAsState(false)
         val status = if (trouble) troubleIcon else if (recording) recordingIcon else icon
         SideEffect { app.glaud.recorder.watched = visible }
+        LaunchedEffect(visible) { if (visible) app.glaud.contactComputer() }
 
         LaunchedEffect(Unit) {
             if (CaptureHelper.isMac) {

@@ -147,7 +147,10 @@ class Library(val root: File) {
     /** Adds a note [instead] of another one, if there is one. An empty text only removes that. */
     fun writeNote(id: String, atMs: Long, text: String, instead: Mark? = null) = update(id) { recording ->
         val note = Mark(atMs, text.trim()).takeIf { it.note.isNotEmpty() }
-        recording.copy(marks = (recording.marks.filterNot { it == instead || it == note } + listOfNotNull(note)).sortedBy { it.atMs })
+        recording.copy(
+            marks = (recording.marks.filterNot { it == instead || it == note } + listOfNotNull(note)).sortedBy { it.atMs },
+            removedNotes = (recording.removedNotes + listOfNotNull(instead)).filterNot { it == note },
+        )
     }
 
     /** Adds a picture to a recording, unless it has the very same one already. */
@@ -270,14 +273,13 @@ class Library(val root: File) {
         val transcript = writtenTranscript(id) ?: return
         val speaker = transcript.speakers.find { it.id == speakerId } ?: return
         saveTranscript(id, transcript.copy(speakers = transcript.speakers.map { if (it.id == speakerId) it.copy(name = name.trim()) else it }))
-        voices.forget(speaker.voiceprint)
-        voices.learn(listOf(KnownVoice(name.trim(), speaker.voiceprint, System.currentTimeMillis())))
+        if (name.isBlank()) voices.forget(speaker.voiceprint) else voices.learn(listOf(KnownVoice(name, speaker.voiceprint, System.currentTimeMillis())))
     }
 
     /** Someone is called [new] from now on, wherever they come up. Reads every transcript, so not on the main thread. */
     fun renamePerson(old: String, new: String) {
         voices.rename(old, new)
-        for (folder in folders.all.value) if (folder.people.any { it.name == old }) folders.save(folder.copy(people = folder.people.map { if (it.name == old) it.copy(name = new) else it }))
+        for (folder in folders.all.value) folder.people.find { it.name == old }?.let { folders.save(folder.with(it.copy(name = new), instead = old)) }
         for (item in items.value) synchronized(this) {
             val id = item.recording.id
             if (item.recording.talking.any { it.name == old }) update(id) { recording -> recording.copy(talking = recording.talking.map { if (it.name == old) it.copy(name = new) else it }) }
@@ -333,14 +335,12 @@ class Library(val root: File) {
     /** Gives every recording the current version of its folder. */
     @Synchronized
     internal fun showFolders() {
-        _items.value = _items.value.map { it.copy(recording = it.recording.withCurrentFolder()) }
+        _items.value = _items.value.map { it.copy(recording = folders.upToDate(it.recording)) }
     }
-
-    private fun Recording.withCurrentFolder() = copy(folder = folders.find(folder?.name) ?: folder)
 
     @Synchronized
     private fun refresh() {
-        _items.value = readAll(recordingsDir).sortedByDescending { it.createdAtMs }.map { itemOf(it.withCurrentFolder()) }
+        _items.value = readAll(recordingsDir).sortedByDescending { it.createdAtMs }.map { itemOf(folders.upToDate(it)) }
         _trash.value = readAll(trashDir).sortedByDescending { it.deletedAtMs }
     }
 

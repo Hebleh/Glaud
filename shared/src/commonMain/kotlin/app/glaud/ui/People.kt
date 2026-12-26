@@ -81,11 +81,11 @@ internal fun PeopleCard(model: AppModel, folder: Folder) = Surface(
     }
     adding?.let { role -> PersonDialog(if (role == Role.Professor) "Who teaches this?" else "Who is in your group?", Person("", role), onDismiss = { adding = null }) { model.change { model.glaud.savePerson(folder, it) } } }
     changing?.let { person ->
-        val forget = if (isKnown(person)) "Forget this voice" to { model.change { model.glaud.library.voices.forget(person.name) } } else null
+        val forget = if (isKnown(person)) "Forget this voice" to { model.change { model.glaud.forgetVoice(person.name) } } else null
         if (person == Myself) MyVoiceDialog(forget, onDismiss = { changing = null })
         else PersonDialog(
             "Change this person", person, onDismiss = { changing = null },
-            others = listOfNotNull(forget, "Remove from this folder" to { model.change { model.glaud.saveFolder(folder.copy(people = folder.people - person)) } }),
+            others = listOfNotNull(forget, "Remove from this folder" to { model.change { model.glaud.saveFolder(folder.without(person.name)) } }),
         ) { model.change { model.glaud.savePerson(folder, it, instead = person.name) } }
     }
 }

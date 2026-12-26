@@ -71,7 +71,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     /** Called when a recording has just been saved, before anything is done with it. */
     var onRecorded: (Recording) -> Unit = {}
 
-    /** Called whenever a recording should go to the paired computer. Set by the app. */
+    /** Called whenever there is something to tell the paired computer, or to ask it. Set by the app. */
     var onSendToComputer: () -> Unit = {}
 
     /** Starts whatever should happen by itself after a recording is saved or imported. */
@@ -201,6 +201,13 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     fun nameSpeaker(id: String, speakerId: Int, person: Person?) {
         library.nameSpeaker(id, speakerId, person?.name.orEmpty())
         if (person != null) addPerson(id, person)
+        contactComputer()
+    }
+
+    /** Glaud does not recognize this person any more, on any device. */
+    fun forgetVoice(name: String) {
+        library.voices.forget(name)
+        contactComputer()
     }
 
     /** Someone tapped a name while that [person] was talking. That is enough to learn the voice, once there is a transcript. */
@@ -216,13 +223,28 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
 
     /** Adds someone to a folder, or changes the one called [instead]. Another name counts everywhere. */
     fun savePerson(folder: Folder, person: Person, instead: String? = null) {
-        saveFolder(folder.copy(people = (folder.people.filterNot { it.name == instead || it.name == person.name } + person).sortedBy { it.role }))
-        if (instead != null && instead != person.name) scope.launch(Dispatchers.IO) { attempt { library.renamePerson(instead, person.name) } }
+        saveFolder(folder.with(person, instead))
+        if (instead == null || instead == person.name) return
+        scope.launch(Dispatchers.IO) {
+            attempt { library.renamePerson(instead, person.name) }
+            contactComputer()
+        }
     }
 
-    /** See [Folders.save]. The paired computer gets it too, along with the recordings. */
+    /** See [Folders.save]. */
     fun saveFolder(folder: Folder, instead: String = folder.name) {
         library.folders.save(folder, instead)
+        contactComputer()
+    }
+
+    /** See [Folders.delete]. */
+    fun deleteFolder(name: String) {
+        library.folders.delete(name)
+        contactComputer()
+    }
+
+    /** Asks the paired computer for news, and tells it about folders and voices. Without one, nothing happens. */
+    fun contactComputer() {
         if (library.settings.value.computer != null) onSendToComputer()
     }
 

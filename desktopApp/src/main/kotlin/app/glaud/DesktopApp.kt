@@ -116,8 +116,8 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         scope.launch {
             while (true) {
                 glaud.recorder.isRecording.first { !it }
-                glaud.sync { runInterruptible(Dispatchers.IO) { findOnNetwork(it) } }
-                withTimeoutOrNull(15.minutes) { sendNow.receive() }
+                val done = glaud.sync { runInterruptible(Dispatchers.IO) { findOnNetwork(it) } }
+                if (done) sendNow.receive() else withTimeoutOrNull(15.minutes) { sendNow.receive() }
             }
         }
         scope.launch {

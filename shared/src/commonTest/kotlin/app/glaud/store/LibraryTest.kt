@@ -63,6 +63,7 @@ class LibraryTest {
         library.writeNote(id, 1_000, "", instead = Mark(1_000, "Room 4B"))
         assertEquals(listOf(Mark(5_000, "the exam is in May")), library.get(id)?.notes)
         assertEquals(2, library.get(id)?.marks?.size, "a star is no note")
+        assertEquals(listOf(Mark(5_000, "ask about the exam"), Mark(1_000, "Room 4B")), library.get(id)?.removedNotes)
     }
 
     @Test

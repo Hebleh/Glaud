@@ -218,6 +218,7 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
             message = "That is not a Glaud pairing code"
         } else {
             glaud.library.updateSettings { it.copy(computer = pairing) }
+            glaud.contactComputer()
             message = "Paired with ${pairing.name}. New recordings will be processed there."
         }
     }

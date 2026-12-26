@@ -29,6 +29,8 @@ data class Recording(
     /** Null while recording, or if the app was killed before the recording was closed. */
     val durationMs: Long? = null,
     val marks: List<Mark> = emptyList(),
+    /** Notes that were deleted or changed, so that the paired computer does the same. */
+    val removedNotes: List<Mark> = emptyList(),
     val talking: List<Talking> = emptyList(),
     /** Set when this recording should be processed by the paired computer. */
     val sendToComputer: Boolean = false,
@@ -68,23 +70,22 @@ data class Recording(
     fun hasTermsAfter(transcript: Transcript): Boolean = terms.any { it !in transcript.terms }
 
     /**
-     * Stands for everything that people can still change once a recording has ended. Made of text and numbers only,
-     * because the hash of anything else can be another one after the next start.
+     * Stands for everything about this recording that people can still change once it has ended. Made of text and numbers
+     * only, because the hash of anything else can be another one after the next start.
      */
-    val details: Int
-        get() {
-            val aboutFolder = folder?.run { listOf(name, group) + terms + people.flatMap { listOf(it.name, it.role.name) } }.orEmpty()
-            return (listOf(title, pictures) + notes + aboutFolder).hashCode()
-        }
+    val details: Int get() = (listOf(title, pictures) + notes + listOfNotNull(folder?.name)).hashCode()
 
     val createdAt: Instant get() = Instant.ofEpochMilli(createdAtMs)
 
     /** True for as long as nothing but its time tells it apart. In a folder, it is called like that. */
     val isUnnamed: Boolean get() = title.endsWith(defaultTitle(kind, createdAt))
 
+    /** False if Glaud came up with the name. */
+    val isNamed: Boolean get() = !isUnnamed && title != defaultTitle(kind, createdAt, folder)
+
     /** The same recording in another [folder], or in none. If Glaud came up with its name, that changes too. */
     fun into(folder: Folder?): Recording =
-        copy(folder = folder, title = if (isUnnamed || title == defaultTitle(kind, createdAt, this.folder)) defaultTitle(kind, createdAt, folder) else title)
+        copy(folder = folder, title = if (isNamed || folder?.name == this.folder?.name) title else defaultTitle(kind, createdAt, folder))
 
     /** What to call a file that is made from it. Classes tend to have the same name every week. */
     val fileName: String

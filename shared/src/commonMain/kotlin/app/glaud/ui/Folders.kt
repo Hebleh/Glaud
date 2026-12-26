@@ -82,7 +82,7 @@ internal fun FolderTitle(model: AppModel, folder: Folder, recordings: List<Recor
     Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Change this folder") { changing = true }.padding(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(folder.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Edit, "Change this folder", Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Edit, contentDescription = null, Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val terms = folder.terms.size.takeIf { it > 0 }?.let { if (it == 1) "1 term" else "$it terms" }
         Hint(listOfNotNull(folder.groupLabel, countOf(recordings), terms).joinToString("  ·  "))

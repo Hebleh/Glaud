@@ -44,7 +44,7 @@ internal fun Name(model: AppModel, recording: Recording, style: TextStyle, modif
     var changing by remember(recording.id) { mutableStateOf(false) }
     Row(Modifier.clickable(onClickLabel = "Change the name") { changing = true }, verticalAlignment = Alignment.CenterVertically) {
         Text(recording.title, Modifier.weight(1f, fill = false), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Icon(Icons.Edit, "Change the name", Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Edit, contentDescription = null, Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (recording.isUnnamed) FolderChips(model, recording, chosen = null, most = 4) { model.change { model.glaud.move(recording.id, it) } }
     if (changing) NameDialog(model, recording, onDismiss = { changing = false })

@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.glaud.calendar.Appointment
@@ -266,11 +268,12 @@ private fun MissingRow(gap: Gap) = Row(Modifier.padding(vertical = 4.dp)) {
 private fun SegmentRow(
     segment: Segment, speaker: Speaker?, showSpeaker: Boolean, marked: Boolean, playing: Boolean, onPlay: () -> Unit, onSpeaker: (Speaker) -> Unit,
 ) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Play from here", onClick = onPlay).padding(vertical = 4.dp),
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Play from here", onClick = onPlay)
+        .semantics { if (marked) stateDescription = "Marked as important" }.padding(vertical = 4.dp),
 ) {
     Column(Modifier.width(64.dp)) {
         Text(formatTimestamp(segment.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (marked) Icon(Icons.Star, "Marked as important", Modifier.size(18.dp), tint = MarkAmber)
+        if (marked) Icon(Icons.Star, contentDescription = null, Modifier.size(18.dp), tint = MarkAmber)
     }
     Column(Modifier.weight(1f)) {
         if (speaker != null && showSpeaker) {

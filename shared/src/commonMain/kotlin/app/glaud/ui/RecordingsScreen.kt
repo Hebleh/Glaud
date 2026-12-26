@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -39,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,7 +83,11 @@ fun RecordingsScreen(model: AppModel) {
     val folder = folders.find { it.isCalled(model.openFolder) }
     val shown = items.filter { it.recording.folder?.name == folder?.name && it.recording.id != live?.id }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // A folder opens at its top, because that is where the record button is, however far down it was in the list of folders.
+    val ofFolders = rememberLazyListState()
+    val inFolder = key(folder?.name) { rememberLazyListState() }
+
+    LazyColumn(Modifier.fillMaxSize(), if (folder == null) ofFolders else inFolder, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (folder != null) item { FolderTitle(model, folder, shown.map { it.recording }) }
         item {
             val current = live

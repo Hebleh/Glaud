@@ -17,6 +17,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -118,7 +119,7 @@ class ClassScreensTest : DrawnScreens() {
         draw("phone-knows-the-voices", 630, 1290)
         app.model.back()
         draw("phone-people", 630, 1290)
-        draw("phone-person", 630, 1290, clicks = arrayOf(361 to 636))
+        draw("phone-person", 630, 1290) { click("Dr. Lee") }
         draw("computer-people", 1680, 1110)
     }
 
@@ -136,12 +137,41 @@ class ClassScreensTest : DrawnScreens() {
         }
         open("We should meet again before the poster session. How about tomorrow at 3?", "Tomorrow at three works for me.")
         draw("phone-meeting-agreed", 630, 1290)
-        draw("phone-calendar", 630, 1290, clicks = arrayOf(165 to 306))
+        draw("phone-calendar", 630, 1290) { click("Add to calendar") }
         draw("computer-meeting-agreed", 1680, 1110)
         open("We should meet again before the poster session. How about tomorrow at 3?", "Not sure, I have to check my shifts first.")
         draw("phone-meeting-open", 630, 1290)
         open("We should meet again before the poster session.", "Yes, let's decide that later in the group chat.")
         draw("phone-meeting-without-a-date", 630, 1290)
+    }
+
+    @Test
+    fun aFolderOpensWhereItsRecordButtonIs() {
+        for (name in 'A'..'L') app.glaud.saveFolder(Folder("Class $name"))
+        for (week in 1..15) app.glaud.library.run {
+            create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z").plus(Duration.ofDays(7L * week)), folders.find("Class K"), title = "Week $week").let { r -> update(r.id) { it.copy(durationMs = 3_000_000L) } }
+        }
+        val panel = "Voice note" // next to the record button, and nowhere else
+        draw("phone-folder-after-scrolling", 630, 1290) {
+            assertTrue(shows(panel) && !shows("Class K"))
+            scrollTo("Class K")
+            assertFalse(shows(panel))
+            click("Class K")
+            save("phone-folder-just-opened")
+            assertTrue(shows(panel) && shows("All folders"), "the top of the folder")
+
+            // The lists stay where they are for as long as someone comes back to them.
+            scrollTo("Week 5")
+            assertFalse(shows(panel))
+            click("Week 5")
+            assertEquals("Week 5", app.glaud.library.get(app.model.openRecording!!)?.title)
+            app.model.back()
+            settle()
+            assertTrue(shows("Week 5") && !shows(panel), "still where it was")
+            app.model.back()
+            settle()
+            assertTrue(shows("Class K") && !shows(panel), "still where it was")
+        }
     }
 
     @Test

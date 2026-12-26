@@ -3,6 +3,9 @@ package app.glaud
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import app.glaud.audio.OggOpusWriter
@@ -27,6 +30,7 @@ import java.time.Instant
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.AfterTest
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -73,21 +77,54 @@ abstract class DrawnScreens {
     }
 
     /**
-     * What the screen shows after these [clicks]. Whatever loads meanwhile arrives on the thread that draws, as in a real
-     * window. Otherwise parts can be missing from the picture.
+     * What the screen shows after someone has [used] it. Whatever loads meanwhile arrives on the thread that draws, as in a
+     * real window. Otherwise parts can be missing from the picture.
      */
-    protected fun draw(name: String, width: Int, height: Int, model: AppModel = app.model, vararg clicks: Pair<Int, Int>) = runBlocking {
+    protected fun draw(name: String, width: Int, height: Int, model: AppModel = app.model, used: suspend Screen.() -> Unit = {}) = runBlocking {
         ImageComposeScene(width, height, Density(1.5f), coroutineContext[ContinuationInterceptor]!!) { App(model) }.use { scene ->
-            var time = 0L
-            suspend fun settle() = repeat(20) { scene.render(time); time += 50_000_000; delay(10) } // let animations settle, and pictures load
-            settle()
-            for ((x, y) in clicks) {
-                for (event in listOf(PointerEventType.Move, PointerEventType.Press, PointerEventType.Release)) scene.sendPointerEvent(event, Offset(x.toFloat(), y.toFloat()))
+            Screen(scene).run {
                 settle()
+                used()
+                save(name)
             }
-            val image = scene.render(time)
+        }
+    }
+
+    /** A drawn screen that can be used like a real one. */
+    protected class Screen(private val scene: ImageComposeScene) {
+        private var time = 0L
+
+        /** Lets animations end, and pictures load. */
+        suspend fun settle(frames: Int = 20) = repeat(frames) { scene.render(time); time += 50_000_000; delay(10) }
+
+        private fun SemanticsNode.withInside(): List<SemanticsNode> = listOf(this) + children.flatMap { it.withInside() }
+        private fun parts(text: String) = scene.semanticsOwners.flatMap { it.rootSemanticsNode.withInside() }.filter { part ->
+            val says = part.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + part.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            says.any { text in it } && !part.boundsInRoot.isEmpty
+        }
+
+        fun shows(text: String) = parts(text).isNotEmpty()
+
+        /** On the last thing that says this, because a dialog comes after everything that is under it. */
+        suspend fun click(text: String) {
+            val at = parts(text).lastOrNull()?.boundsInRoot?.center ?: fail("Nothing says $text")
+            for (event in listOf(PointerEventType.Move, PointerEventType.Press, PointerEventType.Release)) scene.sendPointerEvent(event, at)
+            settle()
+        }
+
+        /** Turns the wheel until this comes up. How far one turn goes depends on the computer. */
+        suspend fun scrollTo(text: String) {
+            for (turn in 1..50) {
+                if (shows(text)) return
+                scene.sendPointerEvent(PointerEventType.Scroll, Offset(300f, 700f), scrollDelta = Offset(0f, 5f))
+                settle(frames = 4)
+            }
+            fail("$text never comes up")
+        }
+
+        fun save(name: String) {
             val target = File("build/screens/$name.png").apply { parentFile.mkdirs() }
-            target.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            target.writeBytes(scene.render(time).encodeToData(EncodedImageFormat.PNG)!!.bytes)
             assertTrue(target.length() > 5_000, "$name looks blank")
         }
     }

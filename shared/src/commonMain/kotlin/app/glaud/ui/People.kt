@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,7 +71,8 @@ internal fun PeopleCard(model: AppModel, folder: Folder) = Surface(
             for (person in people) AssistChip(
                 onClick = { changing = person },
                 label = { Text(if (person.role == Role.Professor) "${person.name}, professor" else person.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = if (isKnown(person)) { { Icon(Icons.Check, "Glaud knows this voice", Modifier.size(18.dp)) } } else null,
+                Modifier.semantics { if (isKnown(person)) stateDescription = "Glaud knows this voice" },
+                leadingIcon = if (isKnown(person)) { { Icon(Icons.Check, contentDescription = null, Modifier.size(18.dp)) } } else null,
             )
             if (folder.people.none { it.role == Role.Professor }) AddChip("Professor") { adding = Role.Professor }
             AddChip("Group member") { adding = Role.Member }

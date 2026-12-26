@@ -29,6 +29,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -82,11 +83,12 @@ private fun iconOf(tab: Tab) = when (tab) {
 @Composable
 private fun NarrowLayout(model: AppModel) {
     val open = model.openRecording
+    val lists = rememberSaveableStateHolder() // they stay where they are while something else is shown
     when {
         model.tab == Tab.Ask -> AskScreen(model)
         model.tab == Tab.Settings -> SettingsScreen(model)
         open != null -> RecordingScreen(model, open, onBack = { model.back() })
-        else -> RecordingsScreen(model)
+        else -> lists.SaveableStateProvider("lists") { RecordingsScreen(model) }
     }
 }
 

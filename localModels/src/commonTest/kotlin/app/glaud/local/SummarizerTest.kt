@@ -101,12 +101,15 @@ class SummarizerTest {
     fun aClassWithoutADiscussionHasNoHeadingForOne() {
         val summary = "## Overview\nEnzymes.\n\n## Group discussion\n%s\n\n## To do and exam hints\n- Read chapter 7"
         val without = "## Overview\nEnzymes.\n\n## To do and exam hints\n- Read chapter 7"
-        for (nothing in listOf("No group discussion content was captured in the transcript. Dr. Lee talked.", "*(None)*", "- There was no group discussion.", "")) {
-            assertEquals(without, Summarizer.withoutEmptyDiscussion(summary.replace("%s", nothing)), nothing)
-        }
-        for (something in listOf("- Ana suggested catalase.", "**Nobody** wants to print the poster.", "- Not all agreed: Ben has a shift.")) {
-            assertContains(Summarizer.withoutEmptyDiscussion(summary.replace("%s", something)), something)
-        }
+        val empty = listOf(
+            "No group discussion content was captured in the transcript. Dr. Lee talked.", "*(None)*", "- There was no group discussion.", "Nothing was discussed.", "No group work took place.", "",
+        )
+        for (nothing in empty) assertEquals(without, Summarizer.withoutEmptyDiscussion(summary.replace("%s", nothing)), nothing)
+        val real = listOf(
+            "- Ana suggested catalase.", "**Nobody** wants to print the poster.", "- Not all agreed: Ben has a shift.", "- No decision yet: Ana suggested catalase, and Ben wants to ask first.",
+            "None of them can print it, so Ben asks in the library.", "- No group has a topic yet.\n- Ana suggested catalase.",
+        )
+        for (something in real) assertContains(Summarizer.withoutEmptyDiscussion(summary.replace("%s", something)), something)
         assertEquals(without, Summarizer.withoutEmptyDiscussion(without))
     }
 

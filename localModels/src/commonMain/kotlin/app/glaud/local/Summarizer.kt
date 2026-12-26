@@ -92,13 +92,17 @@ class Summarizer(private val model: LanguageModel) {
             }
         }
 
-        /** Small models would rather write that there was no discussion than leave out its heading. */
+        private val noDiscussion = Regex(
+            """\W*((none|nothing|n/a|not applicable)( \w+){0,2}\W*|(there (is|was|were) )?no ((\w+ ){0,2}(discussion|conversation)|group (work|activity))\b.*)""", RegexOption.IGNORE_CASE,
+        )
+
+        /** Small models would rather write that there was no discussion than leave out its heading. In doubt it stays. */
         fun withoutEmptyDiscussion(summary: String): String {
             val lines = summary.lines()
             val from = lines.indexOfFirst { it.startsWith("#") && GROUP_HEADING in it }.takeIf { it >= 0 } ?: return summary
             val to = (from + 1..lines.lastIndex).firstOrNull { lines[it].startsWith("#") } ?: lines.size
-            val said = lines.subList(from + 1, to).firstOrNull { it.isNotBlank() }?.trim(' ', '*', '-', '(') ?: ""
-            val isEmpty = said.isEmpty() || Regex("(no|none|nothing|n/a|not applicable|there (is|was|were) no)\\b.*", RegexOption.IGNORE_CASE).matches(said)
+            val said = lines.subList(from + 1, to).filter { it.isNotBlank() }
+            val isEmpty = said.isEmpty() || said.size == 1 && noDiscussion.matches(said.single())
             return if (isEmpty) (lines.take(from) + lines.drop(to)).joinToString("\n") else summary
         }
 

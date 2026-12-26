@@ -48,7 +48,7 @@ Recording laws and school rules vary, so ask before you record.
 |---|---|
 | **Summarize in Gemini, ChatGPT or Claude** hands over the instructions, the transcript and your pictures. On a phone, all that is left is to press Send. On a computer, paste them into the page that opens. **Share as one file** (**Copy as one file** on a computer) is for any other app. | Nothing. This is the recommended way |
 | **Send audio** hands over the recording itself, for when there is no transcript. | A chat app that takes long audio |
-| **Summarize on this device**, without the internet. | A 2.6 GB download (5.4 GB on >12 GB Macs, PCs with ≥6 GB GPU VRAM, or >12 GB Snapdragon phones with Hexagon NPU) |
+| **Summarize on this device**, without the internet. | A 2.6 GB download, or 5.4 GB on devices that are fast enough for the better model |
 | **Your own models** on a computer, through LM Studio, Ollama or any server with an OpenAI-compatible API. | A running server. Choose it in the computer's settings |
 | **Another computer does the work.** Turn on **Transcribe and summarize recordings from my other devices** there, then scan or paste its pairing code. | Both devices on one network, [Tailscale](https://tailscale.com), or a [relay in your own Google account](docs/RELAY.md) |
 

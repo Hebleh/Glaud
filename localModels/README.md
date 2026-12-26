@@ -50,13 +50,20 @@ A one-part summary takes two questions: first the tasks and deadlines, then the 
 
 Both models are Apache 2.0, run on `llama.cpp` `b13712` with `-fa on -ctk q8_0 -ctv q8_0`, `temperature = 0.3`, `top_p = 0.9`, `top_k = 20`, `min_p = 0`, and `enable_thinking: false`.
 
-Selection is automatic via `LocalModel.choose` in `LocalModel.kt` and `LlamaServer.probeHardware` in `LlamaServer.kt`:
+Selection is automatic via `LocalModel.choose` in `LocalModel.kt` and `LlamaServer.probeHardware` in `LlamaServer.kt`. It only happens when the settings offer a download:
+
+- **A model that is already on the device stays and is used**, also half a download, whatever the hardware reports today.
+- **Asking the engine for its devices can take long.** On a Mac that had not used it for a while it took 5.6 seconds, and 0.05 seconds after that. So it runs in the background, and never while the app starts.
+
+What runs where:
 
 - **Android (Snapdragon build):** probes `llama-server --list-devices` (setting `LD_LIBRARY_PATH` system-first with `/system/lib64:/vendor/lib64` and `ADSP_LIBRARY_PATH` so vendor `libc++` does not shadow system `libc++`). Runs `HTP0 -ngl 99 --fit off` → `GPUOpenCL -ngl 99 --fit off` → `--device none`. `--fit off` is required because `llama-server` enables `--fit` by default, and `HTP0` reports `0 MiB` free memory.
 - **Desktop:** uses the default GPU, falling back to `--device none` if it fails or crashes.
 - **Own server:** LM Studio, Ollama, llama.cpp or vLLM on ports `1234`, `11434`, `8080`, `8000` (or any OpenAI-compatible API address).
 
-`Summarizer.kt` keeps `buildSummaryPrompt` for the summary call (preserving the shared transcript prefix so call #2 reuses the KV cache), promotes stray H1 headings (`# `) to H2 (`## `) outside code blocks, filters in-meeting/unassigned task noise, deduplicates tasks ignoring trailing timestamps, and converts LaTeX math (including signed numbers, short acronyms, chemical ions, Greek letters and simple algebraic expressions) to plain symbols via `Formulas.kt`.
+`Summarizer.kt` keeps `buildSummaryPrompt` for the summary call (preserving the shared transcript prefix so call #2 reuses the KV cache), promotes stray H1 headings (`# `) to H2 (`## `) outside code blocks, leaves out tasks that were done during the meeting, removes duplicates, and converts LaTeX math to plain symbols via `Formulas.kt`. When in doubt it keeps a task, because losing one is the worst mistake a summary can make.
+
+**How much text fits** is counted by the engine itself, because languages differ a lot. With Qwen3.5, transcript lines have 3.5 characters per token in English, 3.3 in German, 2.4 in Czech and 2.1 in Maltese. A fixed estimate for English made the engine refuse an hour of Czech. Servers of your own cannot count, so there the estimate for English still applies, and other languages may need a longer context than the text suggests.
 
 ## Results
 

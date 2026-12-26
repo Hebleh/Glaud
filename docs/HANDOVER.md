@@ -17,6 +17,7 @@ State on 26 December 2026, after a night on the Mac, a day and a half on the PC 
 | [1](https://github.com/Hebleh/Glaud/pull/1) | Everything for the Mac |
 | [2](https://github.com/Hebleh/Glaud/pull/2) | Pictures, names, what the chat apps get, light work in the background, [a map of the code](STRUCTURE.md), and what turned up on Windows and on the phone |
 | [3](https://github.com/Hebleh/Glaud/pull/3) | That version tested and measured on a Mac. The app itself is unchanged |
+| [4](https://github.com/Hebleh/Glaud/pull/4) | New models for summaries on the device, and a newer engine for them, see [localModels](../localModels/README.md) |
 
 | Device | What is on it |
 |---|---|
@@ -31,6 +32,8 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 ### Without anybody
 
 - [ ] **On the PC: does all of the heavy work have a low priority?** On a Mac, only one of its two threads can get one, because the speech model starts the other by itself, see [PLAN.md](PLAN.md#light-in-the-background). Windows gives new threads the usual priority too, so it is probably the same there. Process Explorer shows the priority of each thread. If the PC stays fine meanwhile, only correct the documents.
+- [ ] **On the PC: a whole class summarized on the phone.** So far, the engine has only answered one short question there. `:localModels:modelTest` and [the test app](../localModels/README.md#measuring-on-a-phone) leave the real Glaud alone. How long does it take, how warm does the phone get, and does it stop at once when a recording starts?
+- [ ] **On the PC: which model does a computer without its own graphics card get?** The settings show it. The small one is right there, see [the known limits](PLAN.md#known-limits).
 
 ### With the owner
 
@@ -47,7 +50,7 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 - **Tests on GitHub:** the workflow is ready on the PC, on the branch `github-checks`. Only the owner's own login may push it: `git push origin github-checks:pre-release`.
 - **A license.** Without one, nobody else may use the code.
-- **Summaries on a Mac with 16 GB:** they work, but memory gets tight. A chat app or the PC does it better.
+- **Summaries on a Mac with 16 GB:** the new model needs 6 GB instead of 10, but that still slows down a game or many open programs, and it starts by itself after every transcript. The switch is in the settings. A chat app or the PC does it without that.
 
 ### Ideas for later
 
@@ -77,6 +80,14 @@ These turned up after the first night on the Mac:
 - When Glaud died within the first second of a recording, it did not go on by itself.
 - Transcribing warmed up the phone and drained it. How light it is now is in [PLAN.md](PLAN.md#light-in-the-background).
 - Work that became possible during a recording switched the phone's service away from the microphone, and Android may not allow the way back while another app is in front.
+
+These were in the first version of pull request 4, and turned up when it was checked on the Mac:
+
+- When the first recording or the settings were opened, Glaud asked the engine what the device can do, on the thread that draws the screen. The first time after a while that took 5.6 seconds on the Mac, so the window would have stood still for 3 seconds, together with the Record button. Now it only asks when the settings offer a download, in the background.
+- If the answer took longer than 3 seconds, Glaud picked a model without it, and deleted the other one. A download of up to 5 GB could be gone after a slow start. Now whatever is there stays.
+- An hour of Czech could not be summarized at all, because the text was measured as if it was English. Now the engine counts for itself.
+- In Greek, Russian, Bulgarian and Ukrainian, only one task of a summary was left. Tasks for "the next meeting" and those without an owner were left out in every language.
+- "S$5-S$10" lost its dollar signs.
 
 ## What was tested
 

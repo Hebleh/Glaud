@@ -111,7 +111,7 @@ And these before pull request 5:
 | | Words and speakers in made-up lectures and talks | At most 2.4% of the words wrong. Two of four voices, who sound alike, became one person |
 | | Pictures dropped and pasted, also copied in Chrome and in Safari's engine | All in the right place |
 | | A text of three hours and ten files at once, copied in Glaud and pasted into both of them | Complete every time |
-| | Names and terms, with the app's own code and computer voices | 26 of 35 are right instead of 14. Nothing was made up or lost |
+| | Names and terms, with computer voices, also in the installed app | 26 of 35 are right instead of 14. Nothing was made up or lost |
 | | The window closed and opened again during a recording | The time goes on, and the icon warns when no sound comes in. More in [MAC.md](MAC.md#this-version) |
 | **Emulated phone** | `scripts/torture-recording.sh`: killed, crashed, microphone off, storage full, force-stopped, restarted | All good |
 | | Five minutes of `scripts/stress-recording.sh` with calls, videos, flight mode and power saving, and one with the screen off | 365 seconds went by and 367 are saved. Never muted |

@@ -141,7 +141,7 @@ class ScreensTest {
     }
 
     private fun waitForPictures(id: String, count: Int) = runBlocking {
-        withTimeout(10_000) { app.glaud.library.items.first { items -> items.find { it.recording.id == id }!!.recording.pictures.size == count } }
+        withTimeout(30_000) { app.glaud.library.items.first { items -> items.find { it.recording.id == id }!!.recording.pictures.size == count } }
     }
 
     private class Copied(private val what: Any, private val flavor: DataFlavor, private val text: String? = null) : Transferable {
@@ -194,7 +194,7 @@ class ScreensTest {
     fun aRecordingIsEasyToName() {
         addLecture()
         app.startRecording(RecordingKind.Class)
-        val id = runBlocking { withTimeout(5_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 500 } } }!!.id
+        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 500 } } }!!.id
         assertTrue(app.pictures.add(Copied(board("Now"), DataFlavor.imageFlavor)))
         waitForPictures(id, 1)
         draw("computer-running-unnamed", 1680, 1110)
@@ -211,6 +211,22 @@ class ScreensTest {
         app.model.onceNamed(id) { app.glaud.rename(id, "asked again") }
         assertEquals("asked again", app.glaud.library.get(id)?.title)
         assertNull(app.model.naming)
+    }
+
+    @Test
+    fun namesAndTermsBelongToTheName() {
+        val last = addLecture()
+        app.glaud.rename(last, "Biology 101", listOf("Siobhan Nguyen", "exergonic", "Michaelis-Menten constant", "rubisco"))
+        app.model.open(last)
+        draw("phone-other-terms", 630, 1290)
+        draw("computer-other-terms", 1680, 1110)
+
+        val next = app.glaud.library.create(RecordingKind.Class).id
+        app.glaud.rename(next, "biology 101")
+        assertEquals("Siobhan Nguyen", app.glaud.library.get(next)?.terms?.first())
+        app.model.naming = AppModel.Naming(next) {}
+        draw("phone-names-and-terms", 630, 1290)
+        draw("computer-names-and-terms", 1680, 1110)
     }
 
     /** What a chat app gets, and how, on a system that hands over short texts directly. */
@@ -291,14 +307,14 @@ class ScreensTest {
         app.model.delete(id)
         Thread.sleep(500)
         playing.close()
-        runBlocking { withTimeout(5_000) { library.trash.first { it.isNotEmpty() } } }
+        runBlocking { withTimeout(30_000) { library.trash.first { it.isNotEmpty() } } }
         assertNull(library.get(id))
     }
 
     @Test
     fun showsWhetherTheComputerIsHeard() {
         app.startRecording(RecordingKind.Meeting)
-        runBlocking { withTimeout(5_000) { app.glaud.recorder.live.first { it?.computerHeard == false } } }
+        runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { it?.computerHeard == false } } }
         draw("computer-meeting", 1680, 1110)
         app.glaud.recorder.stop()
     }

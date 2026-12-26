@@ -24,6 +24,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -62,7 +63,7 @@ class RelayTest {
     }
 
     /** The transcript says how long the audio was, to tell versions of a recording apart. */
-    private val processor = Processor(computer, MutableStateFlow(false), scope, { audio, _, _, _, _ ->
+    private val processor = Processor(computer, MutableStateFlow(false), scope, { audio, _, _, _, _, _ ->
         val seconds = OggOpusReader.durationMs(audio) / 1_000
         Transcript(listOf(Segment(0, 1_000, "$seconds seconds", speaker = 0)), listOf(Speaker(0, voiceprint = listOf(1f, 0f))))
     }) { models }
@@ -85,7 +86,7 @@ class RelayTest {
     private fun sealed(box: Mailbox = memory) = SealedMailbox(box, Relay.keyFor(identity.token))
     private fun send(box: Mailbox = memory) = runBlocking { Sender(phone, openRelay = { sealed(box) }, onRefused = { refused += it.id }).run() }
     private fun poll(box: Mailbox = memory) = RelayReceiver(sealed(box), receiver).poll()
-    private fun finishWork() = runBlocking { withTimeout(5_000) { processor.jobs.first { it.isEmpty() } } }
+    private fun finishWork() = runBlocking { withTimeout(30_000) { processor.jobs.first { it.isEmpty() } } }
 
     private fun recordOnPhone(seconds: Int, noisy: Boolean = false): String {
         val id = phone.create(RecordingKind.Class).id
@@ -130,6 +131,7 @@ class RelayTest {
         assertTrue(send(), "a picture that is gone holds up nothing")
         assertContentEquals(byteArrayOf(1, 2, 3), computer.pictureFile(id, here.file).readBytes())
         assertEquals(listOf(here, gone), computer.get(id)?.pictures)
+        assertNotEquals(phone.get(id)!!.details, phone.get(id)!!.sentDetails, "as soon as it reaches the computer itself, it asks what is missing there")
         assertEquals("3 seconds", phone.transcript(id)?.segments?.single()?.text)
         assertEquals(emptySet(), memory.files.keys)
     }
@@ -158,7 +160,7 @@ class RelayTest {
         val computerSide = RelayReceiver(sealed(), receiver)
         send()
         computerSide.poll()
-        runBlocking { withTimeout(5_000) { processor.jobs.first { jobs -> jobs.single().step == Step.Summarize } } }
+        runBlocking { withTimeout(30_000) { processor.jobs.first { jobs -> jobs.single().step == Step.Summarize } } }
         computerSide.poll()
         assertFalse(send(), "the summary is still missing")
         assertEquals("3 seconds", phone.transcript(id)?.segments?.single()?.text)

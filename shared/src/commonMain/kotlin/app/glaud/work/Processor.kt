@@ -5,6 +5,7 @@ import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.prompt.PassageSearch
 import app.glaud.speech.Checkpoint
+import app.glaud.speech.withNamesFrom
 import app.glaud.store.Library
 import java.io.File
 import java.io.IOException
@@ -47,7 +48,7 @@ class Answer(val text: String, val sources: List<Passage>)
 
 /** Writes a transcript, see [app.glaud.speech.Transcriber.transcribe]. Tests of the queue use one that needs no models. */
 fun interface TranscriptWriter {
-    fun write(audio: File, labelSpeakers: Boolean, checkpoint: Checkpoint, onText: (Transcript) -> Unit, onProgress: (Float) -> Unit): Transcript
+    fun write(audio: File, labelSpeakers: Boolean, checkpoint: Checkpoint, terms: List<String>, onText: (Transcript) -> Unit, onProgress: (Float) -> Unit): Transcript
 }
 
 /**
@@ -197,13 +198,17 @@ class Processor(
     }
 
     private fun transcribe(id: String, progress: (Float) -> Unit) {
-        val attempts = library.get(id)?.attempts ?: return
-        if (attempts >= MAX_ATTEMPTS) error("Transcribing kept stopping unexpectedly. The audio is safe. Send it to a chat app, or try again.")
-        library.update(id) { it.copy(attempts = attempts + 1) }
+        val recording = library.get(id) ?: return
+        if (recording.attempts >= MAX_ATTEMPTS) error("Transcribing kept stopping unexpectedly. The audio is safe. Send it to a chat app, or try again.")
+        library.update(id) { it.copy(attempts = recording.attempts + 1) }
+        val terms = if (recording.attempts < MAX_ATTEMPTS - 1) recording.terms else emptyList() // the last attempt goes without everything it can do without
+        val old = library.transcript(id)
         val file = library.checkpointFile(id)
         var savedBytes = file.length()
         val transcript = writer.write(
-            library.audioFile(id), library.settings.value.labelSpeakers, Checkpoint(file), onText = { library.saveTranscript(id, it) },
+            library.audioFile(id), library.settings.value.labelSpeakers, Checkpoint(file), terms,
+            // If it is only written again because of other terms, the old one stays until everything is done.
+            onText = { if (old == null || old.terms == recording.terms) library.saveTranscript(id, it) },
         ) { done ->
             if (file.length() > savedBytes) { // it got further, so whatever stopped it before did not stop it now
                 savedBytes = Long.MAX_VALUE
@@ -211,7 +216,7 @@ class Processor(
             }
             progress(done)
         }
-        library.saveTranscript(id, transcript)
+        library.saveTranscript(id, transcript.copy(terms = recording.terms).withNamesFrom(old))
         file.delete()
         library.update(id) { it.copy(attempts = 0) }
     }

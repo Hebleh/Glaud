@@ -16,7 +16,10 @@ import java.io.File
 actual fun sherpaModels(modelsDir: File, threads: Int): SpeechModels = object : SpeechModels {
     private fun path(name: String) = File(modelsDir, name).path
 
-    override fun recognizer() = object : Recognizer {
+    override fun recognizer() = open(null)
+    override fun recognizer(terms: List<String>) = WordList.of(terms, File(path(ModelFiles.TOKENS)))?.let(::open)
+
+    private fun open(list: WordList?) = object : Recognizer {
         private val recognizer = OfflineRecognizer(
             config = OfflineRecognizerConfig(
                 modelConfig = OfflineModelConfig(
@@ -28,12 +31,20 @@ actual fun sherpaModels(modelsDir: File, threads: Int): SpeechModels = object : 
                     tokens = path(ModelFiles.TOKENS),
                     modelType = "nemo_transducer",
                     numThreads = threads,
+                    modelingUnit = if (list == null) "" else "bpe",
+                    bpeVocab = list?.pieces?.path.orEmpty(),
                 ),
-            ),
+            ).apply {
+                if (list != null) {
+                    decodingMethod = "modified_beam_search"
+                    maxActivePaths = WordList.PATHS
+                    hotwordsScore = WordList.STRENGTH
+                }
+            },
         )
 
         override fun recognize(samples: FloatArray): List<Token> {
-            val stream = recognizer.createStream()
+            val stream = if (list == null) recognizer.createStream() else recognizer.createStream(list.text)
             try {
                 stream.acceptWaveform(samples, SAMPLE_RATE)
                 recognizer.decode(stream)

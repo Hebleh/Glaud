@@ -11,8 +11,9 @@ data class Speaker(val id: Int, val name: String? = null, val voiceprint: List<F
     val label: String get() = name ?: "Speaker ${id + 1}"
 }
 
+/** [terms] are those that the recording had when this was written. */
 @Serializable
-data class Transcript(val segments: List<Segment>, val speakers: List<Speaker> = emptyList()) {
+data class Transcript(val segments: List<Segment>, val speakers: List<Speaker> = emptyList(), val terms: List<String> = emptyList()) {
     fun speakerLabel(segment: Segment): String? = speakers.find { it.id == segment.speaker }?.label
 
     /** One line per segment, e.g. `[01:05] Speaker 1: Hello`. */

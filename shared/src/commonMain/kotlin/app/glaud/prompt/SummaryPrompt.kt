@@ -133,13 +133,16 @@ fun buildPrompt(recording: Recording, intro: String, text: String?, task: String
     return buildString {
         appendLine(intro).appendLine()
         appendLine("Title: ${recording.title}")
-        appendLine("Recorded: $date").appendLine()
+        appendLine("Recorded: $date")
+        if (recording.terms.isNotEmpty()) appendLine("Names and terms: ${recording.terms.joinToString()}")
+        appendLine()
         if (text != null) appendLine("<text>").appendLine(text).appendLine("</text>").appendLine()
         appendLine(task).appendLine()
         if (outline != null) appendLine(outline).appendLine()
         appendLine("Rules:")
         val shown = if (aboutPictures == null) "" else " or shown"
         appendLine("- Use only what was said$shown. A machine transcribed it, so mark names, numbers or dates that look wrong with (?).")
+        if (recording.terms.isNotEmpty()) appendLine("- The names and terms above are spelled correctly. Write them like that, even where the transcript has them wrong, and leave out those that never come up.")
         if (text != null && STAR in text) appendLine("- $STAR marks moments I flagged as important. Cover every one of them and keep the $STAR next to it.")
         if (aboutPictures != null) {
             appendLine("- $aboutPictures Explain what each one shows together with what was said at that moment, and name it there, like this: (${pictureLabel(1)}).")

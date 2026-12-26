@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
+import app.glaud.store.readTerms
 import app.glaud.store.suggestNames
 
 /** The name of a recording. A tap changes it, and while it has none, earlier names are one tap away. */
@@ -62,11 +65,13 @@ private fun EarlierNames(model: AppModel, recording: Recording, onChoose: (Strin
 internal fun NameDialog(model: AppModel, recording: Recording, onDismiss: () -> Unit, onSkip: (() -> Unit)? = null, onNamed: () -> Unit = {}) {
     val now = if (recording.isUnnamed) "" else recording.title
     var name by remember { mutableStateOf(TextFieldValue(now, TextRange(now.length))) }
+    var typed by remember { mutableStateOf<String?>(null) }
+    val terms = typed ?: model.glaud.termsFor(recording.id, name.text).joinToString()
     val field = remember { FocusRequester() }
     fun save() {
         if (name.text.isBlank()) return
         onDismiss()
-        model.change { model.glaud.rename(recording.id, name.text) }
+        model.change { model.glaud.rename(recording.id, name.text, readTerms(terms)) }
         onNamed()
     }
     AlertDialog(
@@ -81,13 +86,20 @@ internal fun NameDialog(model: AppModel, recording: Recording, onDismiss: () -> 
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     name, { name = it }, Modifier.focusRequester(field), label = { Text("Name") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { save() },
                 )
-                EarlierNames(model, recording) { name = TextFieldValue(it, TextRange(it.length)) }
+                EarlierNames(model, recording) {
+                    name = TextFieldValue(it, TextRange(it.length))
+                    typed = null // that name has its own
+                }
                 Hint("Files you share or export are called like this, with the date.")
+                OutlinedTextField(
+                    terms, { typed = it }, label = { Text("Names and terms") }, placeholder = { Text("Siobhan Nguyen, exergonic") }, maxLines = 4,
+                    supportingText = { Text("Separate them with commas. Glaud listens for them, now and whenever something is called like this.") },
+                )
             }
             LaunchedEffect(Unit) { field.requestFocus() }
         },

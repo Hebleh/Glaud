@@ -103,6 +103,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
         }
         missingFrom(item.recording)?.let { missing -> item { Hint("Could not be recorded: $missing") } }
         if (!running) item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
+        if (!running && job == null && transcript != null && transcript.terms != item.recording.terms) item { OtherTerms(model, item.recording) }
 
         if (summary != null && transcript != null) {
             item {
@@ -182,6 +183,14 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
         if (model.platform.canPastePictures) OutlinedButton(onClick = { model.platform.pastePictures() }) { Text("Paste picture") }
         TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
     }
+}
+
+/** For a transcript that was written before the names and terms were what they are now. */
+@Composable
+private fun OtherTerms(model: AppModel, recording: Recording) = Column {
+    if (recording.sendToComputer) return@Column Hint("Your computer writes the transcript again, with the new names and terms.")
+    Hint("The names and terms have changed since the transcript was written.")
+    OutlinedButton(onClick = { model.change { model.glaud.transcribeAgain(recording.id) } }) { Text("Transcribe again") }
 }
 
 @Composable

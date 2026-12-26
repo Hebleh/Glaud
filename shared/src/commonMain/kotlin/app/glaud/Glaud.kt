@@ -17,6 +17,7 @@ import app.glaud.speech.sherpaModels
 import app.glaud.speech.speechModelFiles
 import app.glaud.store.Library
 import app.glaud.store.ModelDownload
+import app.glaud.store.termsFor
 import app.glaud.sync.Sender
 import app.glaud.work.Device
 import app.glaud.work.Finished
@@ -41,10 +42,10 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     /** Null if the app was built without them. Looked up late, so that they cannot get in the way of a recording. */
     val localModels: LocalModels? by lazy { LocalModels.find(root, device, scope) }
 
-    val processor = Processor(library, recorder.isRecording, scope, { audio, labelSpeakers, checkpoint, onText, onProgress ->
+    val processor = Processor(library, recorder.isRecording, scope, { audio, labelSpeakers, checkpoint, terms, onText, onProgress ->
         check(speechModel.isReady) { "Download the speech model in Settings first" }
         quietly {
-            Transcriber(sherpaModels(speechModel.dir, SPEECH_THREADS), library.voices.value).transcribe(audio, labelSpeakers, checkpoint, onText, onProgress)
+            Transcriber(sherpaModels(speechModel.dir, SPEECH_THREADS), library.voices.value).transcribe(audio, labelSpeakers, checkpoint, terms, onText, onProgress)
         }
     }, isPhone = device.isPhone) { localModels }
 
@@ -140,14 +141,21 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
         processor.enqueue(id, Step.Transcribe)
     }
 
-    /** Gives a recording another name, here and on the paired computer. */
-    fun rename(id: String, title: String) {
+    /** Writes the transcript again, wherever that is usually done, because it was not checked for the current terms. The old one stays until then. */
+    fun transcribeAgain(id: String) = if (library.settings.value.computer != null) sendToComputer(id) else processHere(id)
+
+    /** What to listen for in this recording once it is called [title]. */
+    fun termsFor(id: String, title: String): List<String> =
+        library.get(id)?.let { termsFor(title.trim(), it, library.items.value.map { item -> item.recording }) }.orEmpty()
+
+    /** Gives a recording another name, here and on the paired computer. The [terms] come along with the name, unless they are given. */
+    fun rename(id: String, title: String, terms: List<String> = termsFor(id, title)) {
         if (title.isBlank()) return
-        library.update(id) { it.copy(title = title.trim()) }
+        library.update(id) { it.copy(title = title.trim(), terms = terms) }
         tellComputer(id)
     }
 
-    /** Lets the paired computer know that the name or the pictures have changed, if it has this recording. */
+    /** Lets the paired computer know that something about a recording has changed, if it has this one. */
     fun tellComputer(id: String) {
         if (library.get(id)?.sentDetails != null) onSendToComputer()
     }

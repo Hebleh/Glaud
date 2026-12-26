@@ -146,7 +146,8 @@ class Sender(
         }
         val upload = Upload(recording, names.audioBytes, library.voices.value)
         relay.put(names.job, Library.JSON.encodeToString(Upload.serializer(), upload).encodeToByteArray())
-        library.update(recording.id) { it.copy(sentDetails = recording.details) }
+        // Nobody says whether the pictures got through. With another number, changed() asks the next time it reaches the computer.
+        library.update(recording.id) { it.copy(sentDetails = if (recording.pictures.isEmpty()) recording.details else recording.details - 1) }
     }
 
     private fun save(recording: Recording, result: RemoteResult) {
@@ -154,6 +155,8 @@ class Sender(
         // Text comes ahead of its speakers. Without them it must not replace what is here, where someone may have a name already.
         val transcript = result.transcript?.takeIf { result.done || known == null || it.speakers.isNotEmpty() }?.withNamesFrom(known)
         if (transcript != null && transcript != known) library.saveTranscript(recording.id, transcript)
+        // Typed on the computer. Without them here, this transcript would look out of date forever.
+        if (transcript != null && transcript.terms.isNotEmpty()) library.update(recording.id) { if (it.terms.isEmpty()) it.copy(terms = transcript.terms) else it }
         fun words(transcript: Transcript?) = transcript?.segments?.joinToString(" ") { it.text }
         val isNew = transcript != null && words(transcript) != words(known) // it comes again with the speakers in it
         if (result.done) {

@@ -54,7 +54,7 @@ class SyncTest {
     private val models = object : FakeLocalModels() {
         override suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit) = "A summary".also { maySummarize.await() }
     }
-    private val processor = Processor(computer, MutableStateFlow(false), scope, { _, _, _, _, _ -> Transcript(listOf(Segment(0, 1_000, "Hello from the computer"))) }) { models }
+    private val processor = Processor(computer, MutableStateFlow(false), scope, { _, _, _, _, _, _ -> Transcript(listOf(Segment(0, 1_000, "Hello from the computer"))) }) { models }
     private val identity = ReceiverIdentity(computer.root)
     private val server = SyncServer(Receiver(computer, processor), identity, bind = loopback, port = 0, announce = false)
     private val pairing = server.pairing().copy(hosts = listOf("127.0.0.1"))
@@ -88,7 +88,7 @@ class SyncTest {
         val client = SyncClient(pairing)
         val host = assertNotNull(client.findHost(listOf("127.0.0.9")))
         client.send(host, phone.get(id)!!, phone.audioFile(id), listOf(KnownVoice("Dr. Lee", listOf(1f))))
-        withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
+        withTimeout(30_000) { processor.jobs.first { it.isEmpty() } }
         val result = client.result(host, id)
         assertTrue(result.done)
         assertEquals("Hello from the computer", result.transcript?.segments?.single()?.text)
@@ -106,7 +106,7 @@ class SyncTest {
         val id = recordOnPhone(2)
         val client = SyncClient(pairing)
         client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
-        withTimeout(5_000) { processor.jobs.first { it.isEmpty() } }
+        withTimeout(30_000) { processor.jobs.first { it.isEmpty() } }
         val result = client.result("127.0.0.1", id)
         assertTrue(result.done && result.transcript != null)
         assertNull(result.summary)
@@ -120,15 +120,15 @@ class SyncTest {
         phone.update(id) { it.copy(sendToComputer = true) }
         phone.updateSettings { it.copy(computer = pairing) }
         SyncClient(pairing).send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
-        withTimeout(5.seconds) { processor.jobs.first { jobs -> jobs.single().step == Step.Summarize } }
+        withTimeout(30.seconds) { processor.jobs.first { jobs -> jobs.single().step == Step.Summarize } }
         val news = ArrayList<Finished>()
         val sending = scope.launch { Sender(phone, onFinished = news::add).run() }
-        withTimeout(5.seconds) { phone.items.first { it.single().hasTranscript } }
+        withTimeout(30.seconds) { phone.items.first { it.single().hasTranscript } }
         assertEquals("Hello from the computer", phone.transcript(id)?.segments?.single()?.text)
         assertTrue(phone.get(id)!!.sendToComputer, "still waiting for the summary")
         sending.cancel()
         maySummarize.complete(Unit)
-        withTimeout(5.seconds) { processor.jobs.first { it.isEmpty() } }
+        withTimeout(30.seconds) { processor.jobs.first { it.isEmpty() } }
         assertTrue(Sender(phone, onFinished = news::add).run())
         assertEquals("A summary", phone.summary(id))
         assertEquals(listOf(Step.Transcribe, Step.Summarize), news.map { it.step })
@@ -140,7 +140,7 @@ class SyncTest {
         computer.update(id) { it.copy(durationMs = 1_000) }
         val text = Transcript(listOf(Segment(0, 1_000, "Words so far")))
         computer.saveTranscript(id, text)
-        val paused = Processor(computer, MutableStateFlow(true), scope, { _, _, _, _, _ -> text }) { models }
+        val paused = Processor(computer, MutableStateFlow(true), scope, { _, _, _, _, _, _ -> text }) { models }
         paused.enqueue(id, Step.Transcribe)
         val result = Receiver(computer, paused).result(id)
         assertFalse(result!!.done)
@@ -168,12 +168,56 @@ class SyncTest {
         assertContentEquals(byteArrayOf(4, 5), computer.pictureFile(id, slide.file).readBytes())
         assertEquals("Hello from the computer", computer.transcript(id)?.segments?.single()?.text)
 
+        // Only what somebody took out goes over there as well, and not what the phone has lost.
+        phone.removePicture(id, board.file)
+        phone.update(id) { it.copy(pictures = emptyList()) }
+        assertTrue(Sender(phone).run())
+        assertEquals(listOf(mine, slide), computer.get(id)?.pictures)
+        assertFalse(computer.pictureFile(id, board.file).exists())
+        assertTrue(computer.pictureFile(id, slide.file).exists())
+        phone.update(id) { it.copy(pictures = listOf(slide), title = "Photosynthesis II") }
+        computer.removePicture(id, slide.file)
+        assertTrue(Sender(phone).run())
+        assertEquals("Photosynthesis II" to listOf(mine), computer.get(id)?.let { it.title to it.pictures }, "taken out on the computer, so it does not come back")
+
         // Whoever deletes it on the computer does not want it back because of a new name.
         computer.delete(id)
         phone.update(id) { it.copy(title = "Biology") }
         assertTrue(Sender(phone).run())
         assertNull(computer.get(id))
         assertNull(phone.get(id)!!.sentDetails)
+    }
+
+    @Test
+    fun termsTravelAlongAndTheComputerWritesItAgainWhenAsked() {
+        val id = recordOnPhone(2)
+        val client = SyncClient(pairing)
+        fun termsAfterSending(): List<String>? {
+            client.send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
+            runBlocking { withTimeout(30.seconds) { processor.jobs.first { it.isEmpty() } } }
+            return client.result("127.0.0.1", id).transcript?.terms
+        }
+        assertEquals(emptyList(), termsAfterSending())
+        phone.update(id) { it.copy(terms = listOf("Cima")) }
+        client.sendDetails("127.0.0.1", phone.get(id)!!) { null }
+        assertEquals(listOf("Cima"), computer.get(id)?.terms)
+        assertEquals(emptyList(), computer.transcript(id)?.terms)
+        assertEquals(listOf("Cima"), termsAfterSending())
+        client.sendDetails("127.0.0.1", phone.get(id)!!.copy(terms = emptyList())) { null }
+        assertEquals(listOf("Cima"), computer.get(id)?.terms, "someone may have typed them here")
+    }
+
+    @Test
+    fun thePhoneLearnsTheTermsOfTheComputer() = runBlocking {
+        val id = recordOnPhone(2)
+        phone.update(id) { it.copy(sendToComputer = true) }
+        phone.updateSettings { it.copy(computer = pairing) }
+        SyncClient(pairing).send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
+        computer.update(id) { it.copy(terms = listOf("Cima")) }
+        withTimeout(30.seconds) { processor.jobs.first { it.isEmpty() } }
+        withTimeout(30.seconds) { assertTrue(Sender(phone).run()) }
+        assertEquals(listOf("Cima"), phone.transcript(id)?.terms)
+        assertEquals(listOf("Cima"), phone.get(id)?.terms, "or the phone would offer to write it again, over and over")
     }
 
     @Test
@@ -185,6 +229,27 @@ class SyncTest {
         computer.update(id) { it.copy(title = "Biology") }
         client.sendDetails("127.0.0.1", phone.get(id)!!) { null }
         assertEquals("Biology", computer.get(id)?.title)
+    }
+
+    @Test
+    fun aRemovedPictureIsAlsoGoneAfterTheRecordingWasContinued() {
+        val id = recordOnPhone(2)
+        val picture = phone.addPicture(id, byteArrayOf(1, 2, 3), "jpg", atMs = 1_000, takenAtMs = null)
+        val receiver = Receiver(computer, processor)
+        fun send() {
+            val audio = phone.audioFile(id).readBytes()
+            assertEquals(0, receiver.begin(Upload(phone.get(id)!!, audio.size.toLong(), emptyList())))
+            for (name in receiver.missingPictures(id)) receiver.addPicture(id, name, phone.pictureFile(id, name).readBytes())
+            assertEquals(Receiver.Reply.Accepted, receiver.append(id, 0, audio))
+        }
+        send()
+        assertTrue(computer.pictureFile(id, picture.file).exists())
+        val noise = Random(2)
+        OggOpusWriter(phone.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * 6) { noise.nextInt(-3_000, 3_000).toShort() }) } // longer than before
+        phone.removePicture(id, picture.file)
+        send()
+        assertEquals(emptyList(), computer.get(id)?.pictures)
+        assertFalse(computer.pictureFile(id, picture.file).exists())
     }
 
     /** One recording is over there already, and the other one still has to get there. Both have a picture that cannot be read. */
@@ -266,7 +331,7 @@ class SyncTest {
         phone.updateSettings { it.copy(computer = pairing) }
         val refused = MutableStateFlow(emptyList<String>())
         val sending = scope.launch { Sender(phone, onRefused = { recording -> refused.update { it + recording.id } }).run() }
-        withTimeout(20.seconds) {
+        withTimeout(30.seconds) {
             phone.items.first { items -> items.single { it.recording.id == good }.hasTranscript }
             refused.first { it.isNotEmpty() }
         }

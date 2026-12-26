@@ -6,6 +6,7 @@ import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
 import app.glaud.data.Transcript
 import app.glaud.recording.Problem
+import app.glaud.store.MOST_TERMS
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -157,6 +158,17 @@ class SummarizerTest {
         val czech = FakeModel(16_384, counted = { it.length * 10 / 24 })
         assertEquals(2, pieces(czech))
         assertTrue(czech.prompts.all { it.length * 10 / 24 < 16_384 - Summarizer.PART_TOKENS })
+    }
+
+    @Test
+    fun aLongListOfTermsTakesItsRoomFromTheText() = runBlocking {
+        fun count(text: String) = text.length * 10 / 35
+        val model = FakeModel(8_192, counted = ::count)
+        Summarizer(model).summarize(recording.copy(terms = List(MOST_TERMS) { "heteroskedasticity $it" }), lecture(60))
+        for (prompt in model.prompts) {
+            val answer = if ("answer only: None" in prompt) Summarizer.TASK_TOKENS else if ("on this part only" in prompt) Summarizer.PART_TOKENS else Summarizer.ANSWER_TOKENS
+            assertTrue(count(prompt) + answer <= 8_192, "${count(prompt)} tokens and $answer for the answer")
+        }
     }
 
     @Test

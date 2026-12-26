@@ -29,10 +29,10 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val here = library.audioFile(id).length() // refuses ids that are not ids
         library.addVoices(upload.voices)
         if (here >= size) {
-            // Already here, for example when the sender missed the last reply. Make sure it gets processed. A recording
-            // only ever grows, so a longer one is not for the sender to replace.
-            if (library.transcript(id) == null) processor.enqueue(id, Step.Transcribe)
+            // Already here, for example when the sender missed the last reply, or wants it checked for other terms. Make sure
+            // it gets processed. A recording only ever grows, so a longer one is not for the sender to replace.
             update(upload.recording)
+            if (library.transcript(id)?.terms != library.get(id)?.terms) processor.enqueue(id, Step.Transcribe)
             return size
         }
         if (library.root.usableSpace < size * 2) throw IOException("Not enough free space")
@@ -40,10 +40,11 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val details = (library.get(id) ?: upload.recording).withDetailsFrom(upload.recording)
         library.add(
             upload.recording.copy(
-                title = details.title, pictures = details.pictures,
+                title = details.title, terms = details.terms, pictures = details.pictures, removedPictures = details.removedPictures,
                 durationMs = null, sendToComputer = false, received = true, error = null, attempts = 0, sentDetails = null,
             ),
         )
+        deleteRemovedPictures(id)
         val part = partFile(id)
         if (sizeFile(id).takeIf { it.exists() }?.readText() != "$size") part.delete()
         sizeFile(id).writeText("$size")
@@ -51,17 +52,26 @@ class Receiver(private val library: Library, private val processor: Processor) {
         return if (library.audioFile(id).length() == size) size else part.length()
     }
 
-    /** Takes over a new name and other pictures. Returns false if the recording is not here. */
+    /** Takes over a new name, other terms and other pictures. Returns false if the recording is not here. */
     fun update(changed: Recording): Boolean {
         library.update(changed.id) { it.withDetailsFrom(changed) }
+        deleteRemovedPictures(changed.id)
         return library.get(changed.id) != null
     }
 
-    /** Keeps what was named or added here. */
+    private fun deleteRemovedPictures(id: String) {
+        for (name in library.get(id)?.removedPictures.orEmpty()) if (Library.isPictureName(name)) library.pictureFile(id, name).delete()
+    }
+
+    /** Keeps what was named or added here. A picture that was taken out on one of the two stays out. */
     private fun Recording.withDetailsFrom(sender: Recording): Recording {
         val theirs = sender.pictures.filter { Library.isPictureName(it.file) }
         val mine = pictures.filter { own -> Library.isPictureName(own.file) && theirs.none { it.file == own.file } }
-        return copy(title = if (sender.isUnnamed) title else sender.title, pictures = (theirs + mine).sortedBy { it.atMs })
+        val removed = (removedPictures + sender.removedPictures).distinct()
+        return copy(
+            title = if (sender.isUnnamed) title else sender.title, terms = sender.terms.ifEmpty { terms },
+            pictures = (theirs + mine).filter { it.file !in removed }.sortedBy { it.atMs }, removedPictures = removed,
+        )
     }
 
     /** The pictures that a recording mentions, but that are not here. */

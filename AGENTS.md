@@ -12,7 +12,7 @@ Read `docs/PLAN.md` for decisions and status, and update it when one changes. Se
 
 1. **A recording is never lost**, during a class or afterwards, whatever crashes, fills up or gets killed.
 2. **The transcript**, and handing it or the audio to a chat app.
-3. **It is light in the background.** It must not warm up a phone, drain its battery or slow down a computer. Heavy work goes through `Processor`, which pauses it during a recording, and text and speakers only ever get two threads at a low priority. Measure a change before and after, on a phone with `scripts/measure-load.sh`.
+3. **It is light in the background.** It must not warm up a phone, drain its battery or slow down a computer. Heavy work goes through `Processor`, which pauses it during a recording, and text and speakers only ever get two threads, at a low priority where the system allows it. A Mac does not, see [PLAN.md](docs/PLAN.md#light-in-the-background). Measure a change before and after, on a phone with `scripts/measure-load.sh`, on a Mac [with one line](docs/MAC.md#testing-without-a-person).
 4. Everything else. When local models, syncing or the relay fail, the first two must still work.
 
 **Glaud is robust because it is simple.** When something keeps needing fixes, take it out or let it happen on a tap, instead of adding another rule.

@@ -4,7 +4,7 @@
 
 | Step | What |
 |---|---|
-| [1](#1-install-it) | Install it |
+| [1](#1-install-it) | Install it, and look around |
 | [2](#2-record-with-the-microphone) | Record with the microphone |
 | [3](#3-use-the-mac-for-other-things-meanwhile) | Use the Mac for other things meanwhile |
 | [4](#4-try-to-lose-a-recording) | Try to lose a recording |
@@ -21,7 +21,7 @@
 ```text
 Help me finish the Mac side of Glaud, a recorder app for classes and meetings. The code is in ~/glaud-code.
 
-Read AGENTS.md and all of docs/MAC.md. What is left there needs me: speaking, listening, calls, AirPods, closing the lid.
+Read AGENTS.md and all of docs/MAC.md. What is left there needs me: speaking, listening, calls, earbuds, closing the lid.
 Tell me what to do in one sitting at a time, then check the files afterwards and write the results down.
 
 - Losing a recording is not acceptable. Recording and the raw transcript come before everything else.
@@ -40,13 +40,12 @@ Tell me what to do in one sitting at a time, then check the files afterwards and
 
 You need a Mac with an Apple chip and macOS 14.6 or later, and the tools from [CONTRIBUTING.md](../CONTRIBUTING.md#get-it-running).
 
-- [ ] Quit Glaud, then build and install it. Use this for every update, too:
+The first Mac has the newest version and the speech model. For another Mac, and for every update, quit Glaud and run this. A new Mac also needs the speech model (704 MB), which is under **Settings** in Glaud.
 
-  ```bash
-  scripts/install-mac.sh
-  ```
+```bash
+scripts/install-mac.sh
+```
 
-- [ ] Open Glaud from Applications, go to **Settings** and download the speech model (704 MB).
 - [ ] **Allow notifications.** macOS asks once, soon after the first start. On the first Mac they ended up switched off. The switch is under **System Settings**, **Notifications**, **Glaud**.
 - [ ] Look around: sharp text, light and dark mode, a small window, and Cmd+C and Cmd+V in text fields. Cmd+W closes the window, and Cmd+comma opens the settings.
 - [ ] **The icon in the menu bar is visible**, with as many icons as you usually have. macOS hides those that do not fit next to the notch.
@@ -87,9 +86,9 @@ After each of these, everything up to that moment must be there. If a stretch is
 - [ ] **Lose power**, by holding down the power button. When you open Glaud within 15 minutes, it goes on by itself. Later, it says that a recording was cut short and lets you continue it.
 - [ ] **Close the lid** for a minute. The recording goes on by itself afterwards, with sound, and notes the gap. Nothing can be recorded while the lid is closed.
 - [ ] **Close the lid with an external screen and power connected.** The Mac stays awake, but [Apple turns off a MacBook's own microphone](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web). Glaud has to warn that no sound is coming in.
-- [ ] **Put AirPods away.** Record a **Meeting** with them, then put them in their case. Glaud goes on with the Mac's own microphone within a few seconds.
-- [ ] **Connect AirPods later.** Start without them, then connect them. Glaud stays with the Mac's own microphone. Listen to make sure.
-- [ ] **A class with AirPods in your ears.** The card says "Recording with" and the Mac's own microphone.
+- [ ] **Put earbuds away.** Record a **Meeting** with them, then put them in their case. Glaud goes on with the Mac's own microphone within a few seconds.
+- [ ] **Connect earbuds later.** Start without them, then connect them. Glaud stays with the Mac's own microphone. Listen to make sure.
+- [ ] **A class with earbuds in your ears.** The card says "Recording with" and the Mac's own microphone.
 - [ ] **Unplug a USB microphone or headset** while it records, if you have one.
 - [ ] **Share the microphone.** Use dictation, Siri, Voice Memos and FaceTime while it records. Unlike on Android, both should get sound.
 
@@ -114,10 +113,10 @@ Meetings also record what the Mac plays, and classes do not. The switch **Includ
 - [ ] **Refuse the permission for the Mac's sound.** After a minute, Glaud says once that it only hears the microphone so far. Allow it again: does the sound start by itself, or only with the next recording?
 - [ ] **Zoom**, with a [test meeting](https://zoom.us/test) and then a real one, the longer the better. If you are alone, join from your phone in another room. Try it with each of these. You hear both sides, nothing is missing, and answers do not come before their questions.
   - [ ] The Mac's own speakers
-  - [ ] AirPods
+  - [ ] Bluetooth earbuds
   - [ ] A USB headset, if you have one. An earlier version of the library recorded the headset's microphone instead of the other side
 - [ ] **Google Meet**, in the browser you usually use. A pretend call in Chrome worked, see the [results](#results).
-- [ ] **Connect or remove AirPods during a call.** The other side is back in the recording after about a second.
+- [ ] **Connect or remove earbuds during a call.** The other side is back in the recording after about a second.
 - [ ] **Another speaker in Zoom.** Glaud records the speaker that is chosen in macOS. If Zoom's own settings use another one, the other side is missing, and the card should say "No sound from this computer yet." Leave Zoom at "Same as System".
 
 The code is in `native/capture`, and in `ComputerAudio.kt`.
@@ -236,7 +235,15 @@ pkill -TERM -f Glaud.app/Contents/MacOS/Glaud; rm -r "$T"
 
 Add `-Dglaud.fakeMicrophone=1` after the folder to record silence instead of the room.
 
-**Press buttons in the installed app.** A helper can do that from the inside, see [DEVELOPING.md](DEVELOPING.md#trying-the-installed-app-without-a-person).
+**Press buttons in the installed app.** A helper can do that from the inside, see [DEVELOPING.md](DEVELOPING.md#trying-the-installed-app-without-a-person). It can also close the window, and read what the icon in the menu bar says.
+
+**Copy and paste in a browser.** This takes the real clipboard, so ask first, and empty it afterwards. Start Chrome with a profile of its own and `--remote-debugging-pipe`. `Input.dispatchKeyEvent` with the command `paste` pastes into a page. With `copy`, on a page that is nothing but a picture, it does the same as **Copy image**. For Safari's engine, a few lines of Swift show a `WKWebView`. It takes the action `paste:`, and its menu has the item `WKMenuItemIdentifierCopyImage`.
+
+**Measure how light it is.** This shows the share of one processor core and the energy over 45 seconds. Wait until a recording has run for a minute, because it takes more until Java has warmed up:
+
+```bash
+top -l 2 -s 45 -pid "$(pgrep -f Glaud.app/Contents/MacOS/Glaud)" -stats command,cpu,power | tail -1
+```
 
 **Where your checks stop**
 
@@ -246,9 +253,11 @@ Add `-Dglaud.fakeMicrophone=1` after the folder to record silence instead of the
 **What already cost time**
 
 - A check only proves something if it can fail. Break the code once and see it fail. One check here kept passing because it looked at old results.
+- While a second copy of Glaud runs with a folder of its own, opening Glaud can bring up that copy. Tell the person, and look for their recordings before you delete the folder.
 - `open` gives Glaud its own permissions. The program inside the app, `./gradlew :desktopApp:run` and the call recorder by itself use the permissions of whatever started them, which is you.
 - Whatever is set with `launchctl setenv` ends up in every app that is opened meanwhile, also your own. `open --env` only reaches the one.
 - jpackage signs again when it makes the installer, without the entitlements, and Gradle's copying takes away the right to run from the helper programs. `desktopApp/build.gradle.kts` puts both right.
+- Glaud does its work on threads that Java does not know about, so nothing that is set for a Java thread reaches all of it. `ps -M` lists every thread with its priority.
 - Many things can be tested without a sound: play into a virtual device such as BlackHole, make a pretend headset out of it, or play while the Mac is muted.
 - Gradle can bring back a broken result from its cache, even after `clean`. Add `--rerun` to the task.
 - Early claims about how well things work turned out too good. Say what was measured, and on what.
@@ -276,7 +285,29 @@ sleep 5 | "$(find /Applications/Glaud.app -name glaud-capture)" system | head -c
 
 ## Results
 
-All on a MacBook Air with M3, 16 GB and macOS 26.6.2, on 25 December 2026. Write down what happened, also when it went well. Leave out anything personal.
+All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, also when it went well. Leave out anything personal.
+
+### This version
+
+26 December 2026, with everything that was fixed on the PC and the phone.
+
+| What | Result |
+|---|---|
+| **Automatic checks** | `scripts/check.sh` and `scripts/check-mac.sh` pass. Of 212 tests, two did not run, because one needs Node and the other a sound file |
+| **Recording with the window closed** | 3.5% of one core after the first minute, as a class and as a meeting, nearly all of it on the efficient cores, and 4 milliwatts. With silence instead of the microphone, as on the PC, it was 1.9%, and the PC took 0.8%. Three recordings at once for three and a half minutes were complete, two of them with the microphone, which still worked after the update without a question. Nobody spoke |
+| **The text of an hour** | In the installed app, 2 minutes and 13 seconds with 2.0 cores. It used to take 3 minutes with four threads |
+| **The speakers of that hour** | 1 minute and 36 seconds more, also with 2.0 cores. It used to take 9 minutes |
+| **The Mac meanwhile** | Stayed usable and cool enough, see [PLAN.md](PLAN.md#light-in-the-background) |
+| **Words** | Computer voices only, so real ones will be worse. 65 s: 1.0% wrong up close, and 2.4% from far away. 13 minutes from far away: 1.6%. 29 minutes of an old lecture, 34 dB quieter, with echo and noise: 2.4%. An hour, made of the same 65 seconds 55 times: 0.4%, with nothing missing |
+| **Speakers** | One in each of these lectures, as it should be. In a made-up talk between two voices, both were found, and 96% of the words went to the right one. With four voices, two women who sound alike became one person, and 85% of the words went to the right one, up close and from far away |
+| **The window** | Closed during a recording and opened again: the time goes on and is right. While it is closed and no sound comes in, the icon in the menu bar says so and has an orange dot. That was read from inside the app, **nobody has looked at it**. The level has not been checked |
+| **Pictures** | Dropped on the window while it recorded: a HEIC photo, a JPEG, two screenshots and a formula without a background. All went to the right second, the formula is on white, no place or other hidden data is left, and the same ones again were recognized. |
+| **Pasting pictures** | With the real clipboard. As files, a HEIC photo, a screenshot, and three at once went to the right second of a lecture from the day before. Without a file, a picture goes to the current moment of a running recording, within a second: a screenshot, and photos and formulas copied in Chrome and in Safari's engine, also out of web apps. Formulas without a background are on white. Cells of a spreadsheet and plain text are not taken for pictures. What Firefox copies was only imitated |
+| **Text and files for chat apps** | Copied in the installed app, and pasted into a page made for that, in Chrome 159 and in Safari's engine. The text of three hours, 189,000 characters, arrived whole. So did ten files at once, 8 out of 8 times, and five with 56 MB of sound, 3 out of 3 times. All of it is still there after Glaud has been closed. **Not tried in Safari itself, or in the chat apps** |
+
+### Earlier versions
+
+25 December 2026. The automatic checks repeat a few of these, such as killing Glaud and asking it to quit. The rest has not been tried again.
 
 | What | Result |
 |---|---|
@@ -295,10 +326,7 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2, on 25 December 2026. Write
 | **A pretend call in Chrome** | Twice for two minutes, with a pause. The sound went through WebRTC, as in Google Meet, with [a page made for that](../scripts/drive/call.html). The other person is complete in the recording, 0.12 to 0.15 s late, which is the delay of the call. Chrome heard the microphone just as well while Glaud recorded. The Mac was muted, and nobody spoke on this side |
 | **Changing the speaker during a call** | Twice. The other side was back in the recording in less than a second |
 | **A speaker that changes its quality** | As earbuds do when a call opens their microphone. A virtual one went from 48 to 16, 44.1 and back to 48 kHz while a tone played. The other side was missing for 0.4 to 0.5 s each time, and the pitch stayed right. **Not tried with real earbuds** |
-| **Transcripts** | Computer voices only, so real ones will be worse. 65 s: 1.0% of the words wrong up close and 2.9% from far away. 13 minutes: 1.9%. An hour, made of the same 65 seconds 55 times: 0.4%, with nothing missing, and the text was there after 3 minutes. 29 minutes of an old lecture, 34 dB quieter, with echo and noise: 2.4%, one speaker found, as it should be. Speaker labels take longer than the text: 9 more minutes for the hour |
 | **Interrupted transcripts** | A recording comes first, and the transcript goes on afterwards. Killed halfway, it continued where it was and came out the same |
-| **Files for chat apps** | What Java puts on the clipboard, Chrome found only in part: no file with a space in its name, and only one of two. Now Chrome and Safari's engine both get all of them, and a transcript of 30,000 characters as text. Later it turned out that macOS often lost all but the first one or two, because the program that copied them had ended too early. Now it waits until all are there: seven files, six times out of six. **Not tried in the chat apps themselves** |
-| **Pictures** | In the installed app, with the real clipboard: a screenshot file, a HEIC photo and two dropped files went to the right moments. Without a file, a picture goes to the current moment of a running recording. A helper pressed the keys, **not a person** |
 | **45 photos at once** | Dropped onto a class of nearly three hours. All were in their places after 4 s, and ready for a chat app after another second, nine to a sheet. 120 photos filled 4 GB of memory at first, and now half a gigabyte |
 | **Importing** | M4A, MP3, FLAC, MP4 and MOV work |
 | **Updates** | After `scripts/install-mac.sh` had replaced the version in Applications, the microphone and the Mac's sound still worked without a question. When something goes wrong halfway, the old version stays in place |

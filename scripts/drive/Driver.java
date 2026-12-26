@@ -24,6 +24,8 @@ import javax.swing.SwingUtilities;
  *   key V          together with Cmd on a Mac, and Ctrl elsewhere
  *   drop <folder>  all files in it, as if someone had dragged them onto the window. Without a folder, what is on the clipboard
  *   nobrowser      from now on, only note which page would have been opened
+ *   close          the window, as its red button does. An empty file called .show in Glaud's folder opens it again
+ *   tray           what the icon in the menu bar or the tray says, also while the window is closed
  */
 public class Driver {
     private static PrintStream log;
@@ -56,6 +58,11 @@ public class Driver {
     }
 
     private static void act(String command, String text) throws Exception {
+        if (command.equals("tray")) {
+            log.println("  " + SystemTray.getSystemTray().getTrayIcons()[0].getToolTip());
+            log.println("done");
+            return;
+        }
         List<Component> all = new ArrayList<>();
         for (Window window : Window.getWindows()) if (window.isShowing() && window instanceof Frame && window.getWidth() > 300) collect(window, all);
         if (all.isEmpty()) throw new IllegalStateException("There is no window");
@@ -100,6 +107,7 @@ public class Driver {
                     return null;
                 }));
             }
+            case "close" -> SwingUtilities.invokeAndWait(() -> all.get(0).dispatchEvent(new WindowEvent((Window) all.get(0), WindowEvent.WINDOW_CLOSING)));
             default -> throw new IllegalArgumentException("Unknown command");
         }
         log.println("done");

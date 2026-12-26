@@ -3,6 +3,7 @@ package app.glaud.local
 import app.glaud.data.Recording
 import app.glaud.data.Transcript
 import app.glaud.data.formatTimestamp
+import app.glaud.prompt.GROUP_HEADING
 import app.glaud.prompt.buildSummaryPrompt
 import app.glaud.prompt.pictureLabel
 import app.glaud.prompt.tasksHeading
@@ -46,7 +47,7 @@ class Summarizer(private val model: LanguageModel) {
         if (round == 0) tasks += tasksIn(ask(buildTasksPrompt(recording, text), TASK_TOKENS))
         val summary = ask(if (round == 0) buildSummaryPrompt(recording, text) else buildCombinePrompt(recording, text), ANSWER_TOKENS)
         onProgress(1f)
-        return plainFormulas(withPictures(withTasks(normalizeHeadings(summary), tasks, tasksHeading(recording.kind)), recording, transcript))
+        return plainFormulas(withPictures(withTasks(withoutEmptyDiscussion(normalizeHeadings(summary)), tasks, tasksHeading(recording.kind)), recording, transcript))
     }
 
     /** As few pieces of up to [room] tokens as possible. A word takes up to twice as many in some languages as in English, so the model counts. */
@@ -89,6 +90,16 @@ class Summarizer(private val model: LanguageModel) {
                     line
                 }
             }
+        }
+
+        /** Small models would rather write that there was no discussion than leave out its heading. */
+        fun withoutEmptyDiscussion(summary: String): String {
+            val lines = summary.lines()
+            val from = lines.indexOfFirst { it.startsWith("#") && GROUP_HEADING in it }.takeIf { it >= 0 } ?: return summary
+            val to = (from + 1..lines.lastIndex).firstOrNull { lines[it].startsWith("#") } ?: lines.size
+            val said = lines.subList(from + 1, to).firstOrNull { it.isNotBlank() }?.trim(' ', '*', '-', '(') ?: ""
+            val isEmpty = said.isEmpty() || Regex("(no|none|nothing|n/a|not applicable|there (is|was|were) no)\\b.*", RegexOption.IGNORE_CASE).matches(said)
+            return if (isEmpty) (lines.take(from) + lines.drop(to)).joinToString("\n") else summary
         }
 
         /** Puts [tasks] under [heading], in place of whatever the summary said there. */

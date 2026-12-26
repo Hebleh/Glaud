@@ -122,6 +122,27 @@ class ClassScreensTest : DrawnScreens() {
     }
 
     @Test
+    fun meetingsAreNoticed() {
+        val library = app.glaud.library
+        app.glaud.saveFolder(Folder("Biology 101", group = "3"))
+        fun open(vararg said: String) {
+            val id = library.create(RecordingKind.Meeting, folder = library.folders.find("Biology 101"), title = "Poster group").id
+            library.update(id) { it.copy(durationMs = 1_860_000) }
+            library.finishTranscript(id, Transcript(said.mapIndexed { i, text -> Segment(i * 9_000L, i * 9_000L + 8_000, text, i % 2) }, listOf(Speaker(0, "Ana"), Speaker(1, ME))))
+            library.saveSummary(id, "## Overview\nThe group planned the poster.\n\n## Decisions\n- The topic is catalase.")
+            assertEquals(1, app.glaud.meetingsIn(id).size)
+            app.model.open(id)
+        }
+        open("We should meet again before the poster session. How about tomorrow at 3?", "Tomorrow at three works for me.")
+        draw("phone-meeting-agreed", 630, 1290)
+        draw("computer-meeting-agreed", 1680, 1110)
+        open("We should meet again before the poster session. How about tomorrow at 3?", "Not sure, I have to check my shifts first.")
+        draw("phone-meeting-open", 630, 1290)
+        open("We should meet again before the poster session.", "Yes, let's decide that later in the group chat.")
+        draw("phone-meeting-without-a-date", 630, 1290)
+    }
+
+    @Test
     fun recordingsAreMadeInFolders() {
         val lecture = addLecture()
         val library = app.glaud.library

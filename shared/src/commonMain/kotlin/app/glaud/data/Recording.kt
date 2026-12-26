@@ -49,6 +49,8 @@ data class Recording(
     val pictures: List<Picture> = emptyList(),
     /** The files of pictures that were taken out, so that the paired computer does the same. */
     val removedPictures: List<String> = emptyList(),
+    /** Where in the recording the meetings came up that the user has added to a calendar, or does not want there. */
+    val answeredMeetings: List<Long> = emptyList(),
     /** The folder that it is in, as it is now. */
     val folder: Folder? = null,
     /** The [details] that the paired computer has, or null if it does not have this recording. */

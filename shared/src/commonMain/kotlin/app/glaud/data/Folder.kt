@@ -25,6 +25,9 @@ data class Folder(
     val terms: List<String> = emptyList(),
     val changedAtMs: Long = 0,
 ) {
+    /** Like "Group 3", or the name that the group gave itself. */
+    val groupLabel: String? get() = group.ifBlank { null }?.let { if (it.length < 3 || it.all(Char::isDigit)) "Group $it" else it }
+
     fun isCalled(name: String?) = this.name.equals(name?.trim(), ignoreCase = true)
 
     /** What two devices know about the same folder. The latest version counts, but where it says nothing, the other one still does. */

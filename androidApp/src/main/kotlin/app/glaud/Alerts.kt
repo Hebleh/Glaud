@@ -59,7 +59,7 @@ private fun notify(context: Context, recording: Recording, text: String, more: N
     context.getSystemService(NotificationManager::class.java).notify(
         recording.id.hashCode(),
         Notification.Builder(context, GlaudApp.CHANNEL_READY)
-            .setSmallIcon(R.drawable.ic_mic).setContentTitle(recording.title).setContentText(text)
+            .setSmallIcon(R.drawable.ic_mic).setContentTitle(recording.title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(openApp(context, recording.id)).setAutoCancel(true).more().build(),
     )
 }

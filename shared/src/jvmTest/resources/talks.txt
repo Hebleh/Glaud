@@ -1,0 +1,688 @@
+# not agreed
+Ana: Has anyone seen the data we need for the analysis?
+Ben: I found it, but my schedule is packed all morning.
+Cleo: I can't make it before 12 either.
+Ana: Okay, how about 2 pm?
+Ben: 2 pm is actually fine with me.
+Cleo: Sounds good to me too.
+
+# missed 2026-09-02 16:30
+Ana: Do you guys have time tomorrow to start reviewing the draft?
+Ben: Tomorrow morning is impossible, I have early classes.
+Cleo: Neither do I, I need to finish my lab work.
+Ana: How about late afternoon?
+Ben: 4:30 works for me.
+Cleo: That's the latest I can manage.
+
+# not agreed
+Cleo: I've uploaded my section to the shared drive.
+Ana: Great, but I need to check the formatting with Ben.
+Ben: I'm swamped right now, maybe later?
+Cleo: I can't stay past lunch tomorrow.
+Ana: How about 3:30?
+Ben: That works perfectly, see you then.
+
+# open 2026-09-01 10:30
+Ben: Should we finalize the bibliography today?
+Ana: I'd love to, but my library closes at 10.
+Cleo: My shift at the cafe ends at 11.
+Ben: Okay, what about 10:30?
+Ana: Oh, that gives me enough time.
+Cleo: Perfect, let's meet then.
+
+# open 2026-09-01 14:00
+Cleo: I finished the intro slides last night.
+Ben: Nice, but I'm stuck on the methodology.
+Ana: Can we meet up to fix it?
+Ben: I have a dentist appointment at 1.
+Cleo: Does 2 work for you?
+Ana: Yes, 2 is fine for me.
+
+# missed 2026-09-02 18:00
+Ana: Guys, we should wrap up the presentation tomorrow.
+Ben: Tomorrow morning is out, I have a huge test.
+Cleo: Afternoon doesn't work either, I have club.
+Ana: How about evening?
+Ben: 6 pm is the only thing I have.
+Cleo: Okay, 6 it is.
+
+# not agreed
+Ben: Hey, did you guys read the journal articles?
+Ana: Yes, but the citations are a mess.
+Cleo: I can fix them if we meet.
+Ben: I can't do it during class hours.
+Ana: How about lunch?
+Cleo: Let's do 11 before we go.
+
+# not agreed
+Ana: Hey guys, how's the literature review coming along?
+Ben: It's fine, actually, but I'm swamped with that math lab thing until noon.
+Cleo: Oh, I can meet after class finishes at 1:30 then.
+Ana: Yeah, that works for me, Ben. What about you?
+Ben: Actually, I've got that extra credit essay due right at 12:45, so 1:30 is impossible.
+Cleo: Wait, you could squeeze it in if we start at 1:15?
+Ben: I'd rather not push it that close to the deadline.
+Ana: Okay, so we can't do Tuesday?
+Ben: Let me check my schedule for Wednesday and I'll text you both.
+Cleo: Sounds good, just let us know what slots are free.
+Ben: Will do, talk later.
+
+# agreed 2026-09-01 14:00
+Ana: Is everyone free this afternoon for the group meeting?
+Ben: I can probably make it, what time do you suggest?
+Cleo: How about 2 pm? That's right after my history lecture ends.
+Ana: Perfect, that gives us plenty of time before the library closes.
+Ben: Yeah, 2 pm works for me, I just need to grab a coffee first.
+Cleo: Awesome, I'll bring the printed charts we talked about.
+Ana: Great, see you both at the usual table.
+Ben: See you then.
+
+# not agreed
+Ana: Do we have any time today to finalize the proposal?
+Ben: I was hoping to meet around 4, but my shift got extended.
+Cleo: Oh no, that's a shame, I have a part-time job until 5.
+Ana: Well, how about we meet tomorrow morning instead?
+Ben: Tomorrow is my birthday, I really don't want to go out.
+Clea: I could come over to my place at 9?
+Ben: That's too early, my roommate has an exam at 8:30.
+Ana: Okay, I guess we'll have to postpone again.
+Ben: Sure, I'll check my calendar later this week.
+Cleo: Alright, thanks for trying.
+
+# not agreed
+Ana: Hey, are you guys free later to edit the slides?
+Ben: I'm not sure, I have to watch the football game at 7.
+Cleo: What time does the game start?
+Ben: Kickoff is at 7:30, so I need to be home by then.
+Ana: Can we do it before 7? Maybe 5:30?
+Cleo: That's too early, I'm at the gym until 6.
+Ana: Okay, what about 6:30?
+Ben: 6:30 is fine by me, wait, my dad called and said he needs help moving.
+Cleo: Oh, that sucks. Maybe we can reschedule for Sunday?
+Ben: Sunday is my only free day, but my mom is hosting a dinner party.
+Ana: This is getting complicated.
+Ben: I'll check if the game is still on or if I can skip it.
+Cleo: Okay, wait for an update.
+
+# not agreed
+Ana: We really need to finish the data analysis soon.
+Ben: When are you guys available to crunch those numbers?
+Cleo: I'm free at 11, do you want to meet then?
+Ana: That's a bit early for me, I usually start around 12:30.
+Ben: I can't do 11, I have a doctor's appointment at 10:30.
+Cleo: Well, I can stay late in the lab until 12:30 if Ana is available.
+Ana: Okay, 12:30 works for me, what about you Ben?
+Ben: My appointment runs until 11:45, so I'm stuck.
+Cleo: I can meet Ana at 11 first, then she can come over to me later.
+Ana: That's a bit split, can't we just find a common time?
+Ben: Let me see if my doctor can move the appointment.
+Cleo: Okay, I'll wait and see.
+
+# not agreed
+Ana: How about we meet right after lunch to discuss the budget?
+Ben: Lunch is at 12, so 12:30 sounds good to me.
+Cleo: I have a group project meeting at 1 pm, that cuts it out.
+Ana: Oh, that's a problem, I was hoping to get started at 12:30.
+Ben: Can't we just start at 2?
+Cleo: No, that's too late, I have to get back to campus for the next class.
+Ana: What about earlier? Like 10:30?
+Ben: I'm in a lecture until then, I can't make it.
+Cleo: Maybe we can do it after my 3 pm class?
+Ana: That would be great, but Ben might be in his study session then.
+Ben: Let me check if I can skip the study hall.
+Cleo: Okay, I'll see if you make it, but I'm booked solid otherwise.
+Ana: Yeah, let's figure it out later.
+
+# open 2026-09-01 16:15
+Ana: Guys, we need to meet soon to present our findings.
+Ben: How about 4 pm? That's when my shift ends.
+Cleo: 4 pm works, but can we do 4:15 to have extra time?
+Ana: That sounds perfect for me.
+Ben: Yeah, 4:15 is fine, I'll clock out a minute late if needed.
+Cleo: Great, I'll bring the projector.
+Ana: I'll bring the handouts.
+Ben: Okay, see you in the meeting room at 4:15.
+
+# not agreed
+Ana: Are you free this evening to review the final draft?
+Ben: I'm pretty busy tonight, I'm going to a party at 8.
+Cleo: What about 6 pm?
+Ben: No, I have to pick up my sister from school at 5:30.
+Ana: Can we do it tomorrow morning?
+Ben: Tomorrow I have an interview for a summer job.
+Cleo: What about Tuesday evening?
+Ben: Tuesday is my busiest day, I have three classes back to back.
+Ana: This is hard, is there any time at all that works?
+Ben: Let me check my phone app, but I doubt anything opens up.
+Cleo: Okay, I guess we'll have to keep looking.
+Ana: Alright, just keep us posted.
+
+# open 2026-09-01 15:30
+Ana: When can we all meet to fix the formatting?
+Ben: I can do 3:30, that's right before my dinner.
+Cleo: That works for me, I'll be in the library by then.
+Ana: Great, I'll bring the document.
+Ben: See you at 3:30 then.
+Cleo: Perfect, let's go.
+Ana: Okay, see you there.
+Ben: See you guys.
+
+# agreed 2026-09-02 10:00
+Ana: Hey guys, can we finally schedule that video call for the project proposal?
+Ben: Sure, how about tomorrow morning around 10?
+Cleo: That works perfectly for me, no conflicts there.
+Ana: Great, I'll send the calendar invite then.
+Ben: Awesome, see you all online then.
+
+# agreed 2026-09-08 15:30
+Cleo: Is everyone free to sync up for the group video chat later?
+Ana: I can do Tuesday afternoon, maybe 3:30?
+Ben: Yeah, that time is actually better for my class schedule.
+Cleo: Perfect, let's lock that in for 3:30 PM.
+Ben: Sounds good, I'll be ready with the slides.
+
+# agreed 2026-09-02 14:00
+Ben: Guys, when are we meeting to discuss the video script?
+Ana: How about Wednesday? I'm free all afternoon.
+Cleo: 2 pm works well for me, it's right after lunch.
+Ben: Okay, let's aim for 2 pm on Wednesday.
+Ana: Agreed, see you then.
+
+# agreed 2026-09-03 16:00
+Cleo: Do we have a time set for our final group video call yet?
+Ben: Maybe Thursday evening? Say, 4:00 PM?
+Ana: That sounds a bit late, does 4 pm work for everyone?
+Cleo: Yes, 4 pm is fine, just barely after classes.
+Ben: Alright, let's go with Thursday at 4.
+
+# agreed 2026-09-04 16:30
+Ana: Hi team, whenever is good to hop on a call to finish the project?
+Ben: Maybe Friday afternoon? Half past 4?
+Cleo: That works, I have nothing else until then.
+Ana: Perfect, let's meet at half past 4 on Friday.
+Ben: Great, see you guys then.
+
+# agreed 2026-09-05 10:00
+Ben: Do you guys want to grab a virtual coffee and review the video draft?
+Cleo: How about this weekend? Saturday morning at 10?
+Ana: Oh, I'm totally free Saturday morning, 10 is great.
+Ben: Awesome, let's stick to Saturday at 10.
+Cleo: See you then, excited to watch the draft.
+
+# agreed 2026-09-06 11:00
+Ana: Guys, let's get together to finalize everything for the video.
+Ben: How about Sunday? Maybe 11 am?
+Cleo: Yeah, 11 works well, it's quiet in the house.
+Ana: Perfect plan, see you all at 11 Sunday.
+Ben: Thanks for organizing, let's do it.
+
+# agreed 2026-09-07 17:00
+Cleo: We need to schedule our next video call for the group project.
+Ben: How about this coming Monday? Say, 5 pm?
+Ana: That's a bit late, can we move it to 5:00 PM instead?
+Ben: Yeah, 5 pm is better than earlier, I'm free then.
+Cleo: Okay, Monday at 5 pm it is, see you soon.
+
+# agreed 2026-09-08 10:00
+Ben: Hey, are we still on for the video call on Tuesday?
+Ana: Yes, let's keep it for Tuesday morning at 10?
+Cleo: Actually, 10 works better for me than 9 does.
+Ana: Gotcha, so let's meet Tuesday at 10.
+Ben: Perfect, see you then.
+
+# agreed 2026-09-03 19:00
+Ana: Hey, have you guys seen the assignment page? The deadline for the draft is Friday at 5.
+Ben: Yeah, I saw that, but I'm swamped with my econ exam which is tomorrow morning at 8.
+Cleo: I know, totally, but my library study room closes at 9, so we can't wait until Friday.
+Ana: Right, we should probably catch up before that, maybe we can start merging our parts now.
+Ben: Maybe, but I'm not sure if I'll be finished with my section by Thursday evening.
+Cleo: Well, I'm free Thursday afternoon, let's say around 2 pm, we can meet at the cafe?
+Ana: Thursday 2 pm is actually good for me too, I won't be in class then.
+Ben: Hold on, I just remembered the professor said the final submission is next Tuesday at 10, so we might need more time.
+Cleo: Oh, okay, so if we wait until Tuesday, we won't have enough time to review everything properly.
+Ana: That's a problem, I think we need to meet Thursday evening or Friday morning instead.
+Ben: Friday morning works for me, but what about Cleo's shift at the gym?
+Cleo: Ah yes, my shift starts at 11:30 on Friday, so I can't meet in the morning.
+Ana: Maybe we can try Thursday night at 7 instead, then I can fix the intro and you can check the data.
+Ben: Thursday night at 7 is perfect, I'll bring the charts and you bring the summary.
+Cleo: Awesome, Thursday night at 7 sounds solid, see you then.
+
+# agreed 2026-09-02 18:00
+Ana: Did you finish the research part yet? We need to email the professor by Wednesday noon.
+Ben: Almost done, but I found a source that's really confusing, do you think it's reliable?
+Cleo: I don't think it is, plus the library closes at 8:30 on Tuesdays, so we can't verify it later.
+Ana: Let's just stick to the three main sources I found last week, we don't need the extra one.
+Ben: Agreed, I'll remove it and focus on the graphs, are we ready to submit on Wednesday?
+Cleo: Wait, the exam is Wednesday too, so we should submit the final version Thursday to be safe.
+Ana: Thursday works, but my car only works if I fill up by Saturday morning.
+Ben: Okay, so we can submit Thursday, but let's meet Wednesday evening to do the final check.
+Cleo: Wednesday at 6 pm? That's right before my shift, I think that's doable.
+Ana: Great, I'll print out the pages at the campus lab, they're open until 9 on Wednesdays.
+Ben: Perfect, see you Wednesday at 6, don't forget to bring the hard copy.
+
+# agreed 2026-09-06 10:00
+Ana: Hey, did you read the instructions for the presentation? It's due Monday at 4.
+Ben: Yeah, but the data table is huge, it might take too long to put together by Monday.
+Cleo: I can help with the table, but I have a part-time job until 2 pm on Monday.
+Ana: Okay, so maybe we meet Sunday afternoon instead? I'm free all Sunday.
+Ben: Sunday is good, what time though? My grandma's house is quiet until 12 pm.
+Cleo: How about 10? That's plenty of time for us to work before I leave for my job.
+Ana: 10 works for me, I'll bring the slides and you can work on the table.
+Ben: Actually, wait, the presentation slot is Monday at 10, so we should practice before that.
+Cleo: Right, so if we meet Sunday at 10, we can rehearse for the Monday morning slot.
+Ana: That sounds like a solid plan, see you Sunday at 10.
+Ben: Sounds good to me, just let me know if the projector gets fixed.
+
+# agreed 2026-09-03 17:30
+Ana: I'm stuck on the conclusion, can we meet to talk about it?
+Ben: Sure, but my boss asked me to stay late until 7:30 on Friday, so I can't meet then.
+Cleo: Same here, my internship ends at 4 on Friday, so I have to leave early.
+Ana: Okay, how about we meet Thursday evening then? I'm not in class until 11:30.
+Ben: Thursday works, but I have a dentist appointment at 5, so I can meet after that.
+Cleo: 5:30 Thursday? That's fine for me, I'll be free by then.
+Ana: Perfect, 5:30 Thursday at the student center, I'll bring my notes.
+Ben: Great, see you then, I'll try to finish the data analysis before we start.
+Cleo: Don't worry about finishing everything, just let's get the conclusion straight.
+
+# agreed 2026-09-08 16:30
+Ana: The final report is due next Thursday at 3, did you get the data?
+Ben: I'm close, but the survey results came back today, and I need to analyze them.
+Cleo: I haven't received mine yet, and the shop where we printed the surveys closed at 5 on Wednesday.
+Ana: We can't wait for Wednesday, we need to meet Tuesday night to crunch the numbers.
+Ben: Tuesday night is okay, but what time? I'm watching the game at 7:30.
+Cleo: How about 4:30? That's before the game for me.
+Ana: 4:30 works, I can be there by 5 at the latest.
+Ben: Okay, let's meet Tuesday at 4:30, I'll bring the raw data.
+Cleo: Deal, see you Tuesday at 4:30.
+
+# agreed 2026-09-07 13:30
+Ana: Hey, have we decided on the topic for our poster?
+Ben: Yeah, we settled on climate change last week, but I need to find some new images.
+Cleo: I found some great charts, but the art shop closes at 6 on Saturdays, so we can't buy more.
+Ana: That's fine, we can use what we have and just rearrange the layout.
+Ben: Good idea, but the poster deadline is Sunday at noon.
+Cleo: Oh no, that's too tight, maybe we can submit it Monday morning?
+Ana: Monday is okay, but the professor's office hours are only Monday at 2.
+Ben: Perfect, let's meet Monday at 1:30 so we can drop it off right after our meeting.
+Cleo: Great plan, Monday at 1:30 it is.
+Ana: See you Monday, don't forget the poster board.
+
+# agreed 2026-09-02 16:00
+Ana: I think we need to cut the budget section, it's too long.
+Ben: Agreed, but the finance part is important for the case study.
+Cleo: Let's shorten it and focus on the marketing strategy instead.
+Ana: Okay, but when can we do that? The exam is tomorrow at 9.
+Ben: We can't meet tomorrow, we're both in class.
+Cleo: How about we meet today at 6? I can stay late.
+Ana: I can't stay late, I have to go home and study for the exam.
+Ben: Then maybe tomorrow at 4? Just to quickly go over the changes.
+Cleo: Tomorrow at 4 is risky, the library closes at 8, but maybe we can do it online.
+Ana: Online works, let's meet tomorrow at 4 via Zoom.
+Ben: Okay, tomorrow at 4, I'll send the new draft by 3.
+
+# agreed 2026-09-03 15:30
+Ana: Did you finish the literature review? We need to email the supervisor by Friday at 12.
+Ben: Not quite, I'm still waiting for the article access.
+Cleo: I can email my part now, but the campus wifi is down until 10.
+Ana: Okay, so we can't email until the wifi is back up.
+Ben: Maybe we can meet Thursday afternoon to fix the issues?
+Cleo: Thursday is good, but my team meeting is at 2.
+Ana: How about 3:30 Thursday? That's after your team meeting.
+Ben: Perfect, I'll finish the article search by then.
+Cleo: See you Thursday at 3:30, I'll bring the draft I have ready.
+Ana: Great, see you then, let's get this done before Friday.
+
+# agreed 2026-09-02 10:00
+Ana: Hey everyone, can we finally meet? I have the rough draft ready.
+Ben: Sure, but I'm stuck on the budget section. Do you think we can push our deadline?
+Cleo: I don't think we can; the professor is strict about the Friday turn-in.
+Ana: Okay, so if we meet tomorrow morning, what time works for all of us?
+Ben: How about 9? That gives me enough time to finish the stats part after the meeting.
+Cleo: 9 is too early for me, I have a lecture. Can we do 10 instead?
+Ana: Ten is perfect, let's stick with that and I'll send the invite now.
+
+# open 2026-09-01 15:30
+Ana: Hi team, I found some errors in my section and need to fix them before we meet.
+Ben: That sounds good, I've been reviewing the sources since yesterday.
+Cleo: Great, just let me know if we need to rearrange the flow of the conclusion.
+Ana: I think it's fine, but we should definitely discuss the timeline again.
+Ben: Wait, is 4 pm still okay for the meeting, or should we move it up?
+Cleo: The library closes at 4, so let's aim for half past three to be safe.
+Ana: Half past three it is, see you then, I'll bring the revised slides.
+
+# open 2026-09-01 14:00
+Ana: Morning all, I finished the final check but I'm worried about the formatting.
+Ben: Don't stress, I can fix the margins and citations quickly if you give me the text.
+Cleo: Okay, as long as the content is solid, the formatting can wait until the end.
+Ana: Then let's meet to go through the logic before we polish the final PDF.
+Ben: What time did we decide on for this last time?
+Cleo: We said two pm, which is perfect since the submission portal closes at five.
+Ana: Sounds like a plan, I'll see you guys at two.
+
+# open 2026-09-02 10:00
+Ana: Hey guys, I finally emailed the professor for an extension just in case.
+Ben: Really? That would be amazing, though I hope he says yes.
+Cleo: He probably won't, but it doesn't hurt to ask while we are waiting for a reply.
+Ana: Actually, the email went through and he asked us to meet to discuss the scope.
+Ben: Okay, so we need to cut half of the second chapter, right?
+Cleo: Yes, let's meet tomorrow morning to figure out which parts to remove.
+Ana: What about ten in the morning? It's the only slot that works for all three of us.
+
+# open 2026-09-01 16:00
+Ana: So, I realized I misunderstood the instructions on the data analysis part.
+Ben: Oh no, that changes everything, do you think we can fix it today?
+Cleo: We might not have enough time if we start from scratch, let's see what's possible.
+Ana: I think we can just adjust the methodology section instead of redoing everything.
+Ben: Okay, but we definitely need to meet to decide on this adjustment quickly.
+Cleo: How about four pm? The lab is busy in the morning so the afternoon is better.
+Ana: Four pm works for me, just confirm that you're not going to the gym before that.
+
+# not agreed
+Ana: Hi guys, I was thinking we might need to split the research phase differently.
+Ben: That's a good idea, but can you do both the intro and the conclusion?
+Cleo: No way, that's too much work for one person, let's keep the original plan mostly.
+Ana: Actually, if I take the intro and Ben takes the conclusion, we can save time.
+Ben: That sounds feasible, but I'm only free after eleven in the morning.
+Cleo: Me too, and Ana, does eleven work for you if we start right then?
+Ana: Yes, eleven is perfect, let's get started immediately after this chat.
+
+# open 2026-09-01 12:00
+Ana: Hey team, I just checked the calendar and we have a free slot today.
+Ben: That's great, but I really need to sleep in, can we move the meeting?
+Cleo: I can't move it, I have a group discussion at ten, but I'm free after noon.
+Ana: How about twelve pm? That gives us enough time after the rush hour.
+Ben: Twelve works for me, I'll just grab a quick coffee before heading there.
+Cleo: Perfect, let's make sure we review the outline before we dive into details.
+Ana: Agreed, see you at twelve, I'll bring the updated schedule.
+
+# agreed 2026-09-04 10:00
+Ana: Okay guys, I've sent the final draft to the professor for approval.
+Ben: That's awesome, so we just need to do a quick final review together.
+Cleo: Sure, but let's make sure we have enough time to fix any last-minute comments.
+Ana: He replied quickly and said to meet Friday to finalize the presentation deck.
+Ben: I can handle the slides if you and Cleo handle the speech notes.
+Cleo: That works, but we need to start early, maybe ten in the morning?
+Ana: Ten is perfect, let's meet then and try to wrap it up by noon.
+
+# not agreed
+Ana: Hey guys, I just noticed I added a wrong date in the references section.
+Ben: Oh, no big deal, I can fix that for you in the next few hours.
+Cleo: Good, but I'm not sure if we can meet today to go over the whole thing.
+Ana: Actually, I thought we had agreed to meet tomorrow, did something change?
+Ben: Yes, my car broke down and I won't be able to make it to the library.
+Cleo: That's unfortunate, so maybe we should postpone or I can come to your house?
+Ana: Let's just reschedule for the next day, but I won't know until I check my other classes.
+Ben: Okay, I'll text you later once I figure out what's actually possible.
+Cleo: Sounds good, let's just wait for a confirmation before picking a new time.
+Ana: Alright, I'll let you guys know as soon as I check my schedule again.
+
+# agreed 2026-09-01 15:30
+Ana: Ah, Ben, can we meet this afternoon?
+Ben: Maa, I dun think so, I got tuition at 2 pm.
+Cleo: Oi, how about 3:30 then?
+Ana: Okay la, 3:30 work for me.
+Ben: Wei? 3:30 ok lor, I finish by then.
+Cleo: Great, then let's start the project soon.
+Ana: Sure, no need to rush, we can do it slowly.
+
+# agreed 2026-09-01 16:30
+Ben: Hey guys, can we meet tomorrow?
+Cleo: Tomorrow too busy, I got exam at 9 am.
+Ana: How about this afternoon then?
+Ben: 2 pm no good, got canteen rush.
+Clea: How about half past 4?
+Ana: That's fine la, I'm free.
+Ben: Okay la, let's meet half past 4.
+
+# agreed 2026-09-02 14:30
+Cleo: Ana, when are you free for the group?
+Ana: Tomorrow morning maybe, but 10 am not good.
+Ben: 10 am I need to submit report.
+Cleo: How about 2:30 in the afternoon?
+Ana: Wei, 2:30 okay la.
+Ben: Sure la, 2:30 is perfect.
+Cleo: Great, we can discuss the slides then.
+
+# missed 2026-09-07 15:00
+Ana: Hi Ben, when can we catch up?
+Ben: Monday morning no good, I got meeting.
+Cleo: How about lunch time?
+Ana: 1 pm too early for me.
+Ben: What about 3 pm?
+Cleo: 3 pm works for me.
+Ana: Okay la, let's meet at 3.
+
+# agreed 2026-09-02 14:30
+Ben: Can we work on the project today?
+Cleo: Today no, I got dentist appointment.
+Ana: How about tomorrow afternoon?
+Ben: Tomorrow 2 pm not work, got lab.
+Cleo: What about 2:30?
+Ana: That's okay la.
+Ben: Alright, let's meet tomorrow at 2:30.
+
+# agreed 2026-09-02 10:00
+Cleo: Guys, when can we start the presentation?
+Ana: Wednesday morning maybe, but 9 am busy.
+Ben: How about 10 am?
+Cleo: 10 am not good, got class.
+Ana: What about 10 in the afternoon?
+Ben: That's fine la, I'm free.
+Cleo: Okay, let's meet at 10 pm. Wait, 10 am is too late, so 2 pm?
+Ana: No, 2 pm I go to library.
+Ben: How about 10 am?
+Cleo: Wait, I meant 10 am yesterday, oh sorry. How about Wednesday 10 am?
+Ben: Yes, 10 am works.
+Ana: Okay, Wednesday 10 am then.
+
+# agreed 2026-09-01 16:00
+Ana: Ben, can we meet later today?
+Ben: 1 pm no, got meeting.
+Cleo: 2 pm too early.
+Ana: How about 4 pm?
+Ben: 4 pm okay la.
+Cleo: Sure, let's meet at 4.
+Ana: Great, we can finish the draft.
+
+# agreed 2026-09-04 10:30
+Ben: Hey, when are you free?
+Ana: Friday afternoon, how about 10:30?
+Cleo: 10:30 not good, I got shopping.
+Ben: How about 2 pm?
+Ana: 2 pm okay la.
+Cleo: What about half past 2?
+Ben: No, I need to eat at 2.
+Ana: Okay, how about 10:30 morning?
+Cleo: Yes, 10:30 works.
+Ben: Great, let's meet at 10:30.
+
+# agreed 2026-09-01 15:00
+Cleo: Ana, can we meet this afternoon?
+Ana: 1 pm no, got meeting.
+Ben: How about 3 pm?
+Cleo: 3 pm okay la.
+Ana: Yes, 3 pm works for me.
+Ben: Great, let's start the project.
+Cleo: Sure, we can discuss the ideas.
+
+# agreed 2026-09-03 10:00
+Ben: Guys, when can we meet?
+Ana: Thursday morning, how about 10 am?
+Cleo: 10 am not good, I got class.
+Ben: What about 10 in the afternoon?
+Cleo: 2 pm better.
+Ana: 2 pm okay la.
+Ben: No, I have meeting at 2.
+Cleo: How about 10 am?
+Ana: Yes, 10 am works.
+Ben: Great, let's meet at 10 am.
+
+# not agreed
+Ana: Hey guys, can we meet on Thursday to finish the literature review?
+Ben: I'm actually swamped with my econ lab that day, do you think you could do it?
+Cleo: Yeah, I'm free Thursday morning, but Ben doesn't seem to be.
+Ben: Let me double-check the lab schedule with the TA before I commit.
+Ana: No rush, just let us know in the group chat when you find out.
+Ben: Okay, I'll send a message in fifteen minutes.
+Cleo: Sounds like we should just pin the decision down once Ben replies then.
+Ben: Will do, talk soon.
+
+# open 2026-09-08 15:30
+Cleo: What if we try to get together on Tuesday afternoon?
+Ana: I'd love to, but my family is coming over for dinner around 5.
+Ben: How about 3:30 then?
+Cleo: That works for me, but Ana just said she might be busy until then.
+Ana: I'm not sure yet, I need to call my mom to confirm the timing.
+Ben: No problem, just shoot us a text once you know.
+Clea: Sure, I'll wait for your reply before locking it in.
+Ana: I'll check and let you know shortly.
+
+# not agreed
+Ben: I think Saturday morning is the only time we can all meet.
+Cleo: Are you sure? My grandma is visiting all weekend.
+Ana: Actually, Saturday is perfect for me, but Ben is worried about his library reservation.
+Ben: Let me see if I can move my research paper to the computer lab instead.
+Cleo: Okay, that sounds good, but only if Ben can actually make it.
+Ana: So should we decide once you confirm your schedule?
+Ben: Yeah, I'll look into the lab availability and ping the group chat.
+Cleo: Alright, no fixed time yet.
+
+# open 2026-09-04 14:00
+Ana: How about we meet on Friday at half past four?
+Ben: That's too late, I have to go straight to the gym after classes.
+Cleo: What about 2 pm then?
+Ben: Maybe, but I'm not sure if Cleo's afternoon lecture gets cancelled again.
+Cleo: It usually runs on time, but let's check the university app first.
+Ana: Fair point, I'm flexible, just tell us what you think.
+Ben: I'll verify the class schedule and send a group message in a bit.
+Cleo: Okay, let's wait for that confirmation.
+
+# not agreed
+Cleo: Let's aim for Wednesday evening, say 7 pm?
+Ben: I have a group quiz that runs until 7:30, I can't make it.
+Ana: Do you think you can squeeze it in after the quiz?
+Ben: I'd have to rush, and I don't want to stress the team out.
+Cleo: What if we just decide later in the group chat?
+Ana: Yeah, that sounds better than picking a time we might not make.
+Ben: Agreed, I'll check my schedule and update the chat later.
+Cleo: Okay, no time set for Wednesday then.
+
+# not agreed
+Ben: I'm free all day Tuesday, how about 10 am?
+Cleo: I have a meeting with my advisor right then.
+Ana: Can you shift your advisor meeting to later?
+Cleo: I can't, the slot is taken by the whole department.
+Ben: Maybe we should just try to figure this out on Slack?
+Ana: Yeah, it's easier to coordinate without a meeting.
+Ben: Okay, let's skip picking a time and just talk in the chat.
+Cleo: Sounds like a plan, no time locked in.
+
+# open 2026-09-06 15:00
+Ana: Let's meet on Sunday at 3 pm to start the presentation slides.
+Ben: Sunday is my only day off, but I'm not sure if I can get to campus.
+Cleo: Are you sure about the campus parking situation?
+Ben: Let me check the traffic and parking app before I say yes.
+Ana: No problem, we can wait and see.
+Cleo: I'll just send the current draft to the chat until then.
+Ben: Okay, I'll confirm my transport situation in a message later.
+Ana: Alright, no firm meeting time yet.
+
+# not agreed
+Cleo: How about Monday night after the seminar?
+Ben: Monday night is out, I'm working on my thesis chapter.
+Ana: Can you work on it during the day?
+Ben: I have a huge reading list due before noon.
+Cleo: What if we decide on the meeting time in the group chat later?
+Ana: That sounds reasonable, we can discuss options there.
+Ben: Yeah, I'll post my availability once I finish the reading.
+Cleo: Okay, nothing confirmed for Monday.
+
+# open 2026-09-03 11:00
+Ben: Thursday at 11 am seems doable for everyone.
+Cleo: I have a conflict with the robotics club practice then.
+Ana: Do you think you can ask the president to reschedule?
+Cleo: I'm not sure, the president might not move the date.
+Ben: Let's just put the proposal in the group chat and see what they say.
+Ana: That's a good idea, better than fixing a time we can't make.
+Ben: I'll draft a message and post it now.
+Cleo: Okay, no time agreed on yet.
+
+# not agreed
+Ana: Hey Ben, did you finish that data from Monday?
+Ben: Yeah, I got it done by 10, but Cleo was late starting her shift.
+Cleo: Sorry guys, the machine had a glitch at 3:30 so I couldn't start until half past 4.
+Ana: Oh no, that means we might miss the Tuesday deadline if we don't move fast.
+Ben: We need to check the calibration logs before Tuesday noon then.
+Cleo: I can finish the second batch by 5, and Ana can verify everything by 6.
+Ana: Okay, let's aim to submit the full report by tomorrow morning.
+Ben: Sounds good, I'll email you both the raw files at 9.
+
+# not agreed
+Cleo: Have you seen the new schedule for the lab hours?
+Ana: Yes, they extended the evening slot to 9 pm starting next Monday.
+Ben: That's helpful, but the sensor readings still take about 45 minutes each.
+Cleo: If we start at 6 pm, we can only get through three sets before closing.
+Ana: So we should split up and do the first two sets tonight.
+Ben: I'll take the first one, and you two can grab the second and third.
+Cleo: Deal, I'll be there at 6:15 sharp to start.
+Ana: Perfect, that leaves us plenty of time to compile before Friday.
+
+# open 2026-09-01 14:00
+Ben: The professor said the preliminary review is happening today.
+Ana: Oh no, I didn't finish my calculations yet; it's only 10 right now.
+Cleo: Don't worry, I've done the statistical analysis and sent it to you at 1.
+Ben: Okay, so if I finish the remaining graphs by 1:30, can we meet?
+Ana: Yes, let's meet at 2 pm in the main meeting room to go over everything.
+Cleo: Great, I'll bring the printed tables too.
+Ben: Awesome, see you then.
+Ana: See you at 2 pm.
+
+# not agreed
+Ana: Did you try running the simulation again today?
+Ben: I did, but it crashed around 11 in the morning.
+Cleo: Yeah, I noticed too; the server was overloaded when I logged in at 12:30.
+Ben: I think we need to lower the sample size from 50 to 30 for the next run.
+Ana: That sounds risky, might affect the accuracy of our Tuesday presentation.
+Cleo: It's better than nothing though, and we can adjust the numbers on the spot.
+Ben: Okay, I'll set it up to 30 and send you the log at 4.
+Ana: Thanks, I'll update the slide deck based on that later.
+
+# not agreed
+Cleo: How long did the equipment calibration take this morning?
+Ana: About 2 hours, we started at 8 and finished by 10.
+Ben: That's too long, we should have done it before my shift at 9.
+Cleo: I know, but the technician wasn't available until 9:30.
+Ana: So we lost some of the early morning time, but we recovered during lunch.
+Ben: We definitely need to book the slot earlier for next week.
+Cleo: Let's try to be at the lab by 7:30 for the start time.
+Ana: Agreed, that gives us a better buffer before the afternoon rush.
+
+# open 2026-09-01 18:00
+Ana: I'm stuck on the final section of the report.
+Ben: I can help you with the conclusion if you want, but only after my shift ends.
+Cleo: My shift ends at 6, so maybe we can meet then?
+Ana: That would be perfect, I need to review the data one last time by then.
+Ben: Okay, I'll finish cleaning up the lab and head over to the cafe.
+Cleo: See you at 6 pm, don't be late.
+Ana: I'll be there exactly at 6:15.
+Ben: Alright, see you soon.
+
+# not agreed
+Ben: Did you get the results from the Monday experiment?
+Cleo: Yes, but the values seem off; the temperature was higher than expected.
+Ana: Maybe the heater settings were wrong, check the log from Tuesday morning.
+Ben: I'll look at the settings at 9, and if they're correct, we'll re-run it.
+Cleo: If we have to re-run, we might miss the Wednesday deadline.
+Ana: Then we'll need to work late, maybe until 8 pm.
+Ben: That's too long, let's see if the data holds up first.
+Cleo: Fine, I'll wait and see what you find at 10.
+
+# open 2026-09-01 15:30
+Cleo: I just finished the literature review part.
+Ana: Great, now we need to integrate the data from last week.
+Ben: The data collection started at 8 am and ended at 4:30, so it's ready.
+Ana: Okay, so we can start merging everything right now.
+Cleo: Let's meet at 3:30 to go over the combined findings.
+Ben: I can send the raw files before that, so you can review them.
+Ana: Sounds good, I'll have my notes ready by then.
+Ben: See you at 3:30 in the library.

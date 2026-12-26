@@ -98,6 +98,19 @@ class SummarizerTest {
     }
 
     @Test
+    fun aClassWithoutADiscussionHasNoHeadingForOne() {
+        val summary = "## Overview\nEnzymes.\n\n## Group discussion\n%s\n\n## To do and exam hints\n- Read chapter 7"
+        val without = "## Overview\nEnzymes.\n\n## To do and exam hints\n- Read chapter 7"
+        for (nothing in listOf("No group discussion content was captured in the transcript. Dr. Lee talked.", "*(None)*", "- There was no group discussion.", "")) {
+            assertEquals(without, Summarizer.withoutEmptyDiscussion(summary.replace("%s", nothing)), nothing)
+        }
+        for (something in listOf("- Ana suggested catalase.", "**Nobody** wants to print the poster.", "- Not all agreed: Ben has a shift.")) {
+            assertContains(Summarizer.withoutEmptyDiscussion(summary.replace("%s", something)), something)
+        }
+        assertEquals(without, Summarizer.withoutEmptyDiscussion(without))
+    }
+
+    @Test
     fun picturesThatTheModelForgotAreAdded() = runBlocking {
         val withPictures = recording.copy(pictures = listOf(Picture("a.jpg", 65_000), Picture("b.jpg", 130_000)))
         val said = "Sentence number 6. " + "The cell makes energy in this way. ".repeat(4).trim()

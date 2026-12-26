@@ -85,7 +85,7 @@ internal fun FolderTitle(model: AppModel, folder: Folder, recordings: List<Recor
             Icon(Icons.Edit, "Change this folder", Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val terms = folder.terms.size.takeIf { it > 0 }?.let { if (it == 1) "1 term" else "$it terms" }
-        Hint(listOfNotNull(folder.group.ifEmpty { null }?.let { "Group $it" }, countOf(recordings), terms).joinToString("  ·  "))
+        Hint(listOfNotNull(folder.groupLabel, countOf(recordings), terms).joinToString("  ·  "))
     }
     if (changing) FolderDialog(model, folder, onDismiss = { changing = false })
 }

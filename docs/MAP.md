@@ -61,6 +61,7 @@ They are folders in `shared/src/commonMain/kotlin/app/glaud`, and some continue 
 | `speech/` | From sound to text, and who said what |
 | `prompt/` | What chat apps and local models are asked, and finding passages for a question |
 | `picture/` | When a picture was taken, where it belongs, making it smaller |
+| `calendar/` | The meetings that people agree on in a recording, on their way into a calendar |
 | `work/` | Everything heavy, one thing at a time and in the background. Also the door to the local models |
 | `sync/` | Other devices: pairing, sending, receiving, the relay |
 | `Glaud.kt` | Puts the parts together |
@@ -146,6 +147,9 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 
 | Heavy work | |
 |---|---|
+| `calendar/Appointments.kt` | Finds the meetings that people arrange in a transcript, by the words that are usual for that |
+| `calendar/SpokenDates.kt` | Reads days and times out of spoken text, such as "Friday at half past three" |
+| `calendar/CalendarEvent.kt` | What goes into the calendar, and the link that opens Google Calendar with it |
 | `work/Processor.kt` | The queue: what is transcribed or summarized next, and that a recording comes first |
 | `work/LocalModels.kt` | The door to `localModels`, the only thing the base app knows about it |
 
@@ -171,6 +175,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `ui/RecordingScreen.kt` | One recording: its buttons, summary and transcript |
 | `ui/Folders.kt` | A folder in the list, its title, the chips to choose one, and the dialog to change it |
 | `ui/People.kt` | Who speaks: in a folder, during a recording, and in a transcript |
+| `ui/Meetings.kt` | Asks about a meeting that people agreed on, and hands it to the calendar |
 | `ui/Naming.kt` | The pencil next to a name, and the question for a name before sharing |
 | `ui/Pictures.kt` | The pictures of a recording, and moving one |
 | `ui/Notes.kt` | The field **Write a note**, and notes in a transcript |
@@ -255,6 +260,9 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `recording/RecordingEngineTest.kt` | Breaks the microphone, the disk and the memory on purpose, and the lecture is still there |
 | `recording/RecorderTest.kt` | Start, mark, stop, and dying in the first second |
 | `recording/RecordingWatchTest.kt` | Warnings come when they should, and not more often |
+| `calendar/AppointmentsTest.kt` | Made-up talks about when to meet, and what Glaud should notice in them |
+| `calendar/SpokenDatesTest.kt` | How the speech model writes days and times, and what they mean |
+| `calendar/TalksTest.kt` | The same with `talks.txt`: talks that a language model made up, with what is right in each |
 | `speech/TranscriberTest.kt` | Every step from sound to text, with stand-ins for the models |
 | `speech/WordListTest.kt` | Names and terms the way that the speech model wants them |
 | `speech/CheckpointTest.kt` | Unfinished transcripts of older versions still open |

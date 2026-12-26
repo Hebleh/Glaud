@@ -20,6 +20,9 @@ private const val STAR = "★"
 /** Goes before an [outline]. */
 const val WITH_HEADINGS = "in Markdown with these headings, following the instructions in brackets. Leave out a heading if there is nothing for it."
 
+/** The heading in the summary of a class for what a group talked over. Many classes have none of that. */
+const val GROUP_HEADING = "Group discussion"
+
 /** The heading in the summary that lists what the listener has to do. */
 fun tasksHeading(kind: RecordingKind) = when (kind) {
     RecordingKind.Class -> "To do and exam hints"
@@ -36,7 +39,7 @@ fun outline(kind: RecordingKind) = when (kind) {
         (each main concept with a short explanation the way it was taught, including examples)
         ## Terms and formulas
         (short definitions)
-        ## Group discussion
+        ## $GROUP_HEADING
         (only if people in a group talked something over: who suggested what, what they agreed on, who does what until when, and what they left open. A date that was only suggested is not agreed)
         ## ${tasksHeading(kind)}
         (everything said about exams, assignments, readings and due dates, even in passing)

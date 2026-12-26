@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.exportWav
+import app.glaud.calendar.CalendarEvent
 import app.glaud.picture.PicturesForChat
 import app.glaud.store.ChatApp
 import app.glaud.ui.AppModel
@@ -40,6 +41,8 @@ internal class DesktopChat(private val model: AppModel, private val scope: Corou
         Desktop.getDesktop().browse(URI(address))
         return next
     }
+
+    fun openCalendar(event: CalendarEvent) = Desktop.getDesktop().browse(URI(event.link()))
 
     fun share(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) =
         copyFiles(app ?: model.glaud.library.settings.value.chatApp) { folder ->

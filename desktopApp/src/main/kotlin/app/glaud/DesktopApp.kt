@@ -9,6 +9,7 @@ import app.glaud.audio.guardAgainstCrashes
 import app.glaud.audio.importAudioFile
 import app.glaud.audio.keepAwake
 import app.glaud.audio.openDesktopSource
+import app.glaud.calendar.CalendarEvent
 import app.glaud.data.Folder
 import app.glaud.data.Pairing
 import app.glaud.data.RecordingKind
@@ -255,6 +256,8 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     }
 
     override fun openChat(text: String, app: ChatApp): String = chat.open(text, app)
+
+    override fun openCalendar(event: CalendarEvent) = chat.openCalendar(event)
 
     override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) = chat.share(name, pictures, app, text)
 

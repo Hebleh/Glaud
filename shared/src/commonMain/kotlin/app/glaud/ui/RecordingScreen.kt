@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.glaud.calendar.Appointment
 import app.glaud.data.Gap
 import app.glaud.data.LibraryItem
 import app.glaud.data.Mark
@@ -53,6 +55,8 @@ import app.glaud.prompt.missingFrom
 import app.glaud.prompt.missingNote
 import app.glaud.store.Library
 import app.glaud.work.Step
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private sealed interface Dialog {
     data object Delete : Dialog
@@ -70,6 +74,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
     val voices by model.glaud.library.voices.all.collectAsState()
     val transcript = remember(id, item, voices) { model.glaud.library.transcript(id) }
     val summary = remember(id, item) { model.glaud.library.summary(id) }
+    val meetings by produceState(emptyList<Appointment>(), id, transcript, item.recording) { value = withContext(Dispatchers.Default) { model.glaud.meetingsIn(id) } }
     val playback by model.glaud.player.state.collectAsState()
     val recording by model.glaud.recorder.isRecording.collectAsState()
     val running = recording && model.isRunning(id) // someone pressed Continue
@@ -105,10 +110,13 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
             item.recording.summaryError?.let { error -> item { Hint("The summary did not work out: $error") } }
         }
         missingFrom(item.recording)?.let { missing -> item { Hint("Could not be recorded: $missing") } }
+        val (agreed, open) = meetings.partition { it.agreed }
+        for (meeting in agreed) item { MeetingCard(model, item.recording, meeting, onPlay = ::play) }
         if (!running) item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
         if (!running) item { NoteField(model, id, position ?: item.recording.durationMs ?: 0) }
         if (!running && job == null && transcript != null && item.recording.hasTermsAfter(transcript)) item { NewTerms(model, item.recording) }
         if (!running && transcript != null) item { WhoIsWho(model, item.recording, transcript, onPlay = ::play) }
+        for (meeting in open) item { MeetingCard(model, item.recording, meeting, onPlay = ::play) }
 
         if (summary != null && transcript != null) {
             item {
@@ -118,12 +126,12 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
                 }
             }
         }
-        val open = { picture: Picture -> dialog = Dialog.ShowPicture(picture) }
+        val show = { picture: Picture -> dialog = Dialog.ShowPicture(picture) }
         val change = { note: Mark -> dialog = Dialog.ChangeNote(note) }
         if (transcript != null && (summary == null || showTranscript)) {
-            transcriptItems(transcript, item, position, onPlay = ::play, onSpeaker = { dialog = Dialog.NameSpeaker(it) }, change) { PictureStrip(model, item.recording, it, open) }
+            transcriptItems(transcript, item, position, onPlay = ::play, onSpeaker = { dialog = Dialog.NameSpeaker(it) }, change) { PictureStrip(model, item.recording, it, show) }
         } else {
-            if (item.recording.pictures.isNotEmpty()) item { PictureStrip(model, item.recording, onOpen = open) }
+            if (item.recording.pictures.isNotEmpty()) item { PictureStrip(model, item.recording, onOpen = show) }
             item { Column { for (note in item.recording.notes) NoteRow(note) { change(note) } } }
             if (summary != null) item { Markdown(summary) }
         }

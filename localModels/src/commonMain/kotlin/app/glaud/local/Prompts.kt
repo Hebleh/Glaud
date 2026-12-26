@@ -18,8 +18,8 @@ import app.glaud.prompt.sourceOf
  */
 internal fun buildTasksPrompt(recording: Recording, transcript: String): String {
     val task = when (recording.kind) {
-        RecordingKind.Class -> "List everything the class still has to do or prepare, and every exam, quiz, deadline or schedule change that was mentioned. If a group shared out work, also list who does what."
-        RecordingKind.Meeting -> "List every task that someone still has to do after the meeting, with who does it, and every deadline or next meeting that was agreed. Leave out what was done during the meeting."
+        RecordingKind.Class -> "List everything the class still has to do or prepare, and every exam, quiz, deadline or schedule change that was mentioned. If a group shared out work, also list who does what. Leave out a time that was suggested and then changed or turned down."
+        RecordingKind.Meeting -> "List every task that someone still has to do after the meeting, with who does it, and every deadline or next meeting that was agreed on. Leave out a time that was suggested and then changed or turned down, and what was done during the meeting."
         RecordingKind.Note -> "List everything I said I have to do."
     }
     return buildPrompt(

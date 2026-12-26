@@ -1,5 +1,7 @@
 package app.glaud.work
 
+import app.glaud.calendar.Appointment
+import app.glaud.calendar.whenText
 import app.glaud.data.Recording
 import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
@@ -38,9 +40,11 @@ enum class Step { Transcribe, Summarize }
 /** Work in the queue for one recording. [progress] is null while it waits its turn. */
 data class Job(val recordingId: String, val step: Step, val progress: Float? = null, internal val number: Int = 0)
 
-/** Something new to read: a transcript or a summary. */
-class Finished(val recording: Recording, val step: Step) {
-    val message: String get() = if (step == Step.Transcribe) "The transcript is ready." else "The summary is ready."
+/** Something new to read: a transcript or a summary. The [meeting] is one that people agreed on in it, for the user's calendar. */
+class Finished(val recording: Recording, val step: Step, val meeting: Appointment? = null) {
+    val message: String
+        get() = (if (step == Step.Transcribe) "The transcript is ready." else "The summary is ready.") +
+            meeting?.whenText?.let { " You agreed to meet on $it. Add that to your calendar?" }.orEmpty()
 }
 
 class Answer(val text: String, val sources: List<Passage>)

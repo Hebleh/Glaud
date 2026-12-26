@@ -28,7 +28,7 @@ import app.glaud.store.Settings
 @Composable
 internal fun ReceivingSection(model: AppModel, settings: Settings, change: ((Settings) -> Settings) -> Unit) {
     Section("Work for my other devices")
-    Toggle("Transcribe and summarize recordings from my other devices", settings.receiveFromPhone) { on -> change { it.copy(receiveFromPhone = on) } }
+    Toggle("Transcribe recordings from my other devices", settings.receiveFromPhone) { on -> change { it.copy(receiveFromPhone = on) } }
     val pairing = model.platform.pairing()
     if (pairing == null) {
         Hint("Your phone or laptop sends its recordings here. Only paired devices can connect, and the connection is encrypted.")

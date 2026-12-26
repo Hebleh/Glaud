@@ -36,7 +36,7 @@ internal fun LocalModelSettings(models: OnDeviceModels, library: Library, isPhon
     if (!isPhone) Toggle("Summarize automatically after transcribing", settings.summarizeAutomatically) { on ->
         library.updateSettings { it.copy(summarizeAutomatically = on) }
     }
-    if (!isPhone) Hint("Keeps this computer busy for some minutes after every recording. Without it, a summary is one tap away.")
+    if (!isPhone) Hint("Keeps this computer busy for some minutes after every recording, also after those from your other devices. Without it, a summary is one tap away.")
     if (!isPhone) OwnServerSection(models, onMessage)
 }
 

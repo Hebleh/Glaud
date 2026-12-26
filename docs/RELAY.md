@@ -8,7 +8,7 @@ You only need it when the devices cannot reach each other directly. Glaud always
 
 It takes about five minutes, on the computer that does the work. Use a personal Google account, because schools and companies often block this.
 
-1. In Glaud, open **Settings** and turn on **Transcribe and summarize recordings from my other devices**.
+1. In Glaud, open **Settings** and turn on **Transcribe recordings from my other devices**.
 2. Click **Copy the relay script**. A new Google Apps Script project opens in your browser.
 3. Replace everything in the editor with the copied script, and save.
 4. Click **Deploy**, then **New deployment**. Choose the type **Web app**, and set:

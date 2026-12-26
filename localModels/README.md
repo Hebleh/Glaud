@@ -8,7 +8,7 @@ How Glaud writes summaries without the internet, how the current models were cho
 
 The base app only knows the interface in [`LocalModels.kt`](../shared/src/commonMain/kotlin/app/glaud/work/LocalModels.kt): summarize this, answer that, and draw your part of the settings. It finds this module when first used, through `META-INF/services`. If that fails, it carries on without.
 
-- The base app decides **when**. Recordings and transcripts always come first, so a summary can be cancelled at any moment and asked for again later.
+- The base app decides **when**: after a tap, or by itself on a computer where **Summarize automatically after transcribing** is on, which it is not at first. Recordings and transcripts always come first, so a summary can be cancelled at any moment and asked for again later.
 - This module decides **how**: which model, which engine, which questions.
 - An error only shows up as "The summary did not work out", with the reason, below the recording's title. A summary that hangs is left behind after 5 seconds.
 
@@ -39,6 +39,8 @@ Glaud starts the packaged `llama-server` as a separate program for each job and 
 
 Pictures are mentioned in the transcript, as `(Picture 1)`, but the models cannot see them. They are asked to keep those notes in the summary. In the first try, the 27B left out all three, so Glaud adds the missing ones at the end, with what was being said.
 
+Notes that the user typed are in the transcript, too, as `(My note: …)`, and the instructions say who the professor is and who belongs to the group, see [FOLDERS.md](../docs/FOLDERS.md). For a class, they ask for a part called "Group discussion". If there was none, Glaud takes the empty heading out.
+
 A one-part summary takes two questions: first the tasks and deadlines, then the summary. Longer transcripts ask about parts and combine their notes.
 
 ## The current choice
@@ -66,6 +68,19 @@ What runs where:
 **How much text fits** is counted by the engine itself, because languages differ a lot. With Qwen3.5, transcript lines have 3.5 characters per token in English, 3.3 in German, 2.4 in Czech and 2.1 in Maltese. A fixed estimate for English made the engine refuse an hour of Czech. Servers of your own cannot count, so there the estimate for English still applies, and other languages may need a longer context than the text suggests.
 
 ## Results
+
+**All scores below are from before 26 December 2026.** Since then, the instructions also ask for the user's notes, for group discussions, and to keep dates that people agreed on apart from those that they only suggested. The three recordings have to be scored again, see [what to try next](#what-to-try-next).
+
+Only made-up recordings were tried with the new instructions, on a MacBook Air M3 with Qwen3.5 9B, while other programs came first:
+
+| Recording | Time | What came out |
+|---|---|---|
+| A class of 47 minutes that ends with a discussion between four people | 250 s | Who suggested what, who does what, the date they agreed on, what is open, and both notes |
+| A lecture of 45 minutes without a discussion | 205 s | Nothing made up. The model wrote that there was no discussion, and Glaud took that part out |
+| The discussion alone, as a meeting | 58 s | The same as in the class, and the date that somebody refused is not listed as agreed |
+| Two classes of 59 and 91 seconds, transcribed from computer voices | 46 s and 1 minute | The same. In the shorter one nobody settled on a date, and the summary says so |
+
+The smaller model has not been tried.
 
 ### Phase 2 — Verified via `:localModels:evaluate` (current code)
 
@@ -216,9 +231,10 @@ It is not used as the default because `Qwen3.5 9B` (5.4 GB) comes within ~1% of 
 
 ## What to try next
 
-1. **Test `GPUOpenCL` fallback on a non-Hexagon phone** (or an Android device where the FastRPC HAL is restricted).
-2. **Optional desktop/Mac-only tier evaluation:** consider Gemma 4 26B-A4B `UD-IQ2_XXS` (fast MoE, tight on 16 GB) or Qwen3.8 27B `UD-IQ2_XS` (90.6% quality once Vulkan/Metal speed improves).
-3. **Optional overnight MoE mode** (BigMoeOnEdge) only if users ask for a plugged-in, >20 GB tier.
+1. **Score the three public recordings again** with the new instructions, on the PC that has them, with both models and three runs each. Nothing may be worse than below **Phase 2**.
+2. **Test `GPUOpenCL` fallback on a non-Hexagon phone** (or an Android device where the FastRPC HAL is restricted).
+3. **Optional desktop/Mac-only tier evaluation:** consider Gemma 4 26B-A4B `UD-IQ2_XXS` (fast MoE, tight on 16 GB) or Qwen3.8 27B `UD-IQ2_XS` (90.6% quality once Vulkan/Metal speed improves).
+4. **Optional overnight MoE mode** (BigMoeOnEdge) only if users ask for a plugged-in, >20 GB tier.
 
 ### Measuring on a phone
 

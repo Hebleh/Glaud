@@ -35,9 +35,7 @@ The same picture is never added twice.
 
 ## Names
 
-A new recording is called `Class, Fri 25 Dec, 13:50`. The pencil next to it changes that, also while it records. Whoever shares it without a name is asked **Which class is this?** first, and can skip that. Names used before are one tap away, starting with those from the same time of the week, because the same class usually comes back then.
-
-**Names and terms** can be typed right below the name, such as "Siobhan Nguyen, exergonic". Glaud listens for them, and tells whatever writes the summary how they are spelled, see [PLAN.md](PLAN.md#names-and-terms). They come along with the name: the next recording that is called the same has them as well. If the transcript is there already, **Transcribe again** below it uses the new ones, and the old transcript stays until the new one is done.
+A recording in a [folder](FOLDERS.md#folders) is called like it, such as `Biology 101`. Without a folder, it is called `Class, Fri 25 Dec, 13:50`. The pencil next to it changes that, also while it records. Whoever shares it without a name is asked **Which class is this?** first, and can skip that. The folders are one tap away, starting with those from the same time of the week, because the same class usually comes back then.
 
 Files are called after the recording, with its date: `Biology 101, 25 Dec 2026.txt`. A longer name than 60 characters is cut there, because Windows refuses paths that are too long. Pictures say where they belong: `Picture 2 at 08.18.jpg`.
 

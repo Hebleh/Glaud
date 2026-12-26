@@ -22,6 +22,7 @@
 | What was done and tested last, on which device, and what is next? | [HANDOVER.md](HANDOVER.md) |
 | Why is it like this, what works, and what are the limits? | [PLAN.md](PLAN.md) |
 | How do I build, test and try it? | [DEVELOPING.md](DEVELOPING.md) |
+| How do folders, notes, voices and meetings work, also between two devices? | [FOLDERS.md](FOLDERS.md) |
 | How do pictures and chat apps work? | [PICTURES.md](PICTURES.md) |
 | What is different on a Mac, and what was measured there? | [MAC.md](MAC.md) |
 | How do devices reach each other from anywhere? | [RELAY.md](RELAY.md) |
@@ -56,7 +57,7 @@ They are folders in `shared/src/commonMain/kotlin/app/glaud`, and some continue 
 |---|---|
 | `data/` | The plain things that all others share, such as a recording, a transcript or a picture. No files, no sound, no screens |
 | `audio/` | Sound: microphones, what a computer plays, the Opus format, playing |
-| `store/` | Files: recordings, the bin, settings, names, downloading models |
+| `store/` | Files: recordings, the bin, folders, known voices, settings, downloading models |
 | `recording/` | Recording, going on after trouble, and noticing when something is wrong |
 | `speech/` | From sound to text, and who said what |
 | `prompt/` | What chat apps and local models are asked, and finding passages for a question |
@@ -77,10 +78,10 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 
 | Plain things | |
 |---|---|
-| `data/Recording.kt` | A recording and all that is known about it: kind, marks, gaps, pictures, terms. What files made from it are called, and which changes other devices hear about (`details`) |
+| `data/Recording.kt` | A recording and all that is known about it: kind, folder, notes, marks, who was talking, gaps, pictures. What files made from it are called, and which changes other devices hear about (`details`) |
 | `data/Transcript.kt` | The text with its times and speakers, and how times are written |
 | `data/Picture.kt` | A picture, and which moment of a recording belongs to a time on the clock |
-| `data/Folder.kt` | A folder: what it is called, the people in it, its names and terms |
+| `data/Folder.kt` | A folder: what it is called, the people in it, its names and terms, and how two versions of it become one |
 | `data/KnownVoice.kt` | A voice that has a name, and how the speakers of a transcript get theirs |
 | `data/Pairing.kt` | What is in a pairing code |
 | `data/Attempt.kt` | `attempt { }`, for what may fail without anyone needing to know |
@@ -133,7 +134,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 
 | Questions for a model | |
 |---|---|
-| `prompt/SummaryPrompt.kt` | What every summary has to contain, for chat apps and local models: headings, rules, stars, pictures. Also the transcript as they get it |
+| `prompt/SummaryPrompt.kt` | What every summary has to contain, for chat apps and local models: headings, rules, notes, people, stars, pictures. Also the transcript as they get it |
 | `prompt/Question.kt` | **Ask**: finds passages in all transcripts, and puts the question together |
 
 | Pictures | |
@@ -145,33 +146,36 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `picture/Pictures.jvm.kt` | The same on computers |
 | `picture/Pdf.kt` | Smaller pictures in the PDF that a phone makes |
 
-| Heavy work | |
+| Meetings | |
 |---|---|
 | `calendar/Appointments.kt` | Finds the meetings that people arrange in a transcript, by the words that are usual for that |
 | `calendar/SpokenDates.kt` | Reads days and times out of spoken text, such as "Friday at half past three" |
 | `calendar/CalendarEvent.kt` | What goes into the calendar, and the link that opens Google Calendar with it |
+
+| Heavy work | |
+|---|---|
 | `work/Processor.kt` | The queue: what is transcribed or summarized next, and that a recording comes first |
 | `work/LocalModels.kt` | The door to `localModels`, the only thing the base app knows about it |
 
 | Other devices | |
 |---|---|
-| `sync/Messages.kt` | What devices send each other. Older versions have to understand it too |
+| `sync/Messages.kt` | What devices send each other: recordings, text, folders and voices. Older versions have to understand it too |
 | `sync/Sender.kt` | The device that recorded: what to send, when, and what comes back |
 | `sync/SyncClient.kt` | Its side of the direct connection |
-| `sync/Receiver.kt` | The computer that does the work: takes recordings and changes in, gives notes back |
+| `sync/Receiver.kt` | The computer that does the work: takes recordings and changes in, gives transcripts and summaries back |
 | `sync/SyncServer.kt` | Its side of the direct connection, and its lasting identity |
 | `sync/Mailbox.kt` | The relay and its encryption |
 
 | All together | |
 |---|---|
-| `Glaud.kt` | What happens by itself after a recording, work that was cut short, importing, renaming |
+| `Glaud.kt` | What happens by itself after a recording, work that was cut short, importing, renaming, naming speakers, and which meetings to ask about |
 
 | Screens | |
 |---|---|
 | `ui/App.kt` | The frame: tabs, one column or two, short messages at the bottom |
 | `ui/AppModel.kt` | What is open, and what the buttons do |
 | `ui/Platform.kt` | What the screens ask of the phone or the computer |
-| `ui/RecordingsScreen.kt` | The first screen: Record, the running recording, the list, **Recently deleted** |
+| `ui/RecordingsScreen.kt` | The first screen: folders, Record, the running recording, the list, **Recently deleted** |
 | `ui/RecordingScreen.kt` | One recording: its buttons, summary and transcript |
 | `ui/Folders.kt` | A folder in the list, its title, the chips to choose one, and the dialog to change it |
 | `ui/People.kt` | Who speaks: in a folder, during a recording, and in a transcript |
@@ -201,7 +205,7 @@ In `androidApp`. What the phone may do is in its `AndroidManifest.xml`.
 | `Alerts.kt` | Notifications and warnings |
 | `SyncWorker.kt` | Sends to a computer when there is a connection |
 | `MainActivity.kt` | The window, permissions, and what other apps share with Glaud |
-| `Phone.kt` | What the screens can ask the phone to do, such as opening a chat app or the camera |
+| `Phone.kt` | What the screens can ask the phone to do, such as opening a chat app, the camera or the calendar |
 | `OneFile.kt` | The PDF with text and pictures |
 
 ### The computer app
@@ -212,7 +216,7 @@ In `desktopApp`. Its `build.gradle.kts` makes the installers.
 |---|---|
 | `Main.kt` | The window, the icon in the tray or menu bar, and only one Glaud at a time |
 | `DesktopApp.kt` | What the screens can ask a computer to do, and receiving from a phone |
-| `DesktopChat.kt` | What chat apps get through the clipboard, and **Export notes** |
+| `DesktopChat.kt` | What chat apps get through the clipboard, **Export notes**, and opening the calendar |
 | `DesktopPictures.kt` | Pictures that are pasted, dropped or chosen |
 
 ### Local models
@@ -254,8 +258,8 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `store/LibraryTest.kt` | Nothing is lost by restarting, damage, a full storage or deleting |
 | `store/CompatibilityTest.kt` | Files of older versions still open |
 | `store/VoicesTest.kt` | Who a voice belongs to, taps during a recording, corrections, new names |
-| `store/FoldersTest.kt` | What recordings get from their folder, new names, damaged files, two devices |
-| `store/PictureTest.kt` | Pictures are kept with their recording, and earlier names are offered |
+| `store/FoldersTest.kt` | What recordings get from their folder, which one is offered, new names, damaged files, two devices |
+| `store/PictureTest.kt` | Pictures are kept with their recording, also when its details are damaged |
 | `store/ModelDownloadTest.kt` | Downloads go on, and damaged ones are refused |
 | `recording/RecordingEngineTest.kt` | Breaks the microphone, the disk and the memory on purpose, and the lecture is still there |
 | `recording/RecorderTest.kt` | Start, mark, stop, and dying in the first second |
@@ -280,9 +284,9 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `sync/RelayTest.kt` | The same through a relay |
 | `ui/MarkdownTest.kt` | How a summary is read |
 | `ui/TimestampTest.kt` | Typing a time to move a picture |
-| `DrawnScreens.kt` | **Draws screens to `desktopApp/build/screens`**, so look there after changing one |
+| `DrawnScreens.kt` | **Draws screens to `desktopApp/build/screens`**, so look there after changing one. A test can also press what is on them, scroll and read |
 | `ScreensTest.kt` | Every screen, and what the buttons do |
-| `ClassScreensTest.kt` | The screens for folders, names, notes and speakers |
+| `ClassScreensTest.kt` | The screens for folders, names, notes, speakers and meetings |
 | `ShutdownTest.kt` | A computer that shuts down during a recording |
 | `EmulatorReceiver.kt` | Not a test: a computer for an emulated phone to send to |
 | `RecordingTest.kt` | On an emulator: recording in the background |
@@ -344,5 +348,6 @@ Computers keep everything in `~/Glaud`, or in `~/Glaud recordings` if the source
 3. **What only one kind of device can do** goes into its app, or into `androidMain` or `jvmMain` if a part needs it.
 4. **For a bug, first write a test that fails.** For something new that can fail, add it to `GlaudTest`.
 5. **A new file gets a line on this page**, or `StructureTest` fails.
-6. **Run `scripts/check.sh` before every push.** It takes about two minutes and says whether anything broke.
-7. **After a change to the baseline or to the phone's service**, also run `scripts/torture-recording.sh` on an emulator. After one to the computer app, run `scripts/check-windows.py` or `scripts/check-mac.sh`.
+6. **Something that people type or tap** and that belongs to a recording also has to reach the paired computer: put it into `details` in `Recording.kt` and into `withDetailsFrom` in `Receiver.kt`. What belongs to a folder goes into `mergedWith` in `Folder.kt`.
+7. **Run `scripts/check.sh` before every push.** It takes one or two minutes and says whether anything broke.
+8. **After a change to the baseline or to the phone's service**, also run `scripts/torture-recording.sh` on an emulator. After one to the computer app, run `scripts/check-windows.py` or `scripts/check-mac.sh`.

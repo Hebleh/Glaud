@@ -6,7 +6,7 @@ Read `docs/PLAN.md` for decisions and status, and update it when one changes. Se
 
 **To find anything, start with `docs/MAP.md`.** It lists every page and every file in plain words, so search it before you search the code.
 
-**To go on where the last person stopped, start with `docs/HANDOVER.md`.** It has the state of every branch and device, what was tested and what was not. How pictures, names and the chat apps work is in `docs/PICTURES.md`.
+**To go on where the last person stopped, start with `docs/HANDOVER.md`.** It has the state of every branch and device, what was tested and what was not. How folders, notes, voices and meetings work is in `docs/FOLDERS.md`, and pictures and the chat apps are in `docs/PICTURES.md`.
 
 **On a Mac, start with `docs/MAC.md`.** It has the automatic checks, how to test without a person, and what still needs one.
 
@@ -54,6 +54,7 @@ On Windows. On a Mac, use `./gradlew`.
 - Audio never leaves the device unless the user starts an export or sync. No analytics.
 - Never commit model files, recordings or transcripts of real people.
 - Every summary goes through `buildSummaryPrompt`, both local and exported.
+- Nothing gets into anybody's calendar without them, and Glaud never says that people agreed on a meeting unless somebody clearly did.
 - The base app must build, pass its tests and work without `localModels`. It only knows the interface in `LocalModels.kt`.
 - A transcript never waits for a summary, here or on its way back from another device.
 - Recording comes first: nothing may block, slow or stop it, and other work pauses while it runs.

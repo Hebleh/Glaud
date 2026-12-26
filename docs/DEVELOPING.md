@@ -142,6 +142,10 @@ For the relay, run `node relay/test/serve.mjs <secret>` with the secret that `Re
 - **Chat apps drop things without saying so.** Look at the draft, and at how its text ends.
 - **A check that passes proves little until it has failed once.** One test for the sheet of pictures only looked along the diagonal, where a wrong order looks right.
 - **A quiet tone is a bad test for lost sound**, because everything else that plays hides it. Play a known noise instead, and look for every half second of it in the recording.
+- **Only put sound into the folder of a recording that Glaud wrote itself**, with **Import audio** or `OggOpusWriter`. Glaud reads Opus files of other programs with holes, so a test with one looks as if words were missing.
+- **A test has to draw a screen on one thread**, as `DrawnScreens` does. With two, parts that load a moment later were sometimes missing, as if the app had lost them.
+- **An icon with a description hides the text next to it**, on computers: a screen reader, and the helper above, then only find the icon. So an icon next to a text gets none.
+- **Android has another engine for search patterns than Java.** On a Mac, `NSRegularExpression` is the same one, so the patterns behind [the meetings](FOLDERS.md#meetings-for-the-calendar) can be tried without a phone. All of them found the same as Java in 4,700 made-up sentences.
 
 What only concerns Macs is in [MAC.md](MAC.md#testing-without-a-person).
 

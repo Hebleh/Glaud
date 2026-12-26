@@ -5,25 +5,38 @@ A Plaud-style recorder for hardware you already own. Record a class or meeting o
 > **This is a pre-release.** It was tested hard on Windows, on a Mac and on an emulated phone. A real phone recorded nearly two hours, one of them in one go, with nothing missing. It has never been in a real class or call. Until you have tried it on your own devices, do not rely on it as your only recorder.
 
 <p>
-  <img src="docs/images/phone-recording.png" height="300" alt="Glaud on a phone while it records, with buttons to mark a moment, pause and stop">
-  <img src="docs/images/phone-summary.png" height="300" alt="The summary of a class on a phone, with a to-do list at the end">
-  <img src="docs/images/computer.png" height="300" alt="Glaud on a computer, with the list of recordings next to a summary">
+  <img src="docs/images/phone-recording.png" height="300" alt="Glaud on a phone while it records a class, with the names of the people to tap, and a note for the summary">
+  <img src="docs/images/phone-summary.png" height="300" alt="A class on a phone. Above the summary, Glaud offers to put a meeting into the calendar">
+  <img src="docs/images/computer.png" height="300" alt="Glaud on a computer, with the folder of a class next to a summary that has a part about the group discussion">
 </p>
 
 ## What it does
 
-- **Records in the background**, with the phone locked or the computer's window closed.
-- **Is built not to lose a recording.** It survives crashes, a full storage and restarts, and the phone keeps a second copy. If sound stops coming in, it warns you, and the phone vibrates even on silent.
-- **Boosts quiet voices**, such as a professor at the far end of the room, and tells you when to move closer.
-- **Records both sides of a call** on a Mac or PC, with no bot in the meeting.
-- **Transcribes offline** and labels who is speaking. Name a voice once and Glaud recognizes it from then on.
-- **Lets you mark a moment** while recording. Marked parts are always covered in the summary.
-- **Answers questions** across all your recordings, with links to the moment each answer came from.
-- **Lets a stronger computer do the work.** Your phone or laptop sends the recording and gets the notes back, from any network.
-- **Puts pictures where they belong.** Take a photo of the board, or paste a screenshot. Glaud finds the moment when it was taken, and the chat app sees it next to what was being said.
-- **Names your files after your lessons.** It asks which class this was, and offers the names you used before.
-- **Gets names and terms right more often.** Type them once next to the name of a class, such as "Siobhan Nguyen, exergonic". Glaud listens for them whenever a recording is called like that, and tells the chat app how they are spelled.
-- **Imports audio files**, including those from your phone's own call recorder.
+**While you record**
+
+- **It runs in the background**, with the phone locked or the computer's window closed.
+- **It is built not to lose a recording.** It survives crashes, a full storage and restarts, and the phone keeps a second copy. If sound stops coming in, it warns you, and the phone vibrates even on silent.
+- **Quiet voices get louder**, such as a professor at the far end of the room, and Glaud tells you when to move closer.
+- **Both sides of a call** are recorded on a Mac or PC, with no bot in the meeting.
+- **Write notes and mark moments.** The summary covers every one of them.
+- **Take photos of the board, or paste a screenshot.** Glaud finds the moment when it was taken, and the chat app sees it next to what was being said.
+
+**For your classes**
+
+- **A folder for each class.** Open it and press Record. The recording is named and sorted from the start, and so is every file that you make from it.
+- **Glaud knows who is speaking.** Add your professor and your group, and tap a name while that person talks. It recognizes the voice from then on, in every recording.
+- **Group discussions** have their own part in the summary: who suggested what, and what you agreed on.
+- **When your group agrees to meet**, Glaud offers to put it into your calendar. Nothing is added without you.
+- **Names and terms are right more often.** Type them once into the folder, such as "Siobhan Nguyen, exergonic". Glaud listens for them, and tells the chat app how they are spelled.
+
+**Afterwards**
+
+- **Transcripts are written offline**, on the device itself.
+- **Ask questions** across all your recordings, with links to the moment each answer came from.
+- **A stronger computer can do the work.** Your phone or laptop sends it the recording and gets the text back, from any network. Paired devices also share your folders and the voices they know.
+- **Import audio files**, including those from your phone's own call recorder.
+
+[More about folders, notes, voices and meetings](docs/FOLDERS.md), and [about pictures](docs/PICTURES.md)
 
 ## Install
 
@@ -39,7 +52,8 @@ There are no downloads yet, so you build it yourself. [Set up your computer](CON
 
 1. Open **Settings** and download the speech model (704 MB). You can record without it, and transcribe later.
 2. On the phone, deal with any red card on the first screen. It means that a setting of the phone could cut a recording short. Then add the **Record** tile to Quick Settings.
-3. Make a short test recording with the screen off, and play it back. On a computer, do the same with the window closed. The icon in the tray or menu bar has a red dot while Glaud records, and an orange one when no sound is being recorded.
+3. Make a folder for each class, and record in it. If you like, add your professor and your group there.
+4. Make a short test recording with the screen off, and play it back. On a computer, do the same with the window closed. The icon in the tray or menu bar has a red dot while Glaud records, and an orange one when no sound is being recorded.
 
 Recording laws and school rules vary, so ask before you record.
 
@@ -51,13 +65,14 @@ Recording laws and school rules vary, so ask before you record.
 | **Send audio** hands over the recording itself, for when there is no transcript. | A chat app that takes long audio |
 | **Summarize on this device**, without the internet. | A 2.6 GB download, or 5.4 GB on devices that are fast enough for the better model |
 | **Your own models** on a computer, through LM Studio, Ollama or any server with an OpenAI-compatible API. | A running server. Choose it in the computer's settings |
-| **Another computer does the work.** Turn on **Transcribe and summarize recordings from my other devices** there, then scan or paste its pairing code. | Both devices on one network, [Tailscale](https://tailscale.com), or a [relay in your own Google account](docs/RELAY.md) |
+| **Another computer does the work.** Turn on **Transcribe recordings from my other devices** there, and **Summarize automatically after transcribing** if you want that too. Then scan or paste its pairing code. | Both devices on one network, [Tailscale](https://tailscale.com), or a [relay in your own Google account](docs/RELAY.md) |
 
 ## Good to know
 
 - **You can use the phone for other things** while it records: browse, watch videos, take photos, switch apps.
 - **Some things take the microphone away.** Those are answering a call, filming with sound and talking to a voice assistant. Glaud warns you, goes on afterwards, and notes in the transcript what is missing. A call you do not answer changes nothing.
-- **Pictures find their place by the time they were taken**, also hours later. On a phone, share them to Glaud from the gallery. On a computer, press Cmd+V or Ctrl+V, or drop them on the window. [More about pictures](docs/PICTURES.md)
+- **Summaries only start by themselves if you turn that on**, because they keep a computer busy for some minutes.
+- **Pictures find their place by the time they were taken**, also hours later. On a phone, share them to Glaud from the gallery. On a computer, press Cmd+V or Ctrl+V, or drop them on the window.
 - **Other apps get silence** while Glaud records, for example when you send a voice message.
 - **Glaud uses the phone's own microphone**, unless another one is already plugged in when you start.
 - **After a phone restarts**, Android needs one tap on Glaud's notification before it can use the microphone again.
@@ -77,6 +92,7 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 - [docs/PLAN.md](docs/PLAN.md): decisions, status and what comes next
 - [docs/HANDOVER.md](docs/HANDOVER.md): what has just been done and tested, and where to pick up
 - [docs/DEVELOPING.md](docs/DEVELOPING.md): setup and tests
+- [docs/FOLDERS.md](docs/FOLDERS.md): folders, notes, who is speaking, and meetings for the calendar
 - [docs/PICTURES.md](docs/PICTURES.md): how pictures find their place, and what each chat app gets
 - [docs/MAC.md](docs/MAC.md): installing and testing on a Mac, and what is left to do there
 - [localModels](localModels/README.md): which models were tested, and how they did

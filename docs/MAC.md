@@ -129,8 +129,10 @@ The code is in `native/capture`, and in `ComputerAudio.kt`.
 - [ ] **Export notes** saves a file, or a folder if there are pictures.
 - [ ] **Import a voice memo** (M4A).
 - [ ] **Record while it transcribes.** Transcribing pauses at once, and goes on after you stop.
-- [ ] **Name a voice**, record it again, and see whether Glaud recognizes it.
-- [ ] **Names and terms.** Click the pencil next to a recording's name, and type a few that come up in it, such as the professor's name. **Transcribe again** corrects the transcript that is there. The next recording with the same name uses them from the start. It worked with computer voices, see the [results](#results). Are they right now, and is nothing changed that was right before?
+- [ ] **Folders and notes.** Make a folder for a class and record in it. Write a note while it records, and press Enter. Is it in the summary, in the right place?
+- [ ] **Voices.** Add somebody in the folder, record a talk between the two of you, and click each name once while that person talks. The transcript then has both names, and so does the next recording, without a click. Try it with more people, and from further away.
+- [ ] **A meeting for your calendar.** Say "How about Wednesday at four?" and let somebody else say "Works for me." After the transcript is written, Glaud asks. **Add to calendar** opens Google Calendar with everything filled in, and only you can save it there. When you say "I have to check first" instead, the card is only a quiet one.
+- [ ] **Names and terms.** Click the pencil next to the name of a folder, and type a few that come up in that class, such as the professor's name. **Transcribe again** corrects the transcripts that are there. New recordings in the folder use them from the start. It worked with computer voices, see the [results](#results). Are they right now, and is nothing changed that was right before?
 - [ ] **Everything else** is the same code as on Windows: questions across recordings, renaming, continuing a recording, and the bin. One quick look is enough.
 
 ## 8. Summaries
@@ -150,8 +152,8 @@ If the model does not start, run the engine by hand to see why:
 
 **Phone to Mac**
 
-- [ ] On the Mac, turn on **Transcribe and summarize recordings from my other devices**. macOS may ask about the local network, and its firewall about incoming connections. Allow both.
-- [ ] Press **Show pairing code** and scan it with Glaud on the phone. Record something there. The transcript appears on the phone before the summary does.
+- [ ] On the Mac, turn on **Transcribe recordings from my other devices**. macOS may ask about the local network, and its firewall about incoming connections. Allow both.
+- [ ] Press **Show pairing code** and scan it with Glaud on the phone. Record something there. The transcript appears on the phone, and so do the folders and voices from the Mac, and the other way round. **Both need the same new version for that.**
 - [ ] Connect both to another network, such as the phone's hotspot. They find each other again.
 - [ ] Let the Mac sleep. The recording waits on the phone and arrives later.
 - [ ] To keep the Mac ready, add Glaud under **System Settings**, **General**, **Login Items**.
@@ -290,7 +292,22 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 
 ### This version
 
-26 December 2026, with everything that was fixed on the PC and the phone.
+27 December 2026, with [folders, notes, voices and meetings](FOLDERS.md). Everything with made-up content, computer voices, and silence as the microphone.
+
+| What | Result |
+|---|---|
+| **Automatic checks** | `scripts/check.sh` and `scripts/check-mac.sh` pass. Of 288 tests, two did not run, because one needs Node and the other a sound file |
+| **Buttons in the installed app**, pressed by a program | A folder with a professor and a group, a recording in it, a note, taps on names. The recording is called like the folder, the note is at the second where it was begun, and the transcript comes by itself, while a summary does not. A new name for the folder reached all its recordings, and a new name for a person all transcripts. After a voice was forgotten, Glaud asked again who that is |
+| **Two classes** of 91 and 59 seconds with four voices, imported into the folder | 8 seconds for the text and the speakers of both. 0.8% and 1.7% of the words are wrong, and every sentence but one stray word went to the right person. After one tap for each name in the first class, the second had all four by itself |
+| **The meetings in them** | Wednesday at four was agreed, and is offered as "Meeting on Wed 30 Dec, 16:00". In the other class nobody settled on a date, and the card says so. The link to Google Calendar has the title, the hour, the time zone and the notes. **It was not opened** |
+| **Their summaries**, with Qwen3.5 9B | 46 seconds and about a minute. Who suggested what, the agreement and the task from the note are right, and the open meeting is not listed as agreed |
+| **A lecture of 29 minutes** by one voice | One speaker, up close and from far away, 34 dB quieter with echo and noise. 1.4% and 2.4% of the words are wrong. Finding the speakers took 46 seconds, as long as before |
+| **Older versions as the other device** | Two programs on this Mac, connected with each other: every recording, picture and transcript arrived in every combination |
+| **Recording with the window closed**, of silence | 1.9% of one core, as before |
+
+### 26 December 2026
+
+With everything that was fixed on the PC and the phone, before there were folders.
 
 | What | Result |
 |---|---|
@@ -309,7 +326,7 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 
 ### Earlier versions
 
-25 December 2026. The automatic checks repeat a few of these, such as killing Glaud and asking it to quit. The rest has not been tried again.
+From 25 December 2026. The automatic checks repeat a few of these, such as killing Glaud and asking it to quit. The rest has not been tried again.
 
 | What | Result |
 |---|---|

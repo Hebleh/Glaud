@@ -9,7 +9,7 @@ Record → transcribe on the device → label speakers → summarize, in one of 
 - **With your own bigger model**, on a server such as LM Studio.
 - **On another computer**, which gets the recording directly or through a relay.
 
-Photos and screenshots taken meanwhile go to the moment where they belong, and along to wherever the summary is made.
+Photos, screenshots and notes from meanwhile go to the moment where they belong, and along to wherever the summary is made.
 
 Classes come first and meetings second. That means quiet, distant voices, long recordings, and devices that are busy with other things.
 
@@ -37,15 +37,18 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | A recording on two devices | The one that made it can continue it. The other never replaces a longer version with a shorter one | Otherwise both could go on separately, and one would overwrite the other. |
 | Quiet voices | Up to 36 dB of boost before transcription. The saved audio is left as recorded | The original can always be processed again. |
 | Speech to text | Parakeet TDT 0.6B v3 int8 through sherpa-onnx, in chunks of 24 s at most, saved as it goes | On longer chunks the model dropped the opening words. After an interruption it carries on where it was. |
-| Speakers | Speech is cut at pauses and after 4 seconds, and each piece gets a voiceprint from WeSpeaker. Alike ones belong to the same person. Voices heard for under 20 s join the closest main speaker unless clearly different | That takes a tenth of the time of the usual way, which looks at every moment ten times with a second model, and it is nearly as good. Voiceprints let Glaud recognize people later. |
+| Speakers | Speech is cut at pauses, at the end of a sentence, and after 4 seconds at the latest, and each piece gets a voiceprint from WeSpeaker. Alike ones belong to the same person. Voices heard for under 20 s join the closest main speaker unless clearly different | That takes a tenth of the time of the usual way, which looks at every moment ten times with a second model, and it is nearly as good. Voiceprints let Glaud recognize people later. |
+| Who is who | A name that was found by voice is looked up when a transcript is read. Only what the user said about a recording is saved in it. A tap on a name while that person talks is enough to learn a voice | A new or corrected name counts at once, also for older recordings, and nobody has to record a sample. [More](FOLDERS.md#who-is-speaking) |
 | Export | Phones hand the text, files or the sound straight to the chat app. Computers copy them and open its website | On a phone, the keyboard's paste button cut off long texts, and with them the instructions. The sound still works when transcription does not. Needs no API keys. |
 | What each chat app gets | A text file with the pictures next to it. The Gemini app gets one PDF with everything in place | Gemini drops every file but the pictures, without a word. What each app really does is in [PICTURES.md](PICTURES.md#what-each-chat-app-gets). |
+| Folders | One for each class. It has the number of the user's group, the people, and the names and terms. Every recording in it keeps a copy of all that | Whoever opens a class and presses Record has named and sorted the recording already. With the copy, whatever works on a recording needs nothing else, also on another device, and the folders can be put together again if their file is damaged. |
+| Notes | A note belongs to the moment when the user begins to type, and stands there in the text that a model gets | That moment is what it is about. In a list at the end, "ask about this" would mean nothing. |
 | Pictures | They go to the moment when they were taken, in whichever recording was running then. Glaud says so when it has to guess, and they can be moved | Nobody has time to sort pictures during a class. |
 | Clock times | A recording notes what the clock said at the start, and after each pause and gap | Otherwise every picture after a pause would be in the wrong place. |
 | Taking photos | The phone's own camera app | The best pictures of a distant board, and a crash in it cannot reach the recording. |
 | What is kept of a picture | At most 2,560 points wide or high, without anything hidden in it, such as the place | Small enough to send anywhere, and still readable. |
-| Names | Asked for when something is shared without one. Earlier names are offered, those from the same time of the week first | Files are called after the recording, and the same class comes back every week. |
-| Names and terms | They belong to the name of a recording and come along with it. When the transcript is there, Glaud listens a second time, now for these words, and takes over nothing else. Chat apps and local models get the list, too | The speech model can listen for words from the start, but then it leaves out others, up to a fifth of the text. This way, a list can only make a transcript better, and one without a list is written exactly as before. [What it brings](#names-and-terms) |
+| Names | A recording is called like its folder. One without a folder needs a name as soon as something is shared, and the folders from the same time of the week are offered first | Files are called after the recording, and the same class comes back every week. |
+| Names and terms | They belong to a folder, so every recording in it has them. When the transcript is there, Glaud listens a second time, now for these words, and takes over nothing else. Chat apps and local models get the list, too | The speech model can listen for words from the start, but then it leaves out others, up to a fifth of the text. This way, a list can only make a transcript better, and one without a list is written exactly as before. [What it brings](#names-and-terms) |
 | Local summaries | Two models, and Glaud picks one: Qwen3.5 9B where there is enough memory and a chip that is fast enough, otherwise Qwen3.5 4B. Whichever is on the device is kept and used | Tested against ten others, see [localModels](../localModels/README.md). What a graphics driver reports can change from one start to the next, and must not cost a download of 5 GB. |
 | Local models are optional | A module of their own, which the app finds when it is first needed. The app also builds and works without it | Whatever goes wrong there cannot reach a recording or a transcript, and someone else can work on it separately. |
 | Structure | The base app is sorted into parts with a fixed order, and a part only uses the ones above it. `StructureTest` reads that order from [MAP.md](MAP.md) | Something new, or a fix, must not break anything else, and recording least of all. |
@@ -53,12 +56,14 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Engine | The official llama.cpp server, packaged and pinned, run as a separate program | Works out of the box on all three, and a crash cannot reach the recording. |
 | Tasks and deadlines | Asked for separately from the summary | Models overlooked a deadline that was mentioned in passing. |
 | Pictures in a local summary | Glaud adds those that the model did not mention, with what was being said | The model is asked to mention them, and left out all three in the first try. |
+| Meetings for the calendar | Found by rules for the usual words, without a model. Glaud only says that people agreed when they clearly did, and the user saves the meeting in the calendar | It works without a download, on every device, and in less than a second. A wrong date in a calendar is worse than a missing one. [More](FOLDERS.md#meetings-for-the-calendar) |
 | Own models | Any server with an OpenAI-compatible API. With LM Studio, Glaud also loads the model with enough context and unloads it afterwards | A PC with a big graphics card gives far better summaries. |
 | Model delivery | Download on first use, checked against a pinned hash | Too large to ship inside the app. |
 | Computer sound | Small Rust helper using cpal: WASAPI loopback on Windows, Core Audio tap on macOS 14.6+ | Java cannot reach either API. One program covers both. The Mac uses a newer version of cpal, because the released one records a USB headset's microphone instead of the call. |
 | Nothing heard from the computer | Shown while recording, and one notification after a minute | A Mac that was refused the permission sends silence instead of an error, so half a call could be missing without anyone noticing. |
 | When to record it | On for meetings, off for classes, switchable per recording type | Otherwise a video or game running during a lecture would end up in it. |
 | Between devices | HTTPS with a pinned certificate and a token, both carried by the pairing code | Safe on networks nobody controls, such as school Wi-Fi. No account or server. |
+| Folders and voices on two devices | A device that sends its recordings also sends all folders and voices that it knows, and gets back what the computer knows. The later version of a folder counts, people come together from both, and whatever is deleted or renamed leaves a trace | No server decides who is right. Without the trace, everything deleted would come back from the other device. [What does not work](FOLDERS.md#on-two-devices) |
 | Finding the computer | Every address known at pairing, then local discovery, then the relay | Works on any network. |
 | Relay | A script in the user's own Google account, with files encrypted on the device | Free, no server to run, and school Wi-Fi does not block Google. See [RELAY.md](RELAY.md). |
 | If the computer stays away | The phone makes its own transcript after a while. The computer still gets its turn | There is always a transcript to work with. |
@@ -73,13 +78,14 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone nearly two hours in seven recordings, an hour of them in one go. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. **Never more than half an hour with the screen off yet, and the lighter version has only recorded for a minute at a time on it** |
 | Windows app | Recorded ten minutes as a class and ten as a meeting with a real microphone, to the second. In a minute of a meeting, every sample of the computer's own sound that could be traced was in place. Continues within 2 seconds when killed, and finishes the recording when Windows shuts down. `scripts/check-windows.py` checks most of it without a person. Recording in the tray takes about 1% of one processor core. **No real class or call yet** |
 | Mac app | An earlier version recorded nearly three hours with nothing missing, and an hour of a pretend call. This one passes all automatic checks, continues within 2 seconds when killed, and takes 3.5% of one processor core while it records. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
-| Transcripts and speakers | Work on Windows, on a Mac and on a real phone, where 20 minutes became text in a minute and a half. The new way to tell speakers apart works on Windows and on a Mac, and has not run on a real phone yet |
+| Transcripts and speakers | Work on Windows, on a Mac and on a real phone, where 20 minutes became text in a minute and a half. The new way to tell speakers apart works on Windows and on a Mac, and has not run on a real phone yet. Cutting at the end of a sentence has only been tried with computer voices |
+| Folders, notes, who is who, meetings for the calendar | Work on a Mac, in the installed app, with made-up classes and computer voices. **Not tried on Windows, on a phone, with real voices, or up to a real calendar.** The app for the phone only compiles |
 | Names and terms from a list | Work on a Mac, with computer voices. **Not tried on Windows, on a phone or with a real class** |
 | Pictures and names | Work on a real phone, on a Mac and on Windows, during a recording and afterwards |
 | Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On a page made for that, Chrome and Edge on Windows get every file byte for byte, and so do Chrome and the engine of Safari on a Mac. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
 | Local summaries | Work on Windows and on a Mac with 16 GB, where a 49-minute lecture takes about 3 minutes and the memory stays free. The engine also runs on the OnePlus 15, on the part of its chip made for such models, but has only answered one short question there. **No whole class has been summarized on a phone yet** |
 | Own models | Works with LM Studio on the PC, including loading and unloading |
-| Phone to computer | Works between a real phone and a Mac over a cable, also when the connection breaks in the middle, and between the emulator and the PC. **Not tried on real Wi-Fi or Tailscale** |
+| Phone to computer | Works between a real phone and a Mac over a cable, also when the connection breaks in the middle, and between the emulator and the PC. This version and older ones understand each other, which was tried with two programs on one Mac. **Not tried on real Wi-Fi or Tailscale**, and no two real devices have shared folders and voices |
 | Relay | Works against a stand-in for Google, from the PC and the emulator, also when the connection keeps failing. **Not tried on Google itself** |
 
 ### Measurements
@@ -96,6 +102,8 @@ Taken on the Windows PC at the lowest priority, with other work running, so an i
 About half of the lecture "errors" are repeats and false starts that the captions leave out. The rest are mostly rare technical words, such as "exergonic" heard as "hexagonic". Summaries often correct these, and search looks for similar spellings. Misheard names stay wrong without [a list](#names-and-terms): "Cima" became "SEMA" in a summary. In meetings, most errors are words lost when people talk over each other.
 
 **Speakers:** in three meetings of 17 to 36 minutes with four people each, 76% of the words are credited to the right person (85% in the best, 67% in the worst). The usual way, which Glaud had until 25 December, reached 79% and took over ten times as long. An hour of a recording now takes about a minute on this PC. Glaud finds six or seven people in these meetings, but the extra ones say little. In the lecture it finds the professor and one more voice.
+
+**These three meetings have to be measured again.** Since 26 December, speech is also cut at the end of a sentence, because people often answer without a pause. In made-up talks between four computer voices, that raised the words with the right person from about 82% to 99% and more, see [FOLDERS.md](FOLDERS.md#who-is-speaking). A lecture of 29 minutes still has one speaker, up close and from far away, and finding the speakers takes as long as before. Real meetings may behave differently.
 
 Summaries are covered in [localModels](../localModels/README.md).
 
@@ -148,7 +156,7 @@ If it ever has to be lighter, this was tried. Asking macOS for a lower quality o
 
 The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big ones:
 
-1. Record a whole class on the OnePlus 15 while using other apps, with a few photos of the board. Done when it has no gaps, and a chat app has put every picture in the right place.
+1. Record a whole class on the OnePlus 15 while using other apps, in the folder of that class, with a few photos of the board, a few notes, and a tap on each name. Done when it has no gaps, every sentence has the right name, and a chat app has put every picture and note in the right place.
 2. Do what is left in [MAC.md](MAC.md), including a call.
 3. Pair the phone with a computer over real Wi-Fi, and over Tailscale.
 4. Set up the relay with a real Google account, and send a recording from school Wi-Fi.
@@ -165,6 +173,8 @@ The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big on
 - **Calls through loudspeakers.** The microphone hears the other side as well, slightly late. Headphones avoid this.
 - **Six-hour limit.** Android allows background processing for six hours a day. Unfinished work continues when the app is opened.
 - **A PC without a fast graphics card** gets the smaller summary model if the card reports less than 6 GB. Some chips inside a processor report shared memory instead and may get the larger one, which is slow there. Nobody has tried.
-- **Names and terms on two devices.** An empty list never replaces one with something in it, because somebody may have typed that on the other device. To get rid of all of them, remove them on both.
-- **Pictures** have a few limits of their own, see [PICTURES.md](PICTURES.md#known-limits).
+- **Speakers can be mixed up**, above all people who sound alike, sit far away or talk at the same time. Names from voices are a guess, and one tap corrects them.
+- **Meetings for the calendar are only noticed in English**, and only when people use the usual words. About one in ten is missed.
+- **Folders, voices and notes on two devices** have a few limits, see [FOLDERS.md](FOLDERS.md#on-two-devices).
+- **Pictures** do, too, see [PICTURES.md](PICTURES.md#known-limits).
 - **Consent.** Recording laws and school rules vary, and some places need everyone's agreement.

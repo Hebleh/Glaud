@@ -42,7 +42,12 @@ internal class SpeakerLinker(private val knownVoices: List<KnownVoice>) {
         // A few seconds of speech, often with someone talking over it, makes a poor voiceprint. Holding it to the
         // same standard would turn one person into many, so scraps join the closest main voice more easily.
         val total = voices.sumOf { it.speechMs }
-        val main = voices.indices.filter { voices[it].speechMs >= minOf(MAIN_VOICE_MS, total / 10) }
+        val main = ArrayList<Int>()
+        for (id in voices.indices.sortedByDescending { voices[it].speechMs }) {
+            // One person can start out as two voices, which only turn out to be alike once there is more of both.
+            val isNew = main.none { likeness(voices[it].sum, voices[id].sum) >= SAME_VOICE }
+            if (isNew && voices[id].speechMs >= minOf(MAIN_VOICE_MS, total / 10)) main += id
+        }
         val mergedInto = voices.indices.associateWith { id ->
             if (id in main) return@associateWith id
             val closest = main.maxByOrNull { likeness(voices[it].sum, voices[id].sum) }

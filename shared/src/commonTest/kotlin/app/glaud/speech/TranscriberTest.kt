@@ -8,6 +8,7 @@ import app.glaud.data.recognize
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -139,6 +140,19 @@ class TranscriberTest {
         assertEquals(3, linked.speakers.size)
         assertEquals(linked.speakerOf[0], linked.speakerOf[2])
         assertTrue(linked.speakerOf[3] !in linked.speakerOf.take(3))
+    }
+
+    @Test
+    fun onePersonWhoWasTakenForTwoIsOneInTheEnd() {
+        fun at(degrees: Int) = (degrees * PI / 180).let { floatArrayOf(cos(it).toFloat(), sin(it).toFloat()) }
+        val linker = SpeakerLinker(emptyList())
+        linker.add(at(0), 40_000)
+        linker.add(at(61), 39_000) // too different from the first to be the same person
+        linker.add(at(25), 38_000) // but these are between the two
+        linker.add(at(37), 37_000)
+        val linked = linker.link()
+        assertEquals(1, linked.speakers.size)
+        assertEquals(1, linked.speakerOf.distinct().size)
     }
 
     @Test

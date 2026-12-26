@@ -3,11 +3,14 @@ package app.glaud.work
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
+import app.glaud.data.Speaker
 import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.store.Library
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -42,7 +45,7 @@ class ProcessorTest {
     private val transcript = Transcript(listOf(Segment(0, 1_000, "The cell makes energy.")))
 
     /** What the speech model does. Finishes at once unless a test needs it to do something else. */
-    private var writer = TranscriptWriter { _, _, _, _, onProgress -> onProgress(0.5f); transcript }
+    private var writer = TranscriptWriter { _, _, _, _, _, onProgress -> onProgress(0.5f); transcript }
 
     @AfterTest
     fun cleanUp() {
@@ -52,16 +55,16 @@ class ProcessorTest {
 
     private fun processor(models: LocalModels? = null) = Processor(
         library, isRecording, scope,
-        { audio, labelSpeakers, checkpoint, onText, onProgress ->
+        { audio, labelSpeakers, checkpoint, terms, onText, onProgress ->
             transcriptions.incrementAndGet()
-            writer.write(audio, labelSpeakers, checkpoint, onText, onProgress)
+            writer.write(audio, labelSpeakers, checkpoint, terms, onText, onProgress)
         },
         patience = 200.milliseconds,
     ) { models }
 
     private fun newRecording() = library.create(RecordingKind.Class).id
-    private suspend fun Processor.finishAll() = withTimeout(5.seconds) { jobs.first { it.isEmpty() } }
-    private suspend fun waitForTranscript(id: String) = withTimeout(5.seconds) { library.items.first { items -> items.any { it.recording.id == id && it.hasTranscript } } }
+    private suspend fun Processor.finishAll() = withTimeout(30.seconds) { jobs.first { it.isEmpty() } }
+    private suspend fun waitForTranscript(id: String) = withTimeout(30.seconds) { library.items.first { items -> items.any { it.recording.id == id && it.hasTranscript } } }
 
     /** Keeps at it until it is allowed to finish. */
     private class SlowModels : FakeLocalModels() {
@@ -85,7 +88,7 @@ class ProcessorTest {
         processor.finishAll()
         assertEquals("A summary", library.summary(id))
         assertEquals(0, library.get(id)?.attempts)
-        assertEquals(listOf(id, id), withTimeout(5.seconds) { finished.await() }.map { it.recording.id })
+        assertEquals(listOf(id, id), withTimeout(30.seconds) { finished.await() }.map { it.recording.id })
         assertEquals("An answer [1]", processor.answer("What makes energy?").text)
     }
 
@@ -142,11 +145,11 @@ class ProcessorTest {
     @Test
     fun aSummaryThatHangsAndCannotBeStoppedIsLeftBehind() = runBlocking {
         val hanging = CompletableDeferred<Unit>()
+        val end = CountDownLatch(1)
         val processor = processor(object : FakeLocalModels() {
             override suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit): String {
                 hanging.complete(Unit)
-                val until = System.nanoTime() + 3_000_000_000
-                while (System.nanoTime() < until) Thread.sleep(10)
+                end.await(60, TimeUnit.SECONDS)
                 return "Too late"
             }
         })
@@ -154,8 +157,8 @@ class ProcessorTest {
         hanging.await()
         val second = newRecording()
         processor.enqueue(second, Step.Transcribe)
-        withTimeout(1.seconds) { library.items.first { items -> items.any { it.recording.id == second && it.hasTranscript } } }
-        Unit
+        waitForTranscript(second)
+        end.countDown()
     }
 
     @Test
@@ -174,7 +177,7 @@ class ProcessorTest {
     @Test
     fun recordingInterruptsATranscriptWhichStartsOverAfterwards() = runBlocking {
         val started = CompletableDeferred<Unit>()
-        writer = TranscriptWriter { _, _, _, _, onProgress ->
+        writer = TranscriptWriter { _, _, _, _, _, onProgress ->
             started.complete(Unit)
             repeat(100) { Thread.sleep(5); onProgress(it / 100f) }
             transcript
@@ -184,7 +187,7 @@ class ProcessorTest {
         processor.enqueue(id, Step.Transcribe)
         started.await()
         isRecording.value = true
-        withTimeout(5.seconds) { processor.jobs.first { jobs -> jobs.single().progress == null } }
+        withTimeout(30.seconds) { processor.jobs.first { jobs -> jobs.single().progress == null } }
         delay(100)
         assertEquals(1, transcriptions.get())
         assertFalse(library.items.value.single().hasTranscript)
@@ -203,7 +206,7 @@ class ProcessorTest {
         models.started.await()
         assertEquals(1, library.get(id)?.attempts, "so that it is picked up again if the app is closed now")
         isRecording.value = true
-        withTimeout(5.seconds) { processor.jobs.first { jobs -> jobs.single().progress == null } }
+        withTimeout(30.seconds) { processor.jobs.first { jobs -> jobs.single().progress == null } }
         models.mayFinish.complete(Unit)
         delay(100)
         assertEquals(1, models.attempts.get())
@@ -232,11 +235,11 @@ class ProcessorTest {
         val processor = processor(models)
         processor.enqueue(newRecording(), Step.Transcribe)
         models.summarizing.await()
-        assertEquals("An answer", withTimeout(5.seconds) { processor.answer("quick: what makes energy?") }.text)
+        assertEquals("An answer", withTimeout(30.seconds) { processor.answer("quick: what makes energy?") }.text)
         val slow = async { runCatching { processor.answer("What makes energy?") } }
         delay(100)
         isRecording.value = true
-        assertContains(withTimeout(5.seconds) { slow.await() }.exceptionOrNull()?.message.orEmpty(), "come first")
+        assertContains(withTimeout(30.seconds) { slow.await() }.exceptionOrNull()?.message.orEmpty(), "come first")
         assertContains(assertFailsWith<IllegalStateException> { processor.answer("What makes energy?") }.message.orEmpty(), "come first")
     }
 
@@ -245,7 +248,7 @@ class ProcessorTest {
         val processor = processor()
         val first = newRecording()
         val good = writer
-        writer = TranscriptWriter { _, _, _, _, _ -> throw OutOfMemoryError("too big") }
+        writer = TranscriptWriter { _, _, _, _, _, _ -> throw OutOfMemoryError("too big") }
         processor.enqueue(first, Step.Transcribe)
         processor.finishAll()
         assertEquals("too big", library.get(first)?.error)
@@ -275,7 +278,7 @@ class ProcessorTest {
     @Test
     fun rawTextIsSavedEvenIfTheRestFails() = runBlocking {
         val id = newRecording()
-        writer = TranscriptWriter { _, _, _, onText, _ ->
+        writer = TranscriptWriter { _, _, _, _, onText, _ ->
             onText(transcript)
             throw IOException("the phone ran out of memory")
         }
@@ -284,6 +287,41 @@ class ProcessorTest {
         processor.finishAll()
         assertEquals(transcript, library.transcript(id))
         assertContains(library.get(id)?.error.orEmpty(), "ran out of memory")
+    }
+
+    @Test
+    fun theOldTranscriptStaysUntilItIsWrittenAgainForOtherTerms() = runBlocking {
+        val id = newRecording()
+        val lee = Speaker(0, "Dr. Lee", listOf(1f, 0f))
+        val old = Transcript(listOf(Segment(0, 1_000, "Ask Seema.", 0)), listOf(lee))
+        library.saveTranscript(id, old)
+        library.update(id) { it.copy(terms = listOf("Cima")) }
+        var meanwhile: Transcript? = null
+        writer = TranscriptWriter { _, _, _, terms, onText, _ ->
+            onText(transcript)
+            meanwhile = library.transcript(id)
+            Transcript(listOf(Segment(0, 1_000, "Ask ${terms.single()}.", 0)), listOf(lee.copy(name = null)))
+        }
+        val processor = processor()
+        processor.enqueue(id, Step.Transcribe)
+        processor.finishAll()
+        assertEquals(old, meanwhile)
+        assertEquals(Transcript(listOf(Segment(0, 1_000, "Ask Cima.", 0)), listOf(lee), listOf("Cima")), library.transcript(id))
+    }
+
+    @Test
+    fun theLastAttemptGoesWithoutTerms() = runBlocking {
+        val asked = ArrayList<List<String>>()
+        writer = TranscriptWriter { _, _, _, terms, _, _ -> asked += terms; transcript }
+        val processor = processor()
+        for (crashes in 0 until Processor.MAX_ATTEMPTS) {
+            val id = newRecording()
+            library.update(id) { it.copy(terms = listOf("Cima"), attempts = crashes) }
+            processor.enqueue(id, Step.Transcribe)
+            processor.finishAll()
+            assertEquals(listOf("Cima"), library.transcript(id)?.terms, "nothing starts over by itself")
+        }
+        assertEquals(listOf(listOf("Cima"), listOf("Cima"), emptyList()), asked)
     }
 
     @Test

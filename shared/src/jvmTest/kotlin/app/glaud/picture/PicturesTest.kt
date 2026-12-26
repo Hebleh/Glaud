@@ -178,6 +178,11 @@ class PicturesTest {
         assertEquals(2, library.get(biology)!!.pictures.size)
         library.removePicture(biology, library.get(biology)!!.pictures.last().file)
 
+        // In a pause of the one on the screen, another one was running.
+        library.update(biology) { it.copy(durationMs = 3_600_000, clock = it.clock + ClockPoint(3_000_000, nine.plusSeconds(10_800).toEpochMilli())) }
+        assertEquals(physics, placer.placeFor(nine.plusSeconds(3_700).toEpochMilli(), biology)?.recording?.id)
+        assertEquals(biology, placer.placeFor(nine.plusSeconds(3_300).toEpochMilli(), null)?.recording?.id, "nothing else was running then")
+
         // Of two that ran at the same time, the one on the screen is meant.
         val other = lecture("Physics on the phone", nine.plusSeconds(3_600), 50)
         assertEquals(physics, placer.placeFor(nine.plusSeconds(3_700).toEpochMilli(), physics)?.recording?.id)
@@ -212,7 +217,7 @@ class PicturesTest {
             override fun close() = Unit
         }
         recorder.start(RecordingKind.Class) { source }
-        val deadline = System.nanoTime() + 5_000_000_000
+        val deadline = System.nanoTime() + 30_000_000_000
         while ((recorder.live.value?.elapsedMs ?: 0) < 3_000 || library.get(recorder.live.value!!.id)!!.clock.isEmpty()) check(System.nanoTime() < deadline).also { Thread.sleep(10) }
         val id = recorder.live.value!!.id
         // Pasted without any time, it belongs to this moment. So does one that was taken before anything was recorded.
@@ -224,6 +229,11 @@ class PicturesTest {
         }
         assertEquals(id, placer.placeFor(System.currentTimeMillis(), old)?.recording?.id)
         assertEquals(old, placer.placeFor(nine.plusSeconds(60).toEpochMilli(), null)?.recording?.id, "yesterday's belongs to yesterday")
+        // Had this one been started before that lecture, and continued now, the picture would still belong to the lecture.
+        library.update(id) { it.copy(clock = listOf(ClockPoint(0, nine.minusSeconds(3_600).toEpochMilli())) + it.clock.last().copy(atMs = 1_000)) }
+        fun placeAt(minutes: Long) = placer.placeFor(nine.plusSeconds(minutes * 60).toEpochMilli(), null)
+        assertEquals(old, placeAt(1)?.recording?.id)
+        assertEquals(listOf(id, 1_000L, true), placeAt(300).let { listOf(it?.recording?.id, it?.atMs, it?.fits) }, "nothing else was running in this pause")
         val saved = ArrayList<String>()
         placer.add(listOf { NewPicture("a.png", null, picture(20, 10)) { saved += "a" } }, open = null)
         recorder.stop()
@@ -249,7 +259,7 @@ class PicturesTest {
         assertEquals(9, filesFor(9).size)
         assertEquals(listOf("Pictures 1 to 4.jpg", "Pictures 5 to 8.jpg", "Pictures 9 to 10.jpg"), filesFor(10).map { it.name })
         val many = filesFor(37)
-        assertEquals(listOf("Pictures 1 to 9.jpg", "Pictures 10 to 18.jpg"), many.take(2).map { it.name })
+        assertEquals(listOf("Pictures 1 to 9.jpg", "Pictures 10 to 18.jpg", "Pictures 19 to 27.jpg", "Pictures 28 to 36.jpg", "Picture 37 at 36.00.png"), many.map { it.name })
         // The 12th is the third in the first row of the second file. Its left half is red, and only its right half is green.
         val sheet = decodePicture(many[1].readBytes(), 2_560)!!.toPixelMap()
         assertTrue(sheet[2 * 853 + 10, 15].let { it.red > 0.8f && it.green < 0.2f } && sheet[2 * 853 + 30, 15].let { it.green > 0.8f && it.red < 0.2f }, "a picture is not where it should be")

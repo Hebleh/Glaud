@@ -164,7 +164,7 @@ class Library(val root: File) {
     fun movePicture(id: String, name: String, atMs: Long) = updatePictures(id) { all -> all.map { if (it.file == name) it.copy(atMs = atMs) else it } }
 
     fun removePicture(id: String, name: String) {
-        updatePictures(id) { all -> all.filterNot { it.file == name } }
+        update(id) { recording -> recording.copy(pictures = recording.pictures.filterNot { it.file == name }, removedPictures = recording.removedPictures + name) }
         pictureFile(id, name).delete()
     }
 

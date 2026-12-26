@@ -28,6 +28,16 @@ class PromptTest {
     }
 
     @Test
+    fun givesTheRightSpelling() {
+        val biology = recording.copy(terms = listOf("Cima", "Siobhan Nguyen"))
+        for (prompt in listOf(buildSummaryPrompt(biology, "Ask Seema."), buildAudioPrompt(biology))) {
+            assertContains(prompt, "Names and terms: Cima, Siobhan Nguyen\n\n")
+            assertContains(prompt, "even where the transcript has them wrong")
+        }
+        assertFalse("ames and terms" in buildSummaryPrompt(recording, "Ask Seema."))
+    }
+
+    @Test
     fun namesWhatWasNotRecorded() {
         val transcript = Transcript(listOf(Segment(0, 5_000, "Before"), Segment(60_000, 65_000, "After")))
         assertEquals(

@@ -1,6 +1,6 @@
 # Where to pick up
 
-State on 26 December 2026, after a night on the Mac, a day and a half on the PC and the phone, and a second night on the Mac. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules. Change this page as you go, and delete it when nothing is left.
+State on 26 December 2026, after a night on the Mac, a day and a half on the PC and the phone, and another day on the Mac. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules. Change this page as you go, and delete it when nothing is left.
 
 ## In short
 
@@ -10,7 +10,7 @@ State on 26 December 2026, after a night on the Mac, a day and a half on the PC 
 
 ## Where things are
 
-**Everything is in `pre-release`.** Start a branch from there for whatever comes next, see [CONTRIBUTING.md](../CONTRIBUTING.md#how-we-work). These went into it, and their branches are done:
+**Everything but the newest is in `pre-release`.** Start a branch from there for whatever comes next, see [CONTRIBUTING.md](../CONTRIBUTING.md#how-we-work). 1 to 4 went into it, and their branches are done:
 
 | Pull request | What |
 |---|---|
@@ -18,11 +18,12 @@ State on 26 December 2026, after a night on the Mac, a day and a half on the PC 
 | [2](https://github.com/Hebleh/Glaud/pull/2) | Pictures, names, what the chat apps get, light work in the background, [a map of the code](STRUCTURE.md), and what turned up on Windows and on the phone |
 | [3](https://github.com/Hebleh/Glaud/pull/3) | That version tested and measured on a Mac. The app itself is unchanged |
 | [4](https://github.com/Hebleh/Glaud/pull/4) | New models for summaries on the device, and a newer engine for them, see [localModels](../localModels/README.md) |
+| [5](https://github.com/Hebleh/Glaud/pull/5) | [Names and terms](PLAN.md#names-and-terms) that Glaud listens for, and small fixes for pictures. **Open, on the branch `word-lists`** |
 
 | Device | What is on it |
 |---|---|
-| Phone | This version. No speech model yet. Only test recordings, which can go |
-| Mac | This version, with the speech model. No recordings |
+| Phone | The version of pull request 2. No speech model yet. Only test recordings, which can go |
+| Mac | The branch `word-lists`, with the speech model. No recordings |
 | PC | Nothing installed. `.\gradlew.bat :desktopApp:packageMsi` makes the installer |
 
 The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so both can update the app on it. **Never remove Glaud from the phone and never install while it records.** How to do it safely is in [DEVELOPING.md](DEVELOPING.md#on-a-phone-with-real-recordings).
@@ -31,6 +32,7 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 ### Without anybody
 
+- [ ] **On the PC: pull request 5 on Windows and on the phone.** The code for the phone was only compiled so far. Run `scripts/check.sh`, then put the new version on the phone. Give a recording a few names and terms with the pencil next to its name, and tap **Transcribe again**. How much longer does it take than without, does the phone stay cool, and are the terms right? Do it with a class of an hour as well, because the second look takes longer than the first.
 - [ ] **On the PC: does all of the heavy work have a low priority?** On a Mac, only one of its two threads can get one, because the speech model starts the other by itself, see [PLAN.md](PLAN.md#light-in-the-background). Windows gives new threads the usual priority too, so it is probably the same there. Process Explorer shows the priority of each thread. If the PC stays fine meanwhile, only correct the documents.
 - [ ] **On the PC: a whole class summarized on the phone.** So far, the engine has only answered one short question there. `:localModels:modelTest` and [the test app](../localModels/README.md#measuring-on-a-phone) leave the real Glaud alone. How long does it take, how warm does the phone get, and does it stop at once when a recording starts?
 - [ ] **On the PC: which model does a computer without its own graphics card get?** The settings show it. The small one is right there, see [the known limits](PLAN.md#known-limits).
@@ -54,13 +56,10 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 ### Ideas for later
 
-- Tell the paired computer when a picture was removed.
-- Send a picture again that did not get through the relay.
 - A PDF with the pictures on computers too. The library that draws the app cannot make one, so this takes another library.
 - Read HEIC on Windows.
 - Fewer pictures on a sheet. Chat apps make large pictures smaller, so nine photos of a board on one may be hard to read.
-- A photo from the time between two parts of a continued recording goes into that one while it runs, even if another recording was running back then.
-- The last sheet of pictures can be called "Pictures 9 to 9".
+- Names and terms in the search. It looks for similar spellings already, but does not know the list.
 - One gentle thread instead of two on a Mac. It would use less than half the power and hardly slow anything down, but take twice as long. The numbers are in [PLAN.md](PLAN.md#light-in-the-background).
 
 ## Fixed on the PC and the phone
@@ -89,6 +88,14 @@ These were in the first version of pull request 4, and turned up when it was che
 - In Greek, Russian, Bulgarian and Ukrainian, only one task of a summary was left. Tasks for "the next meeting" and those without an owner were left out in every language.
 - "S$5-S$10" lost its dollar signs.
 
+And these before pull request 5:
+
+- A photo from a pause went into the paused recording, even if another one was running at that time.
+- A picture that was removed on the phone stayed on the paired computer. One that was removed on the computer came back with the next change on the phone.
+- A picture that got lost in the relay was never sent again.
+- One left-over picture was sent to a chat app as a sheet called "Pictures 37 to 37", at a third of its size.
+- Some tests gave up after 5 seconds, and failed when the computer was busy with something else, such as a game.
+
 ## What was tested
 
 ### This version
@@ -104,6 +111,7 @@ These were in the first version of pull request 4, and turned up when it was che
 | | Words and speakers in made-up lectures and talks | At most 2.4% of the words wrong. Two of four voices, who sound alike, became one person |
 | | Pictures dropped and pasted, also copied in Chrome and in Safari's engine | All in the right place |
 | | A text of three hours and ten files at once, copied in Glaud and pasted into both of them | Complete every time |
+| | Names and terms, with computer voices, also in the installed app | 26 of 35 are right instead of 14. Nothing was made up or lost |
 | | The window closed and opened again during a recording | The time goes on, and the icon warns when no sound comes in. More in [MAC.md](MAC.md#this-version) |
 | **Emulated phone** | `scripts/torture-recording.sh`: killed, crashed, microphone off, storage full, force-stopped, restarted | All good |
 | | Five minutes of `scripts/stress-recording.sh` with calls, videos, flight mode and power saving, and one with the screen off | 365 seconds went by and 367 are saved. Never muted |
@@ -133,6 +141,7 @@ They used recordings of a made-up lecture, computer voices, noise or an empty ro
 
 - **Recording with this version on a real phone**, and a whole class with the screen off with any version. The longest stretch was half an hour.
 - **Telling speakers apart on a real phone** in the new way.
+- **Names and terms** on Windows, on a phone, and with a real class.
 - **How long the battery of a phone lasts.**
 - **Sending** in a chat app, and what the answer looks like.
 - **Real voices, a real class and a real call**, on any device.

@@ -42,6 +42,10 @@ data class Recording(
     val imported: Boolean = false,
     /** In the order of the recording. */
     val pictures: List<Picture> = emptyList(),
+    /** The files of pictures that were taken out, so that the paired computer does the same. */
+    val removedPictures: List<String> = emptyList(),
+    /** Names and terms that come up in it, spelled correctly. The transcript is checked for them, and whatever writes a summary gets them. */
+    val terms: List<String> = emptyList(),
     /** The [details] that the paired computer has, or null if it does not have this recording. */
     val sentDetails: Int? = null,
 ) {
@@ -49,7 +53,7 @@ data class Recording(
     val missing: List<Gap> get() = gaps.filter { it.lostMs >= 1_000 }
 
     /** Stands for everything that people can still change once a recording has ended. */
-    val details: Int get() = listOf(title, pictures).hashCode()
+    val details: Int get() = (listOf(title, pictures) + terms).hashCode()
 
     /** True for as long as it has the name that Glaud gave it. */
     val isUnnamed: Boolean get() = title.endsWith(defaultTitle(kind, Instant.ofEpochMilli(createdAtMs)))

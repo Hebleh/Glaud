@@ -22,6 +22,7 @@ A Plaud-style recorder for hardware you already own. Record a class or meeting o
 - **Lets a stronger computer do the work.** Your phone or laptop sends the recording and gets the notes back, from any network.
 - **Puts pictures where they belong.** Take a photo of the board, or paste a screenshot. Glaud finds the moment when it was taken, and the chat app sees it next to what was being said.
 - **Names your files after your lessons.** It asks which class this was, and offers the names you used before.
+- **Gets names and terms right more often.** Type them once next to the name of a class, such as "Siobhan Nguyen, exergonic". Glaud listens for them whenever a recording is called like that, and tells the chat app how they are spelled.
 - **Imports audio files**, including those from your phone's own call recorder.
 
 ## Install

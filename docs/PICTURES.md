@@ -21,7 +21,7 @@ Glaud finds the recording and the moment by itself, during a recording and long 
 2. The date and time in its name, such as `Screenshot 2026-12-25 at 2.05.33 PM.png` or `IMG_20261225_140533.jpg`.
 3. When the file was made, according to the gallery or the computer. On a computer that is the earlier of the times of creation and change, because Windows gives a copied file a new time of creation.
 
-**Then, what was being recorded?** Every recording notes what the clock said when it began, and again after every pause and gap. So a photo from the middle of a pause lands where the pause was. In this order:
+**Then, what was being recorded?** Every recording notes what the clock said when it began, and again after every pause and gap. So a photo from the middle of a pause lands where the pause was, unless another recording was running then. In this order:
 
 1. The running recording, if the picture was taken since it began.
 2. The recording that is open on the screen, if it was running at that time.
@@ -36,6 +36,8 @@ The same picture is never added twice.
 ## Names
 
 A new recording is called `Class, Fri 25 Dec, 13:50`. The pencil next to it changes that, also while it records. Whoever shares it without a name is asked **Which class is this?** first, and can skip that. Names used before are one tap away, starting with those from the same time of the week, because the same class usually comes back then.
+
+**Names and terms** can be typed right below the name, such as "Siobhan Nguyen, exergonic". Glaud listens for them, and tells whatever writes the summary how they are spelled, see [PLAN.md](PLAN.md#names-and-terms). They come along with the name: the next recording that is called the same has them as well. If the transcript is there already, **Transcribe again** below it uses the new ones, and the old transcript stays until the new one is done.
 
 Files are called after the recording, with its date: `Biology 101, 25 Dec 2026.txt`. A longer name than 60 characters is cut there, because Windows refuses paths that are too long. Pictures say where they belong: `Picture 2 at 08.18.jpg`.
 
@@ -62,7 +64,7 @@ Models on the device get the same lines, but cannot see the pictures. They tend 
 
 On a computer the chat apps are websites, so everything goes through the clipboard: text without pictures, or else a text file with the pictures, or the sound with `Instructions.txt` and the pictures. Copied files stay for at least an hour, because the browser may still be uploading them. **Copy as one file** has no pictures there, because the library that draws the computer app cannot make PDFs.
 
-With more than 9 pictures (5 next to sound), several share a file, and the name of the file says which.
+With more than 9 pictures (5 next to sound), several share a file, and the name of the file says which. If a single one is left over, it gets a file of its own.
 
 ### What the apps really do
 
@@ -79,8 +81,7 @@ Tried on a OnePlus with Android 17 on 25 December 2026, with a made-up lecture, 
 
 ## Known limits
 
-- **Removing a picture** on the phone does not remove it from the paired computer.
-- **Through the relay**, a picture that does not get through is only sent again when the name or the pictures change. The transcript never waits for it, and what is exported there goes without it.
+- **Through the relay**, nobody learns whether a picture got lost. It is sent again as soon as the phone reaches the computer itself. The transcript never waits for it, and what is exported there until then goes without it.
 - **HEIC**, the format of iPhones, cannot be read on Windows.
 - **A picture that is copied without its file**, such as from a web page, has no time. It goes to the current moment of a running recording, or to where the player is.
 - **A wrong clock** on a camera puts its pictures in the wrong place. They can be moved.

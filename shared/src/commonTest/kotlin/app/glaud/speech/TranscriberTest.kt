@@ -10,6 +10,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -286,6 +287,67 @@ class TranscriberTest {
             saved.delete()
         }
     }
+
+    private fun corrected(first: String, second: String, vararg terms: String): String {
+        fun said(text: String) = text.split(" ").mapIndexed { i, word -> Word(word, i * 300L, i * 300L + 300) }
+        val result = takeTerms(said(first), said(second), terms.toList())
+        assertEquals(result.sortedBy { it.startMs }, result)
+        assertTrue(result.last().endMs <= said(first).last().endMs)
+        return result.joinToString(" ") { it.text }
+    }
+
+    /** All of these are things that the speech model really wrote, first as usual and then listening for the terms. */
+    @Test
+    fun termsAreCorrectedAndNothingElseIs() {
+        assertEquals("Professor Cima will explain.", corrected("Professor Seema will explain.", "Professor Cima will explain.", "Cima"))
+        assertEquals("Tell Siobhan Nguyen and copy Hebleh today.", corrected("Tell Shivonwin and copy Hebler today.", "Tell Siobhan Nguyen and copy Hebleh today.", "Hebleh", "Siobhan Nguyen"))
+        assertEquals("The Michaelis-Menten constant", corrected("The Machilus Menton constant", "The Michaelis-Menten constant", "Michaelis Menten"))
+        assertEquals("cytoplasm of cells", corrected("cytoplasm of cells", "cytopasm of cells", "Cima"), "garbled another word")
+        val whole = "The Hagen-Poise Yuel equation gives the flow through a thin pipe."
+        assertEquals(whole, corrected(whole, "The Hagen Poiseuille.", "Hagen Poiseuille"), "skipped the rest of the sentence")
+        assertEquals("a cat", corrected("a cat", "a Cima Cima Cima Cima Cima cat", "Cima"), "made something up")
+        assertEquals("Professor Seema", corrected("Professor Seema", "Professor Cimarron", "Cima"), "part of a word")
+        assertEquals(emptyList(), takeTerms(emptyList(), listOf(Word("Cima", 0, 300)), listOf("Cima")))
+    }
+
+    /** Hears one word every second. */
+    private class ListeningModels(private val listening: (Int) -> List<Token>) : SpeechModels {
+        private fun hearing(what: (Int) -> List<Token>) = object : Recognizer {
+            override fun recognize(samples: FloatArray) = what(samples.size / SAMPLE_RATE)
+            override fun close() = Unit
+        }
+        override fun recognizer() = hearing { seconds -> List(seconds) { Token(" seema", it.toFloat()) } }
+        override fun recognizer(terms: List<String>) = hearing(listening)
+        override fun speechDetector() = object : SpeechDetector {
+            override fun speechProbability(window: FloatArray) = 1f
+            override fun close() = Unit
+        }
+        override fun voiceprintReader(): VoiceprintReader = error("not asked for")
+    }
+
+    @Test
+    fun aSecondLookCanOnlyImproveTheText() {
+        val file = File.createTempFile("glaud", ".opus")
+        try {
+            OggOpusWriter(file).use { it.write(ShortArray(SAMPLE_RATE * 60) { i -> ((i % 50) * 100).toShort() }) }
+            var early = ""
+            val progress = ArrayList<Float>()
+            fun textWith(listening: (Int) -> List<Token>) = Transcriber(ListeningModels(listening))
+                .transcribe(file, labelSpeakers = false, terms = listOf("Cima"), onText = { early = it.plain() }) { progress += it }.plain()
+            val better = textWith { seconds -> List(seconds) { Token(if (it % 5 == 2) " Cima" else " seema", it.toFloat()) } }
+            assertFalse("Cima" in early)
+            assertTrue(Regex("Cima").findAll(better).count() in 10..12, better)
+            assertEquals(early, better.replace("Cima", "seema"), "every other word is still there")
+            assertEquals(progress.sorted(), progress)
+            assertEquals(1f, progress.last(), 0.01f)
+            assertEquals(early, textWith { throw OutOfMemoryError("too big") })
+            assertEquals(early, textWith { emptyList() })
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun Transcript.plain() = segments.joinToString(" ") { it.text }
 
     @Test
     fun keepsTheTextWhenSpeakersCannotBeWorkedOut() {

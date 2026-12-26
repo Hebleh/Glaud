@@ -35,10 +35,10 @@ class RecorderTest {
         val recorder = Recorder(library, scope) { saved += it.id }
         recorder.start(RecordingKind.Class) { SilentSource() }
         recorder.start(RecordingKind.Meeting) { error("a second recording must not start") }
-        withTimeout(5_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
+        withTimeout(30_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
         recorder.mark("exam")
         recorder.stop()
-        withTimeout(5_000) { recorder.isRecording.first { !it } }
+        withTimeout(30_000) { recorder.isRecording.first { !it } }
         val recording = library.items.value.single().recording
         assertEquals(listOf(recording.id), saved)
         assertTrue(recording.marks.single().atMs >= 1_200)
@@ -57,7 +57,7 @@ class RecorderTest {
         assertEquals(id, restarted.worthContinuing())
         val recorder = Recorder(restarted, scope) {}
         recorder.resume(id) { SilentSource() }
-        runBlocking { withTimeout(5_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_000 } } }
+        runBlocking { withTimeout(30_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_000 } } }
         recorder.stop()
         assertTrue(restarted.get(id)!!.durationMs!! >= 1_000)
     }

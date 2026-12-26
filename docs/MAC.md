@@ -130,6 +130,7 @@ The code is in `native/capture`, and in `ComputerAudio.kt`.
 - [ ] **Import a voice memo** (M4A).
 - [ ] **Record while it transcribes.** Transcribing pauses at once, and goes on after you stop.
 - [ ] **Name a voice**, record it again, and see whether Glaud recognizes it.
+- [ ] **Names and terms.** Click the pencil next to a recording's name, and type a few that come up in it, such as the professor's name. **Transcribe again** corrects the transcript that is there. The next recording with the same name uses them from the start. It worked with computer voices, see the [results](#results). Are they right now, and is nothing changed that was right before?
 - [ ] **Everything else** is the same code as on Windows: questions across recordings, renaming, continuing a recording, and the bin. One quick look is enough.
 
 ## 8. Summaries
@@ -293,13 +294,14 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 
 | What | Result |
 |---|---|
-| **Automatic checks** | `scripts/check.sh` and `scripts/check-mac.sh` pass. Of 212 tests, two did not run, because one needs Node and the other a sound file |
+| **Automatic checks** | `scripts/check.sh` and `scripts/check-mac.sh` pass. Of 236 tests, two did not run, because one needs Node and the other a sound file |
 | **Recording with the window closed** | 3.5% of one core after the first minute, as a class and as a meeting, nearly all of it on the efficient cores, and 4 milliwatts. With silence instead of the microphone, as on the PC, it was 1.9%, and the PC took 0.8%. Three recordings at once for three and a half minutes were complete, two of them with the microphone, which still worked after the update without a question. Nobody spoke |
 | **The text of an hour** | In the installed app, 2 minutes and 13 seconds with 2.0 cores. It used to take 3 minutes with four threads |
 | **The speakers of that hour** | 1 minute and 36 seconds more, also with 2.0 cores. It used to take 9 minutes |
 | **The Mac meanwhile** | Stayed usable and cool enough, see [PLAN.md](PLAN.md#light-in-the-background) |
 | **Words** | Computer voices only, so real ones will be worse. 65 s: 1.0% wrong up close, and 2.4% from far away. 13 minutes from far away: 1.6%. 29 minutes of an old lecture, 34 dB quieter, with echo and noise: 2.4%. An hour, made of the same 65 seconds 55 times: 0.4%, with nothing missing |
 | **Speakers** | One in each of these lectures, as it should be. In a made-up talk between two voices, both were found, and 96% of the words went to the right one. With four voices, two women who sound alike became one person, and 85% of the words went to the right one, up close and from far away |
+| **Names and terms** | With a list of 29, 26 of 35 names and terms were right instead of 14, and 3.1% of all words were wrong instead of 5.8%. Computer voices, three minutes of difficult sentences. Nothing was made up, and nothing got lost. Looking for them took 12.7 seconds more, after 9.9 for the usual transcript. In the installed app, a program typed the name and the list and pressed **Transcribe again**: twelve corrections, and no other word changed. A second recording with the same name got the list by itself |
 | **The window** | Closed during a recording and opened again: the time goes on and is right. While it is closed and no sound comes in, the icon in the menu bar says so and has an orange dot. That was read from inside the app, **nobody has looked at it**. The level has not been checked |
 | **Pictures** | Dropped on the window while it recorded: a HEIC photo, a JPEG, two screenshots and a formula without a background. All went to the right second, the formula is on white, no place or other hidden data is left, and the same ones again were recognized. |
 | **Pasting pictures** | With the real clipboard. As files, a HEIC photo, a screenshot, and three at once went to the right second of a lecture from the day before. Without a file, a picture goes to the current moment of a running recording, within a second: a screenshot, and photos and formulas copied in Chrome and in Safari's engine, also out of web apps. Formulas without a background are on white. Cells of a spreadsheet and plain text are not taken for pictures. What Firefox copies was only imitated |
@@ -333,4 +335,4 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 | **Installer** for other Macs | Contains the tested app. Nobody has installed it by hand yet |
 | **Icon in the menu bar** | There, to the right of the notch, with 13 icons in the menu bar |
 | **Menus** | **Settings** and **Window**, **Close** work while recording. Nobody has pressed the shortcut keys yet |
-| **Summaries** | With Qwen3.5 9B, a real biology lecture of 49 minutes took about 3 minutes when nothing else was running, and the summary has 17 to 18 of the 20 points on a checklist. The engine takes 5.9 GB, and macOS stayed at the green level. **It does get in the way of a game:** while one was running, reading a lecture of 45 minutes alone took over 2 minutes, and only 17% of the memory was free. A recording that starts stops the model within 0.1 seconds, and nothing is left behind |
+| **Summaries** | With Qwen3.5 9B, a real biology lecture of 49 minutes took about 3 minutes when nothing else was running, and the summary has 17 to 18 of the 20 points on a checklist. The engine takes 5.9 GB, and macOS stayed at the green level. In the installed app, a made-up lecture of 45 minutes took 1 minute and 45 seconds. Meanwhile a third of the memory stayed free, after 73% before, and it used about 2% of the battery. **It does get in the way of a game:** while one was running, reading a lecture of 45 minutes alone took over 2 minutes, and only 17% of the memory was free. A recording that starts stops the model within 0.1 seconds, and nothing is left behind |

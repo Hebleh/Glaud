@@ -105,7 +105,7 @@ Quit this Glaud afterwards, or opening the real one only brings this one to the 
 These tests are skipped when the files are missing. They all go in `models/`, which git ignores. The links and paths are in `SpeechModelFiles.kt` and `LocalModel.kt`.
 
 - `models/parakeet/`, `models/speaker/` and `models/summary/`
-- `models/test/lecture.txt`, with `lecture-near.wav` and `lecture-far.wav` reading it aloud. Use a synthetic voice, never a real class. The far version is 34 dB quieter, with echo and noise.
+- `models/test/lecture.txt`, with `lecture-near.wav` and `lecture-far.wav` reading it aloud. Use a synthetic voice, never a real class. The far version is 34 dB quieter, with echo and noise. The test of the summary model expects the Calvin cycle in it, a midterm, and a lab report that is due on Friday.
 - `models/test/3-two-speakers-en.wav`, from the sherpa-onnx speaker segmentation release.
 
 ### Scoring a real recording
@@ -115,6 +115,14 @@ This transcribes any audio or video file and saves the result beside it. With a 
 ```powershell
 .\gradlew.bat :shared:evaluate --args="C:/audio/lecture.mp4 C:/audio/out C:/audio/captions.txt"
 ```
+
+With a file of names and terms after that, separated by commas, it also listens for them, and shows every sentence that this changes:
+
+```powershell
+.\gradlew.bat :shared:evaluate --args="C:/audio/lecture.mp4 C:/audio/out C:/audio/captions.txt C:/audio/terms.txt"
+```
+
+Try a list with words that never come up as well. None of them may turn up in the text.
 
 For scoring summaries, see [localModels](../localModels/README.md#trying-another-model). Good public sources are MIT OpenCourseWare on archive.org, which has captions, and the AMI Meeting Corpus, which has far microphones and hand-made transcripts. **Keep these files outside the repo**: they are recordings of real people.
 

@@ -45,6 +45,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Taking photos | The phone's own camera app | The best pictures of a distant board, and a crash in it cannot reach the recording. |
 | What is kept of a picture | At most 2,560 points wide or high, without anything hidden in it, such as the place | Small enough to send anywhere, and still readable. |
 | Names | Asked for when something is shared without one. Earlier names are offered, those from the same time of the week first | Files are called after the recording, and the same class comes back every week. |
+| Names and terms | They belong to the name of a recording and come along with it. When the transcript is there, Glaud listens a second time, now for these words, and takes over nothing else. Chat apps and local models get the list, too | The speech model can listen for words from the start, but then it leaves out others, up to a fifth of the text. This way, a list can only make a transcript better, and one without a list is written exactly as before. [What it brings](#names-and-terms) |
 | Local summaries | Two models, and Glaud picks one: Qwen3.5 9B where there is enough memory and a chip that is fast enough, otherwise Qwen3.5 4B. Whichever is on the device is kept and used | Tested against ten others, see [localModels](../localModels/README.md). What a graphics driver reports can change from one start to the next, and must not cost a download of 5 GB. |
 | Local models are optional | A module of their own, which the app finds when it is first needed. The app also builds and works without it | Whatever goes wrong there cannot reach a recording or a transcript, and someone else can work on it separately. |
 | Structure | The base app is sorted into parts with a fixed order, and a part only uses the ones above it. `StructureTest` reads that order from [STRUCTURE.md](STRUCTURE.md) | Something new, or a fix, must not break anything else, and recording least of all. |
@@ -73,6 +74,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Windows app | Recorded ten minutes as a class and ten as a meeting with a real microphone, to the second. In a minute of a meeting, every sample of the computer's own sound that could be traced was in place. Continues within 2 seconds when killed, and finishes the recording when Windows shuts down. `scripts/check-windows.py` checks most of it without a person. Recording in the tray takes about 1% of one processor core. **No real class or call yet** |
 | Mac app | An earlier version recorded nearly three hours with nothing missing, and an hour of a pretend call. This one passes all automatic checks, continues within 2 seconds when killed, and takes 3.5% of one processor core while it records. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
 | Transcripts and speakers | Work on Windows, on a Mac and on a real phone, where 20 minutes became text in a minute and a half. The new way to tell speakers apart works on Windows and on a Mac, and has not run on a real phone yet |
+| Names and terms from a list | Work on a Mac, with computer voices. **Not tried on Windows, on a phone or with a real class** |
 | Pictures and names | Work on a real phone, on a Mac and on Windows, during a recording and afterwards |
 | Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On a page made for that, Chrome and Edge on Windows get every file byte for byte, and so do Chrome and the engine of Safari on a Mac. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
 | Local summaries | Work on Windows and on a Mac with 16 GB, where a 49-minute lecture takes about 3 minutes and the memory stays free. The engine also runs on the OnePlus 15, on the part of its chip made for such models, but has only answered one short question there. **No whole class has been summarized on a phone yet** |
@@ -91,13 +93,32 @@ Taken on the Windows PC at the lowest priority, with other work running, so an i
 | The same 8 minutes as if from the back of the room: 34 dB quieter, with echo and noise | 8.0% | 1, correct |
 | Three real meetings of 14 to 25 minutes, one microphone on the table | 23 to 27% | See below |
 
-About half of the lecture "errors" are repeats and false starts that the captions leave out. The rest are mostly rare technical words, such as "exergonic" heard as "hexagonic". Summaries often correct these, and search looks for similar spellings. Misheard names are not corrected: "Cima" became "SEMA" in a summary. In meetings, most errors are words lost when people talk over each other.
+About half of the lecture "errors" are repeats and false starts that the captions leave out. The rest are mostly rare technical words, such as "exergonic" heard as "hexagonic". Summaries often correct these, and search looks for similar spellings. Misheard names stay wrong without [a list](#names-and-terms): "Cima" became "SEMA" in a summary. In meetings, most errors are words lost when people talk over each other.
 
 **Speakers:** in three meetings of 17 to 36 minutes with four people each, 76% of the words are credited to the right person (85% in the best, 67% in the worst). The usual way, which Glaud had until 25 December, reached 79% and took over ten times as long. An hour of a recording now takes about a minute on this PC. Glaud finds six or seven people in these meetings, but the extra ones say little. In the lecture it finds the professor and one more voice.
 
 Summaries are covered in [localModels](../localModels/README.md).
 
 On a MacBook Air with an M3, only computer voices have been measured, which are easier than real ones: at most 2.4% of the words wrong. An hour of speech became text in 2 minutes and 13 seconds, and its speakers took 1 minute and 36 seconds more. The other results from that Mac are in [MAC.md](MAC.md#results).
+
+### Names and terms
+
+Sixteen sentences full of names and technical terms, spoken by computer voices on a Mac. Between them were ordinary ones with words that sound alike, such as "see more" for "Cima":
+
+| | Listed words that are right | All words that are wrong |
+|---|---|---|
+| Without a list | 14 of 35 | 5.8% |
+| With a list of 29 | 26 of 35 | 3.1% |
+
+- **Nothing was made up**, not in these sentences, and not in 20 minutes of a lecture with 63 terms that never came up in it.
+- **Long technical terms often stay wrong**, such as "zwitterion" or "Michaelis Menten". The chat app still learns how to spell them.
+- **It takes time:** the second look at the sound takes about 1.3 times as long as the first. The usual transcript is there before it starts.
+
+Listening for the words right from the start would be quicker. But the more weight the list gets, the more the model leaves out. In the difficult sentences, 12% of the words were wrong without a list, 8% with the lowest weight, and 21% with the highest. By only taking over words from the list, it is 8% with any weight. The model follows four possible texts at a time. With eight, two or three more of the 35 were right, but it took longer, and with a higher weight the first wrong words turned up.
+
+**Not tried yet:** real voices, a whole class, Windows and the phone.
+
+### Tasks that went missing
 
 An earlier version of this page said that the first summaries covered the lecture's main points. They had missed the homework: both said that no assignments were mentioned, although the professor had set two. That is why tasks are now asked for separately.
 
@@ -132,7 +153,6 @@ The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big on
 3. Pair the phone with a computer over real Wi-Fi, and over Tailscale.
 4. Set up the relay with a real Google account, and send a recording from school Wi-Fi.
 5. Measure the summary models on the phone, then follow the list in [localModels](../localModels/README.md#what-to-try-next).
-6. Per-course word lists, so technical terms are recognized as they are spoken.
 
 ## Known limits
 
@@ -145,5 +165,6 @@ The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big on
 - **Calls through loudspeakers.** The microphone hears the other side as well, slightly late. Headphones avoid this.
 - **Six-hour limit.** Android allows background processing for six hours a day. Unfinished work continues when the app is opened.
 - **A PC without a fast graphics card** gets the smaller summary model if the card reports less than 6 GB. Some chips inside a processor report shared memory instead and may get the larger one, which is slow there. Nobody has tried.
-- **Pictures** that were removed stay on a paired computer. The rest is in [PICTURES.md](PICTURES.md#known-limits).
+- **Names and terms on two devices.** An empty list never replaces one with something in it, because somebody may have typed that on the other device. To get rid of all of them, remove them on both.
+- **Pictures** have a few limits of their own, see [PICTURES.md](PICTURES.md#known-limits).
 - **Consent.** Recording laws and school rules vary, and some places need everyone's agreement.

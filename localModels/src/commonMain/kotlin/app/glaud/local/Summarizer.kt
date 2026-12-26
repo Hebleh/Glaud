@@ -13,10 +13,9 @@ import app.glaud.prompt.transcriptLines
  * separately, because losing one of those is the worst mistake a summary can make.
  */
 class Summarizer(private val model: LanguageModel) {
-    private val inputTokens = model.contextTokens - PROMPT_TOKENS - ANSWER_TOKENS
-
     suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit = {}): String {
-        var pieces = pieces(transcriptLines(transcript, recording))
+        val room = model.contextTokens - PROMPT_TOKENS - ANSWER_TOKENS - mostTokens(recording.terms.joinToString())
+        var pieces = pieces(transcriptLines(transcript, recording), room)
         if (transcript.segments.isEmpty() || pieces.isEmpty()) return "" // models make something up from pictures alone
         val calls = if (pieces.size == 1) 2 else pieces.size * 2 + 1
         var finished = 0
@@ -40,7 +39,7 @@ class Summarizer(private val model: LanguageModel) {
                 if (round == 0) tasks += tasksIn(ask(buildTasksPrompt(recording, piece), TASK_TOKENS))
                 "Part ${i + 1}:\n" + ask(buildPartPrompt(recording, piece, i + 1, pieces.size), PART_TOKENS)
             }
-            pieces = pieces(notes.flatMap { it.lines() })
+            pieces = pieces(notes.flatMap { it.lines() }, room)
             round++
         }
         val text = pieces.single()
@@ -50,10 +49,10 @@ class Summarizer(private val model: LanguageModel) {
         return plainFormulas(withPictures(withTasks(normalizeHeadings(summary), tasks, tasksHeading(recording.kind)), recording, transcript))
     }
 
-    /** As few pieces as the model can read. A word takes up to twice as many tokens in some languages as in English, so the model counts. */
-    private suspend fun pieces(lines: List<String>): List<String> {
+    /** As few pieces of up to [room] tokens as possible. A word takes up to twice as many in some languages as in English, so the model counts. */
+    private suspend fun pieces(lines: List<String>, room: Int): List<String> {
         val text = lines.joinToString("\n")
-        return split(lines, (inputTokens.toLong() * estimateTokens(text) / model.count(text).coerceAtLeast(1)).toInt())
+        return split(lines, (room.toLong() * estimateTokens(text) / model.count(text).coerceAtLeast(1)).toInt())
     }
 
     internal companion object {

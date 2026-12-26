@@ -50,11 +50,11 @@ class LibraryTest {
     @Test
     fun settingsStillCountWhenTheyCannotBeSaved() {
         val library = Library(root)
-        library.updateSettings { it.copy(summarizeAutomatically = false) }
+        library.updateSettings { it.copy(transcribeAutomatically = false) }
         File(root, "settings.json.tmp").mkdirs() // nothing can be written there now, like on a full storage
         library.updateSettings { it.copy(chatApp = ChatApp.Claude) }
         assertEquals(ChatApp.Claude, library.settings.value.chatApp)
-        assertEquals(false, Library(root).settings.value.summarizeAutomatically, "what was saved before is still there")
+        assertEquals(false, Library(root).settings.value.transcribeAutomatically, "what was saved before is still there")
     }
 
     /** Windows refuses to replace a file that something has open. A folder that cannot be changed does the same elsewhere. */

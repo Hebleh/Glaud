@@ -7,6 +7,7 @@ import app.glaud.data.Speaker
 import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.store.Library
+import app.glaud.store.Settings
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
@@ -39,7 +40,7 @@ import kotlinx.coroutines.withTimeout
 class ProcessorTest {
     private val root = Files.createTempDirectory("glaud").toFile()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val library = Library(root)
+    private val library = Library(root).apply { updateSettings { it.copy(summarizeAutomatically = true) } }
     private val isRecording = MutableStateFlow(false)
     private val transcriptions = AtomicInteger()
     private val transcript = Transcript(listOf(Segment(0, 1_000, "The cell makes energy.")))
@@ -112,7 +113,7 @@ class ProcessorTest {
         processor.enqueue(first, Step.Transcribe)
         processor.finishAll()
         models.ready.value = true
-        library.updateSettings { it.copy(summarizeAutomatically = false) }
+        library.updateSettings { Settings() } // nobody has asked for it
         val second = newRecording()
         processor.enqueue(second, Step.Transcribe)
         processor.finishAll()

@@ -33,6 +33,8 @@ class Sender(
     private val openRelay: (Pairing) -> Mailbox? = { pairing -> pairing.relay?.let { Relay.open(it, pairing.token) } },
     private val onFinished: (Finished) -> Unit = {},
     private val onRefused: (Recording) -> Unit = {},
+    /** How long to wait before asking the computer again whether it is done. Shortened in tests. */
+    private val askEvery: Duration = 10.seconds,
 ) {
     private fun finished() = library.items.value.map { it.recording }.filter { it.durationMs != null }
     private fun waiting(): List<Recording> = finished().filter { it.sendToComputer }
@@ -108,7 +110,7 @@ class Sender(
                     if (e.code == 400) save(recording, RemoteResult(done = true, error = "The recording could not be read there")) else later += recording.id
                 }
             }
-            if (left().isNotEmpty()) delay(10.seconds)
+            if (left().isNotEmpty()) delay(askEvery)
         }
     }
 

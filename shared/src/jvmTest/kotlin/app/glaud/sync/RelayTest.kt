@@ -55,7 +55,7 @@ class RelayTest {
     private val root = Files.createTempDirectory("glaud").toFile()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val phone = Library(File(root, "phone").apply { mkdirs() })
-    private val computer = Library(File(root, "computer").apply { mkdirs() })
+    private val computer = Library(File(root, "computer").apply { mkdirs() }).apply { updateSettings { it.copy(summarizeAutomatically = true) } }
 
     private var maySummarize = CompletableDeferred(Unit)
     private val models = object : FakeLocalModels() {

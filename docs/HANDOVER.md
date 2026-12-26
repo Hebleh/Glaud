@@ -52,7 +52,6 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 - **Tests on GitHub:** the workflow is ready on the PC, on the branch `github-checks`. Only the owner's own login may push it: `git push origin github-checks:pre-release`.
 - **A license.** Without one, nobody else may use the code.
-- **Summaries on a Mac with 16 GB:** the new model needs 6 GB instead of 10, but that still slows down a game or many open programs, and it starts by itself after every transcript. The switch is in the settings. A chat app or the PC does it without that.
 
 ### Ideas for later
 

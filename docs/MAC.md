@@ -137,7 +137,7 @@ The code is in `native/capture`, and in `ComputerAudio.kt`.
 
 This is a convenience, because the chat apps can summarize too. Do not spend long here.
 
-- [ ] **Memory.** Download the summary model in the settings (5.4 GB, or 2.6 GB on a Mac with 8 GB of memory) and record a class with your usual apps open. The summary starts by itself after the transcript, and needs about 6 GB. On a Mac with 16 GB, macOS stayed at the green level when little else was open, and turned red for a moment with many apps open. If that bothers you, turn off **Summarize automatically after transcribing**. The choice of the model is made by `choose` in `LocalModel.kt`, and [localModels](../localModels/README.md) has the results.
+- [ ] **Memory.** Download the summary model in the settings (5.4 GB, or 2.6 GB on a Mac with 8 GB of memory) and record a class with your usual apps open. Then press **Summarize on this device**. It needs about 6 GB. On a Mac with 16 GB, macOS stayed at the green level when little else was open, and turned red for a moment with many apps open. It only starts by itself if you turn on **Summarize automatically after transcribing**. The choice of the model is made by `choose` in `LocalModel.kt`, and [localModels](../localModels/README.md) has the results.
 - [ ] **Your own models**, if LM Studio or Ollama runs on the Mac: **Find on this computer** lists them.
 
 If the model does not start, run the engine by hand to see why:

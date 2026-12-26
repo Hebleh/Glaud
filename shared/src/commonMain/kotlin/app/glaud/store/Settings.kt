@@ -15,8 +15,8 @@ data class Settings(
     val defaultKind: RecordingKind = RecordingKind.Class,
     val chatApp: ChatApp = ChatApp.Gemini,
     val transcribeAutomatically: Boolean = true,
-    /** With a local model, if there is one. */
-    val summarizeAutomatically: Boolean = true,
+    /** Computers only: with a local model, if there is one. Off, because that takes gigabytes of memory for minutes. */
+    val summarizeAutomatically: Boolean = false,
     val labelSpeakers: Boolean = true,
     /**
      * Computers only: which kinds also record what the computer plays, such as the other side of a call. Off for

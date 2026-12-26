@@ -16,7 +16,7 @@ private val ACRONYM = Regex("[A-Z][A-Za-z0-9]{1,4}")
 private val CHEMICAL_OR_ION = Regex("(?:[-+][A-Za-z][A-Za-z0-9()]*|[A-Za-z][A-Za-z0-9()]*[-+]|p(?:H|OH|K[ab]?))")
 private val MATH_UNICODE = Regex("[α-ωΑ-ΩΔΣΩ∂∇∞∑∏∫°→←↔⇌⇒×·±≤≥≠≈∝∈≡≪≫√‡]")
 private val ALGEBRAIC_OP = Regex("[+\\-*/=<>≤≥≠≈→⇌]")
-private val ALGEBRAIC_EDGES = Regex("^[-+(A-Za-z0-9].*[A-Za-z0-9)]$")
+private val ALGEBRAIC_EDGES = Regex("^[-+(=|A-Za-z0-9].*[A-Za-z0-9)|]$")
 private val PROSE_WORD = Regex("\\b[a-z]{3,}\\b")
 
 private fun looksLikeFormula(inner: String): Boolean {

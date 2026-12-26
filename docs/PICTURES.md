@@ -88,7 +88,7 @@ Tried on a OnePlus with Android 17 on 25 December 2026, with a made-up lecture, 
 
 ## In the code
 
-Folders are parts of `shared`, see [STRUCTURE.md](STRUCTURE.md).
+Folders are parts of `shared`, see [the map](MAP.md).
 
 | Part | Where |
 |---|---|

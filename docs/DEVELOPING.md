@@ -145,4 +145,4 @@ For the relay, run `node relay/test/serve.mjs <secret>` with the secret that `Re
 
 What only concerns Macs is in [MAC.md](MAC.md#testing-without-a-person).
 
-What goes where, and how to add something without breaking the rest, is in [STRUCTURE.md](STRUCTURE.md).
+Where everything is, and how to add something without breaking the rest, is in [MAP.md](MAP.md).

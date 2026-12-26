@@ -15,7 +15,7 @@ State on 26 December 2026, after a night on the Mac, a day and a half on the PC 
 | Pull request | What |
 |---|---|
 | [1](https://github.com/Hebleh/Glaud/pull/1) | Everything for the Mac |
-| [2](https://github.com/Hebleh/Glaud/pull/2) | Pictures, names, what the chat apps get, light work in the background, [a map of the code](STRUCTURE.md), and what turned up on Windows and on the phone |
+| [2](https://github.com/Hebleh/Glaud/pull/2) | Pictures, names, what the chat apps get, light work in the background, [a map of the code](MAP.md), and what turned up on Windows and on the phone |
 | [3](https://github.com/Hebleh/Glaud/pull/3) | That version tested and measured on a Mac. The app itself is unchanged |
 | [4](https://github.com/Hebleh/Glaud/pull/4) | New models for summaries on the device, and a newer engine for them, see [localModels](../localModels/README.md) |
 | [5](https://github.com/Hebleh/Glaud/pull/5) | [Names and terms](PLAN.md#names-and-terms) that Glaud listens for, and small fixes for pictures. **Open, on the branch `word-lists`** |

@@ -4,6 +4,8 @@ Plaud-style recorder. An Android phone, a Mac or a Windows PC records, transcrib
 
 Read `docs/PLAN.md` for decisions and status, and update it when one changes. Setup and tests are in `docs/DEVELOPING.md`.
 
+**To find anything, start with `docs/MAP.md`.** It lists every page and every file in plain words, so search it before you search the code.
+
 **To go on where the last person stopped, start with `docs/HANDOVER.md`.** It has the state of every branch and device, what was tested and what was not. How pictures, names and the chat apps work is in `docs/PICTURES.md`.
 
 **On a Mac, start with `docs/MAC.md`.** It has the automatic checks, how to test without a person, and what still needs one.
@@ -42,7 +44,7 @@ On Windows. On a Mac, use `./gradlew`.
 
 ## Structure
 
-**[docs/STRUCTURE.md](docs/STRUCTURE.md) shows what goes where.** Read it before you add or move anything, and keep it true.
+**[docs/MAP.md](docs/MAP.md) shows what goes where.** Read it before you add or move anything, and keep it true. Every new file needs a line there.
 
 - The base app is in `shared/`, in parts with a fixed order. A part only uses the ones above it, so a change cannot break recording. `StructureTest` checks that.
 - Put code into `shared/src/commonMain` unless it needs a platform API.

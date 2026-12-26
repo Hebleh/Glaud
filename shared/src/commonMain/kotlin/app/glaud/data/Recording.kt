@@ -12,6 +12,10 @@ enum class RecordingKind(val label: String) { Class("Class"), Meeting("Meeting")
 @Serializable
 data class Mark(val atMs: Long, val note: String = "")
 
+/** The user tapped a [name] while that person was talking. */
+@Serializable
+data class Talking(val atMs: Long, val name: String)
+
 /** A stretch that was not recorded: the app was killed, something else had the microphone, or the recording was stopped and then continued. */
 @Serializable
 data class Gap(val atMs: Long, val lostMs: Long)
@@ -25,6 +29,7 @@ data class Recording(
     /** Null while recording, or if the app was killed before the recording was closed. */
     val durationMs: Long? = null,
     val marks: List<Mark> = emptyList(),
+    val talking: List<Talking> = emptyList(),
     /** Set when this recording should be processed by the paired computer. */
     val sendToComputer: Boolean = false,
     /** Made on another device, which has the original and may still add to it. */
@@ -70,7 +75,7 @@ data class Recording(
             return (listOf(title, pictures) + notes + aboutFolder).hashCode()
         }
 
-    private val createdAt: Instant get() = Instant.ofEpochMilli(createdAtMs)
+    val createdAt: Instant get() = Instant.ofEpochMilli(createdAtMs)
 
     /** True for as long as nothing but its time tells it apart. In a folder, it is called like that. */
     val isUnnamed: Boolean get() = title.endsWith(defaultTitle(kind, createdAt))
@@ -96,5 +101,8 @@ fun defaultTitle(kind: RecordingKind, at: Instant, folder: Folder? = null): Stri
     else -> "${folder.name} ${kind.label.lowercase()}"
 }
 
-/** A recording plus what has been produced from it so far. */
-data class LibraryItem(val recording: Recording, val hasTranscript: Boolean, val hasSummary: Boolean)
+/** A recording, and when what was made from it so far was last changed. Zero if it does not exist. */
+data class LibraryItem(val recording: Recording, val transcriptAtMs: Long, val summaryAtMs: Long) {
+    val hasTranscript: Boolean get() = transcriptAtMs > 0
+    val hasSummary: Boolean get() = summaryAtMs > 0
+}

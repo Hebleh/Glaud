@@ -67,8 +67,8 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
     val item = items.find { it.recording.id == id } ?: return EmptyHint("This recording was deleted.")
     val jobs by model.glaud.processor.jobs.collectAsState()
     val job = jobs.find { it.recordingId == id }
-    var changes by remember(id) { mutableStateOf(0) } // re-reads the transcript after a speaker is named
-    val transcript = remember(id, item, changes) { model.glaud.library.transcript(id) }
+    val voices by model.glaud.library.voices.all.collectAsState()
+    val transcript = remember(id, item, voices) { model.glaud.library.transcript(id) }
     val summary = remember(id, item) { model.glaud.library.summary(id) }
     val playback by model.glaud.player.state.collectAsState()
     val recording by model.glaud.recorder.isRecording.collectAsState()
@@ -108,6 +108,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
         if (!running) item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
         if (!running) item { NoteField(model, id, position ?: item.recording.durationMs ?: 0) }
         if (!running && job == null && transcript != null && item.recording.hasTermsAfter(transcript)) item { NewTerms(model, item.recording) }
+        if (!running && transcript != null) item { WhoIsWho(model, item.recording, transcript, onPlay = ::play) }
 
         if (summary != null && transcript != null) {
             item {
@@ -132,13 +133,7 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
         null -> Unit
         is Dialog.ChangeNote -> NoteDialog(model, item.recording, open.note, onDismiss = { dialog = null })
         is Dialog.ShowPicture -> PictureDialog(model, item.recording, open.picture, onPlay = ::play, onClose = { dialog = null })
-        is Dialog.NameSpeaker -> TextDialog(
-            "Who is ${open.speaker.label}?", open.speaker.name.orEmpty(), "Name", onDismiss = { dialog = null },
-            note = "Glaud will recognize this voice in later recordings.",
-        ) {
-            model.change { model.glaud.library.nameSpeaker(id, open.speaker.id, it) }
-            changes++
-        }
+        is Dialog.NameSpeaker -> transcript?.let { SpeakerDialog(model, item.recording, it, open.speaker, onDismiss = { dialog = null }) }
         Dialog.Delete -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text("Delete this recording?") },

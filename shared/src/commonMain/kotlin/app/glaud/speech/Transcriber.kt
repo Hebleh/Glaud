@@ -174,15 +174,21 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
 }
 
 private const val PAUSE_MS = 400L
+private const val SHORTEST_STRETCH_MS = 1_000L // less than that says little about a voice
 private const val LONGEST_STRETCH_MS = 4_000L
 
-/** Cuts where people pause, because that is where one stops and another begins, and otherwise after a few seconds. */
+/**
+ * Cuts where people pause or end a sentence, because that is where one stops and another begins, and otherwise after a
+ * few seconds. A short "Yes." belongs to what follows.
+ */
 internal fun cutSpeech(words: List<Word>): List<List<Word>> {
     val stretches = ArrayList<ArrayList<Word>>()
     for (word in words) {
         val current = stretches.lastOrNull()
-        val goesOn = current != null && word.startMs - current.last().endMs < PAUSE_MS && word.endMs - current.first().startMs <= LONGEST_STRETCH_MS
-        if (goesOn) current += word else stretches += arrayListOf(word)
+        val from = current?.first()?.startMs ?: 0
+        val isNew = current == null || word.startMs - current.last().endMs >= PAUSE_MS || word.endMs - from > LONGEST_STRETCH_MS ||
+            current.last().endsSentence && current.last().endMs - from >= SHORTEST_STRETCH_MS
+        if (isNew) stretches += arrayListOf(word) else current += word
     }
     return stretches
 }

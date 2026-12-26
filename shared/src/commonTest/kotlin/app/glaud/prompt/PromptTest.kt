@@ -2,12 +2,16 @@ package app.glaud.prompt
 
 import app.glaud.data.Folder
 import app.glaud.data.Gap
+import app.glaud.data.ME
 import app.glaud.data.Mark
+import app.glaud.data.Person
 import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
+import app.glaud.data.Role
 import app.glaud.data.Segment
 import app.glaud.data.Speaker
+import app.glaud.data.Talking
 import app.glaud.data.Transcript
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -52,6 +56,24 @@ class PromptTest {
             assertContains(prompt, "even where the transcript has them wrong")
         }
         assertFalse("ames and terms" in buildSummaryPrompt(recording, "Ask Seema."))
+    }
+
+    @Test
+    fun saysWhoIsWho() {
+        val biology = recording.copy(
+            folder = Folder("Biology 101", people = listOf(Person("Dr. Lee", Role.Professor), Person("Ana", Role.Member), Person("Sam"))),
+            talking = listOf(Talking(65_000, "Ana")),
+        )
+        val transcript = Transcript(listOf(Segment(0, 5_000, "Get together.", 0), Segment(60_000, 65_000, "Works for me.", 1)), listOf(Speaker(0, "Dr. Lee"), Speaker(1, ME)))
+        val prompt = buildSummaryPrompt(biology, transcriptLines(transcript, biology).joinToString("\n"))
+        assertContains(prompt, "People: Dr. Lee (professor), Ana (my group), Sam\n\n")
+        assertContains(prompt, "names and terms above are spelled correctly")
+        assertContains(prompt, "the name before a line can be wrong. Me is who made this recording.")
+        assertContains(buildAudioPrompt(biology), "I noted who was talking: Ana at 01:05.")
+
+        val alone = buildSummaryPrompt(recording, "[00:00] Get together at 10:30: all of you.")
+        for (word in listOf("People:", "the name before", "Me is")) assertFalse(word in alone, word)
+        assertContains(buildSummaryPrompt(recording, "[00:00] Speaker 1: Hello."), "the name before a line can be wrong.\n")
     }
 
     @Test

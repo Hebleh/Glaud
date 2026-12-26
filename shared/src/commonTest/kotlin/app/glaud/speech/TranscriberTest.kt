@@ -4,6 +4,7 @@ import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.KnownVoice
 import app.glaud.data.Transcript
+import app.glaud.data.recognize
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
@@ -111,17 +112,17 @@ class TranscriberTest {
     }
 
     @Test
-    fun linksVoicesAcrossBlocksAndNamesKnownPeople() {
-        val linker = SpeakerLinker(listOf(KnownVoice("Dr. Lee", listOf(0.9f, 0.1f, 0f))))
+    fun linksVoicesAcrossStretches() {
+        val linker = SpeakerLinker(emptyList())
         linker.add(floatArrayOf(0f, 1f, 0f), 8_000) // a student's question
         linker.add(floatArrayOf(1f, 0f, 0f), 60_000)
         linker.add(floatArrayOf(0f, 0f, 1f), 400) // a cough
-        linker.add(floatArrayOf(0.95f, 0.2f, 0f), 50_000) // the professor again, in the next block
+        linker.add(floatArrayOf(0.95f, 0.2f, 0f), 50_000) // the professor again
         val linked = linker.link()
         val (student, professor, cough, professorAgain) = linked.speakerOf
         assertEquals(professor, professorAgain)
         assertNull(cough)
-        assertEquals(setOf(professor to "Dr. Lee", student to null), linked.speakers.map { it.id to it.name }.toSet())
+        assertEquals(setOf(professor, student), linked.speakers.map { it.id }.toSet())
     }
 
     @Test
@@ -137,7 +138,7 @@ class TranscriberTest {
         val linked = linker.link()
         assertEquals(3, linked.speakers.size)
         assertEquals(linked.speakerOf[0], linked.speakerOf[2])
-        assertEquals("Cleo", linked.speakers.single { it.id == linked.speakerOf[3] }.name)
+        assertTrue(linked.speakerOf[3] !in linked.speakerOf.take(3))
     }
 
     @Test
@@ -151,7 +152,7 @@ class TranscriberTest {
     }
 
     @Test
-    fun knownNamesReturnWhenWordsAreReusedAndSpeakersStartAgain() {
+    fun wordsAreReusedAndSpeakersStartAgain() {
         val audio = File.createTempFile("glaud-names", ".opus")
         val saved = File.createTempFile("glaud-names", ".partial")
         try {
@@ -179,7 +180,7 @@ class TranscriberTest {
             val known = listOf(KnownVoice("Dr. Lee", listOf(1f, 0f)))
             val first = Transcriber(models, known).transcribe(audio, labelSpeakers = true, checkpoint = checkpoint)
             val second = Transcriber(models, known).transcribe(audio, labelSpeakers = true, checkpoint = checkpoint)
-            assertEquals(listOf("Dr. Lee", "Dr. Lee"), listOf(first, second).map { it.speakers.single().name })
+            assertEquals(listOf("Dr. Lee", "Dr. Lee"), listOf(first, second).map { it.recognize(known).speakers.single().name })
             assertEquals(0, recognitions)
             assertEquals(4, prints, "both stretches start over without saving voices")
         } finally {

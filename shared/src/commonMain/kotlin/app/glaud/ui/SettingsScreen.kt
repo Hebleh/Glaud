@@ -57,13 +57,13 @@ fun SettingsScreen(model: AppModel) = Column(
 
 @Composable
 private fun VoicesSection(model: AppModel) {
-    val voices by model.glaud.library.voices.collectAsState()
+    val voices by model.glaud.library.voices.all.collectAsState()
     Section("Known voices")
-    if (voices.isEmpty()) Hint("Tap a speaker's name in a transcript to tell Glaud who it is. It will recognize them from then on.")
-    for (voice in voices) {
+    if (voices.isEmpty()) Hint("Tap a speaker in a transcript and say who it is. Glaud then recognizes them in every recording.")
+    for (name in voices.map { it.name }.distinct().sorted()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(voice.name, Modifier.weight(1f))
-            TextButton(onClick = { model.glaud.library.forgetVoice(voice.name) }) { Text("Forget") }
+            Text(name, Modifier.weight(1f))
+            TextButton(onClick = { model.glaud.library.voices.forget(name) }) { Text("Forget") }
         }
     }
 }

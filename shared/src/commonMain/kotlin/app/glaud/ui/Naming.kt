@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import app.glaud.data.Folder
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
+import app.glaud.data.defaultTitle
 
 /** The name of a recording. A tap changes it, and while it has none, the folders are one tap away. */
 @Composable
@@ -64,7 +65,7 @@ internal fun NameDialog(model: AppModel, recording: Recording, onDismiss: () -> 
     }
     /** What someone typed stays. A name that came from a folder goes with it. */
     fun choose(new: Folder?) {
-        val now = recording.copy(folder = folder, title = name.text.ifBlank { recording.copy(title = "").into(null).title })
+        val now = recording.copy(folder = folder, title = name.text.ifBlank { defaultTitle(recording.kind, recording.createdAt) })
         name = nameOf(now.into(new))
         folder = new
     }

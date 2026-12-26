@@ -4,9 +4,12 @@ import app.glaud.audio.OggOpusReader
 import app.glaud.audio.PcmSink
 import app.glaud.audio.Player
 import app.glaud.data.Folder
+import app.glaud.data.ME
 import app.glaud.data.Mark
 import app.glaud.data.Pairing
+import app.glaud.data.Person
 import app.glaud.data.Recording
+import app.glaud.data.Talking
 import app.glaud.data.attempt
 import app.glaud.picture.PicturePlacer
 import app.glaud.prompt.buildAudioPrompt
@@ -28,9 +31,11 @@ import app.glaud.work.Processor
 import app.glaud.work.Step
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
 
 /** The whole app minus its screens and platform glue. One instance per process. */
 class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: () -> PcmSink) {
@@ -47,7 +52,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     val processor = Processor(library, recorder.isRecording, scope, { audio, labelSpeakers, checkpoint, terms, onText, onProgress ->
         check(speechModel.isReady) { "Download the speech model in Settings first" }
         quietly {
-            Transcriber(sherpaModels(speechModel.dir, SPEECH_THREADS), library.voices.value).transcribe(audio, labelSpeakers, checkpoint, terms, onText, onProgress)
+            Transcriber(sherpaModels(speechModel.dir, SPEECH_THREADS), library.voices.all.value).transcribe(audio, labelSpeakers, checkpoint, terms, onText, onProgress)
         }
     }, isPhone = device.isPhone) { localModels }
 
@@ -157,6 +162,29 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     fun move(id: String, folder: Folder?) {
         library.update(id) { it.into(folder) }
         tellComputer(id)
+    }
+
+    /** Says who a speaker of one recording is, or with null that it is nobody known. They belong to its folder from then on. */
+    fun nameSpeaker(id: String, speakerId: Int, person: Person?) {
+        library.nameSpeaker(id, speakerId, person?.name.orEmpty())
+        if (person != null) addPerson(id, person)
+    }
+
+    /** Someone tapped a name while that [person] was talking. That is enough to learn the voice, once there is a transcript. */
+    fun noteTalking(id: String, atMs: Long, person: Person) {
+        library.update(id) { it.copy(talking = it.talking + Talking(atMs, person.name)) }
+        addPerson(id, person)
+    }
+
+    private fun addPerson(id: String, person: Person) {
+        val folder = library.get(id)?.folder ?: return
+        if (person.name != ME && folder.people.none { it.name == person.name }) savePerson(folder, person)
+    }
+
+    /** Adds someone to a folder, or changes the one called [instead]. Another name counts everywhere. */
+    fun savePerson(folder: Folder, person: Person, instead: String? = null) {
+        saveFolder(folder.copy(people = (folder.people.filterNot { it.name == instead || it.name == person.name } + person).sortedBy { it.role }))
+        if (instead != null && instead != person.name) scope.launch(Dispatchers.IO) { attempt { library.renamePerson(instead, person.name) } }
     }
 
     /** See [Folders.save]. The paired computer gets it too, along with the recordings. */

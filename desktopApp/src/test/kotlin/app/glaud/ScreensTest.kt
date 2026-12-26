@@ -1,112 +1,45 @@
 package app.glaud
 
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.use
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.OggOpusReader
-import app.glaud.audio.OggOpusWriter
-import app.glaud.audio.SAMPLE_RATE
-import app.glaud.data.Folder
-import app.glaud.data.Gap
-import app.glaud.data.Mark
 import app.glaud.data.Pairing
 import app.glaud.data.Picture
 import app.glaud.data.RecordingKind
-import app.glaud.data.Segment
-import app.glaud.data.Speaker
-import app.glaud.data.Transcript
 import app.glaud.picture.PicturesForChat
 import app.glaud.prompt.pictureIn
 import app.glaud.store.ChatApp
-import app.glaud.ui.App
 import app.glaud.ui.AppModel
 import app.glaud.ui.Platform
 import app.glaud.ui.Tab
 import java.awt.Color
-import java.awt.Font
-import java.awt.RenderingHints
 import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.ClipboardOwner
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
-import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
 import java.text.Normalizer
-import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assume.assumeTrue
 
-/** Draws every screen without opening a window and saves them to build/screens for a look. */
-class ScreensTest {
-    private val root = Files.createTempDirectory("glaud").toFile()
-    private val app = DesktopApp(root)
-
-    @AfterTest
-    fun cleanUp() {
-        app.close()
-        runBlocking { app.glaud.scope.coroutineContext[Job]!!.join() }
-        root.deleteRecursively()
-    }
-
-    private fun addLecture(): String {
-        val library = app.glaud.library
-        val id = library.create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z"), title = "Biology 101: Photosynthesis").id
-        OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * 2)) }
-        library.update(id) { it.copy(durationMs = 4_980_000, marks = listOf(Mark(65_000)), gaps = listOf(Gap(80_500, 17_000))) }
-        library.saveTranscript(
-            id,
-            Transcript(
-                listOf(
-                    Segment(0, 60_000, "Good morning everyone. Today we are going to look at how plants turn light into chemical energy.", 0),
-                    Segment(61_000, 80_000, "The Calvin cycle does not need light directly, and that will be on the midterm exam.", 0),
-                    Segment(81_000, 90_000, "Does it still happen at night?", 1),
-                ),
-                listOf(Speaker(0, "Dr. Lee"), Speaker(1)),
-            ),
-        )
-        library.saveSummary(
-            id,
-            "## Overview\nPhotosynthesis turns light into chemical energy in two stages.\n\n## Key ideas\n* **Light-dependent reactions:** " +
-                "happen in the thylakoid membrane and release oxygen.\n* **Calvin cycle:** turns carbon dioxide into glucose in the stroma.\n\n" +
-                "## To do and exam hints\n- [ ] Lab report, due Friday\n- [ ] Read chapter 7",
-        )
-        library.create(RecordingKind.Meeting, Instant.parse("2026-08-31T15:00:00Z"), title = "Study group").let { r -> library.update(r.id) { it.copy(durationMs = 1_800_000) } }
-        return id
-    }
-
-    private fun draw(name: String, width: Int, height: Int, model: AppModel = app.model) {
-        ImageComposeScene(width, height, Density(1.5f)) { App(model) }.use { scene ->
-            var time = 0L
-            repeat(20) { scene.render(time); time += 50_000_000; Thread.sleep(10) } // let animations settle, and pictures load
-            val image = scene.render(time)
-            val target = File("build/screens/$name.png").apply { parentFile.mkdirs() }
-            target.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
-            assertTrue(target.length() > 5_000, "$name looks blank")
-        }
-    }
-
+/** Every screen, and what its buttons do. */
+class ScreensTest : DrawnScreens() {
     @Test
     fun drawsEveryScreen() {
         draw("empty", 630, 1290)
@@ -127,29 +60,6 @@ class ScreensTest {
         val receiving = AppModel(app.glaud, object : Platform by app { override fun pairing() = home }).apply { tab = Tab.Settings }
         app.glaud.library.updateSettings { it.copy(computer = null) }
         draw("computer-settings-receiving", 1680, 3000, receiving)
-    }
-
-    /** As someone in front of a board would photograph it. */
-    private fun board(text: String): BufferedImage = BufferedImage(1_600, 1_200, BufferedImage.TYPE_INT_RGB).apply {
-        createGraphics().run {
-            setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            color = Color(0x2C5F50)
-            fillRect(0, 0, width, height)
-            color = Color.WHITE
-            font = Font(Font.SANS_SERIF, Font.PLAIN, 120)
-            drawString(text, 120, 600)
-            dispose()
-        }
-    }
-
-    private fun waitForPictures(id: String, count: Int) = runBlocking {
-        withTimeout(30_000) { app.glaud.library.items.first { items -> items.find { it.recording.id == id }!!.recording.pictures.size == count } }
-    }
-
-    private class Copied(private val what: Any, private val flavor: DataFlavor, private val text: String? = null) : Transferable {
-        override fun getTransferDataFlavors() = listOfNotNull(flavor, text?.let { DataFlavor.stringFlavor }).toTypedArray()
-        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor in transferDataFlavors
-        override fun getTransferData(flavor: DataFlavor): Any = if (flavor == DataFlavor.stringFlavor) text!! else what
     }
 
     @Test
@@ -190,86 +100,6 @@ class ScreensTest {
         draw("computer-pictures", 1680, 1110)
         File(root, "recordings/$id/summary.md").delete()
         draw("phone-transcript-pictures", 630, 1290)
-    }
-
-    @Test
-    fun aRecordingIsEasyToName() {
-        addLecture()
-        app.startRecording(RecordingKind.Class)
-        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 500 } } }!!.id
-        assertTrue(app.pictures.add(Copied(board("Now"), DataFlavor.imageFlavor)))
-        waitForPictures(id, 1)
-        draw("computer-running-unnamed", 1680, 1110)
-        draw("phone-running-unnamed", 630, 1290, AppModel(app.glaud, object : Platform by app { override val isPhone = true; override val pictureHint = null }))
-        app.glaud.recorder.stop()
-
-        // Whatever makes a file asks for the name first, and goes on afterwards.
-        app.model.sendFileToChat(id)
-        val waiting = assertNotNull(app.model.naming)
-        draw("computer-asks-for-a-name", 1680, 1110)
-        app.model.naming = null
-        app.glaud.rename(waiting.id, "  Biology 101 ")
-        assertEquals("Biology 101", app.glaud.library.get(id)?.title)
-        app.model.onceNamed(id) { app.glaud.rename(id, "asked again") }
-        assertEquals("asked again", app.glaud.library.get(id)?.title)
-        assertNull(app.model.naming)
-    }
-
-    @Test
-    fun notesAreWrittenWhileItRecords() {
-        val lecture = addLecture()
-        app.model.write(lecture, 62_000, "Compare this with last week.\nPage 212 in the book.")
-        assertEquals(emptyList(), app.glaud.library.get(lecture)?.notes, "not before it is done")
-        app.startRecording(RecordingKind.Class)
-        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 1_200 } } }!!.id
-        app.model.write(id, 100, "Office hours are")
-        assertEquals(62_000, app.glaud.library.get(lecture)?.notes?.single()?.atMs, "the other one is kept")
-        app.model.write(id, 300, "Office hours are on Tuesday")
-        app.model.saveNote()
-        assertNull(app.model.draft)
-        assertEquals(listOf(Mark(100, "Office hours are on Tuesday")), app.glaud.library.get(id)?.marks)
-        app.model.write(id, 400, "Read chapter")
-        draw("computer-running-notes", 1680, 1110)
-        draw("phone-running-notes", 630, 1290, AppModel(app.glaud, object : Platform by app { override val isPhone = true; override val pictureHint = null }).apply { write(id, 400, "Read chapter") })
-        app.glaud.recorder.stop()
-        runBlocking { withTimeout(30_000) { app.glaud.library.items.first { items -> items.any { it.recording.id == id && it.recording.notes.size == 2 } } } }
-
-        app.model.open(lecture)
-        draw("phone-recording-notes", 630, 1290)
-        File(root, "recordings/$lecture/summary.md").delete()
-        draw("phone-transcript-notes", 630, 1290)
-    }
-
-    @Test
-    fun recordingsAreMadeInFolders() {
-        val lecture = addLecture()
-        val library = app.glaud.library
-        app.glaud.saveFolder(Folder("Biology 101", group = "3", terms = listOf("Siobhan Nguyen", "exergonic", "Michaelis-Menten constant")))
-        app.glaud.saveFolder(Folder("Organic chemistry"))
-        for (week in 1..3) library.create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z").plus(Duration.ofDays(7L * week)), library.folders.find("Biology 101")).let { r ->
-            library.update(r.id) { it.copy(durationMs = 3_000_000L + week) }
-        }
-        draw("phone-folders", 630, 1290)
-        app.glaud.move(lecture, library.folders.find("Biology 101"))
-        assertEquals("Biology 101: Photosynthesis", library.get(lecture)?.title)
-
-        app.model.openFolder = "Biology 101"
-        draw("phone-folder", 630, 1290)
-        app.startRecording(RecordingKind.Meeting, library.folders.find(app.model.openFolder))
-        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 1_200 } } }!!.id
-        assertEquals("Biology 101 meeting", library.get(id)?.title)
-        draw("phone-folder-running", 630, 1290)
-        app.glaud.recorder.stop()
-
-        app.model.open(lecture)
-        draw("phone-new-terms", 630, 1290)
-        draw("computer-folder", 1680, 1110)
-        val steps = generateSequence { if (app.model.canGoBack) app.model.back().let { app.model.openRecording to app.model.openFolder } else null }.toList()
-        assertEquals(listOf(null to "Biology 101", null to null), steps)
-
-        app.model.naming = AppModel.Naming(library.create(RecordingKind.Class).id) {}
-        draw("phone-asks-for-a-name", 630, 1290)
-        draw("computer-asks-which-folder", 1680, 1110)
     }
 
     /** What a chat app gets, and how, on a system that hands over short texts directly. */

@@ -1,10 +1,13 @@
 package app.glaud.prompt
 
 import app.glaud.data.Gap
+import app.glaud.data.ME
 import app.glaud.data.Mark
+import app.glaud.data.Person
 import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
+import app.glaud.data.Role
 import app.glaud.data.Transcript
 import app.glaud.data.formatTimestamp
 import java.time.Instant
@@ -33,6 +36,8 @@ fun outline(kind: RecordingKind) = when (kind) {
         (each main concept with a short explanation the way it was taught, including examples)
         ## Terms and formulas
         (short definitions)
+        ## Group discussion
+        (only if people in a group talked something over: who suggested what, what they agreed on, who does what until when, and what they left open. A date that was only suggested is not agreed)
         ## ${tasksHeading(kind)}
         (everything said about exams, assignments, readings and due dates, even in passing)
         ## Review questions
@@ -41,12 +46,14 @@ fun outline(kind: RecordingKind) = when (kind) {
     RecordingKind.Meeting -> """
         ## Overview
         (two or three sentences)
+        ## Discussion
+        (topic by topic, who suggested what, who objected, and why)
         ## Decisions
-        (what was agreed)
+        (what was agreed. A date that was only suggested is not)
         ## ${tasksHeading(kind)}
         (a checklist with the owner and due date where they were stated)
         ## Open questions
-        (anything left unresolved)
+        (anything left unresolved, such as the date of the next meeting)
     """
     RecordingKind.Note -> """
         ## Note
@@ -66,6 +73,7 @@ fun missingFrom(recording: Recording): String? = recording.missing.ifEmpty { nul
 fun pictureLabel(number: Int) = "Picture $number"
 private const val PICTURE = "(Picture"
 private const val NOTE = "(My note:"
+private val SPEAKER = Regex("""^(?:$STAR )?\[[\d:]+] [^\s(][^:\n]{0,60}: """, RegexOption.MULTILINE)
 
 /** The number of the picture that belongs right after this one of the [transcriptLines]. Null if it is any other line. */
 fun pictureIn(line: String): Int? = PICTURE_LINE.matchEntire(line)?.groupValues?.get(1)?.toInt()
@@ -104,13 +112,20 @@ fun buildAudioPrompt(recording: Recording, aboutPictures: String? = null): Strin
     val missing = missingFrom(recording)?.let { " Some of it could not be recorded: $it." }.orEmpty()
     val places = recording.pictures.mapIndexed { index, picture -> "${pictureLabel(index + 1)} at ${formatTimestamp(picture.atMs)}" }
     val pictures = if (aboutPictures == null) "" else " While it ran, I took pictures: ${places.joinToString()}."
+    val talking = recording.talking.joinToString { "${it.name} at ${formatTimestamp(it.atMs)}" }.let { if (it.isEmpty()) "" else " I noted who was talking: $it." }
     val notes = if (recording.notes.isEmpty()) "" else recording.notes.joinToString("\n", "\n\nWhile it ran, I wrote this:\n", transform = ::lineOf)
     return buildPrompt(
-        recording, "The attached recording is ${sourceOf(recording)}.$flagged$missing$pictures$notes", null,
+        recording, "The attached recording is ${sourceOf(recording)}.$flagged$missing$pictures$talking$notes", null,
         "Listen to it from start to end. Summarize it $WITH_HEADINGS After the summary, add the heading ## Transcript with " +
             "everything that was said, with a timestamp for each paragraph.",
         outline(recording.kind), aboutPictures,
     )
+}
+
+private fun whoIs(person: Person) = when (person.role) {
+    Role.Professor -> "${person.name} (professor)"
+    Role.Member -> "${person.name} (my group)"
+    Role.Other -> person.name
 }
 
 /** What the recording is, in the user's words. */
@@ -132,6 +147,8 @@ fun buildPrompt(recording: Recording, intro: String, text: String?, task: String
         val folder = recording.folder?.name?.takeIf { it !in recording.title }
         appendLine("Title: ${recording.title}${folder?.let { " ($it)" }.orEmpty()}")
         appendLine("Recorded: $date")
+        val people = recording.folder?.people.orEmpty()
+        if (people.isNotEmpty()) appendLine("People: ${people.joinToString(transform = ::whoIs)}")
         if (recording.terms.isNotEmpty()) appendLine("Names and terms: ${recording.terms.joinToString()}")
         appendLine()
         if (text != null) appendLine("<text>").appendLine(text).appendLine("</text>").appendLine()
@@ -140,7 +157,11 @@ fun buildPrompt(recording: Recording, intro: String, text: String?, task: String
         appendLine("Rules:")
         val shown = if (aboutPictures == null) "" else " or shown"
         appendLine("- Use only what was said$shown. A machine transcribed it, so mark names, numbers or dates that look wrong with (?).")
-        if (recording.terms.isNotEmpty()) appendLine("- The names and terms above are spelled correctly. Write them like that, even where the transcript has them wrong, and leave out those that never come up.")
+        if (text != null && SPEAKER.containsMatchIn(text)) {
+            val me = if ("] $ME: " in text) " $ME is who made this recording." else ""
+            appendLine("- A machine told the speakers apart by their voices, so the name before a line can be wrong.$me")
+        }
+        if (people.isNotEmpty() || recording.terms.isNotEmpty()) appendLine("- The names and terms above are spelled correctly. Write them like that, even where the transcript has them wrong, and leave out those that never come up.")
         val withNotes = NOTE in intro || text != null && NOTE in text
         if (withNotes) appendLine("- $NOTE ...) is what I typed myself at that moment. Use every one of these notes, also where nobody said the same, and do what they ask for.")
         if (text != null && STAR in text) appendLine("- $STAR marks moments I flagged as important. Cover every one of them and keep the $STAR next to it.")

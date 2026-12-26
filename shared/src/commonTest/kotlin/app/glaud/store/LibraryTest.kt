@@ -233,9 +233,9 @@ class LibraryTest {
         library.saveTranscript(id, Transcript(listOf(Segment(0, 1, "Hi", 0)), listOf(Speaker(0, voiceprint = listOf(1f, 0f)))))
         library.nameSpeaker(id, 0, " Dr. Lee ")
         assertEquals("Dr. Lee", library.transcript(id)?.speakers?.single()?.name)
-        assertEquals("Dr. Lee", Library(root).voices.value.single().name)
+        assertEquals("Dr. Lee", Library(root).voices.all.value.single().name)
         library.nameSpeaker(id, 0, "")
-        assertNull(library.transcript(id)?.speakers?.single()?.name)
+        assertEquals("Speaker 1", library.transcript(id)?.speakers?.single()?.label)
     }
 
     @Test

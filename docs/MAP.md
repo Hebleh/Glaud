@@ -80,7 +80,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `data/Transcript.kt` | The text with its times and speakers, and how times are written |
 | `data/Picture.kt` | A picture, and which moment of a recording belongs to a time on the clock |
 | `data/Folder.kt` | A folder: what it is called, the people in it, its names and terms |
-| `data/KnownVoice.kt` | A voice that has a name |
+| `data/KnownVoice.kt` | A voice that has a name, and how the speakers of a transcript get theirs |
 | `data/Pairing.kt` | What is in a pairing code |
 | `data/Attempt.kt` | `attempt { }`, for what may fail without anyone needing to know |
 
@@ -107,6 +107,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `store/Settings.kt` | Every setting with its default. One that nobody has touched follows the default |
 | `store/StoredValue.kt` | Saves files so that they are never half written |
 | `store/ModelDownload.kt` | Downloads models, goes on after an interruption, and checks them |
+| `store/Voices.kt` | The voices that have a name |
 | `store/Folders.kt` | The folders, which recordings are in them, and which folder a recording may belong to |
 
 | Recording | |
@@ -125,7 +126,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `speech/SherpaModels.android.kt` | The speech models on a phone, and their low priority |
 | `speech/SherpaModels.jvm.kt` | The same on computers |
 | `speech/SpeechModelFiles.kt` | Where the speech model comes from |
-| `speech/SpeakerLinker.kt` | Which pieces were said by the same person, and by whom |
+| `speech/SpeakerLinker.kt` | Which pieces were said by the same person |
 | `speech/WordList.kt` | Listening for names and terms, and what is taken over |
 | `speech/Checkpoint.kt` | `transcript.partial`, to go on after an interruption |
 
@@ -167,8 +168,9 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `ui/AppModel.kt` | What is open, and what the buttons do |
 | `ui/Platform.kt` | What the screens ask of the phone or the computer |
 | `ui/RecordingsScreen.kt` | The first screen: Record, the running recording, the list, **Recently deleted** |
-| `ui/RecordingScreen.kt` | One recording: its buttons, summary and transcript, and naming a speaker |
+| `ui/RecordingScreen.kt` | One recording: its buttons, summary and transcript |
 | `ui/Folders.kt` | A folder in the list, its title, the chips to choose one, and the dialog to change it |
+| `ui/People.kt` | Who speaks: in a folder, during a recording, and in a transcript |
 | `ui/Naming.kt` | The pencil next to a name, and the question for a name before sharing |
 | `ui/Pictures.kt` | The pictures of a recording, and moving one |
 | `ui/Notes.kt` | The field **Write a note**, and notes in a transcript |
@@ -246,6 +248,7 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `audio/DesktopAudioTest.kt` | Microphones that fail or change, calls, importing, going on after a crash |
 | `store/LibraryTest.kt` | Nothing is lost by restarting, damage, a full storage or deleting |
 | `store/CompatibilityTest.kt` | Files of older versions still open |
+| `store/VoicesTest.kt` | Who a voice belongs to, taps during a recording, corrections, new names |
 | `store/FoldersTest.kt` | What recordings get from their folder, new names, damaged files, two devices |
 | `store/PictureTest.kt` | Pictures are kept with their recording, and earlier names are offered |
 | `store/ModelDownloadTest.kt` | Downloads go on, and damaged ones are refused |
@@ -269,7 +272,9 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `sync/RelayTest.kt` | The same through a relay |
 | `ui/MarkdownTest.kt` | How a summary is read |
 | `ui/TimestampTest.kt` | Typing a time to move a picture |
-| `ScreensTest.kt` | **Draws every screen to `desktopApp/build/screens`**, so look there after changing one. Also what the buttons do |
+| `DrawnScreens.kt` | **Draws screens to `desktopApp/build/screens`**, so look there after changing one |
+| `ScreensTest.kt` | Every screen, and what the buttons do |
+| `ClassScreensTest.kt` | The screens for folders, names, notes and speakers |
 | `ShutdownTest.kt` | A computer that shuts down during a recording |
 | `EmulatorReceiver.kt` | Not a test: a computer for an emulated phone to send to |
 | `RecordingTest.kt` | On an emulator: recording in the background |

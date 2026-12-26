@@ -3,7 +3,6 @@ package app.glaud.sync
 import app.glaud.data.Pairing
 import app.glaud.data.Recording
 import app.glaud.data.Transcript
-import app.glaud.speech.withNamesFrom
 import app.glaud.store.Library
 import app.glaud.work.Finished
 import app.glaud.work.Step
@@ -99,7 +98,7 @@ class Sender(
                 try {
                     runInterruptible {
                         if (sent.add(recording.id)) {
-                            val picturesSent = client.send(host, recording, library.audioFile(recording.id), library.voices.value, { picture(recording, it) }) { stopIfAsked() }
+                            val picturesSent = client.send(host, recording, library.audioFile(recording.id), library.voices.all.value, { picture(recording, it) }) { stopIfAsked() }
                             // With any other number, changed() sends what is missing the next time.
                             library.update(recording.id) { it.copy(sentDetails = if (picturesSent) recording.details else recording.details - 1) }
                         }
@@ -146,17 +145,17 @@ class Sender(
             val name = names.picture(picture.file)
             if (name !in files) picture(recording, picture.file)?.let { relay.put(name, it) }
         }
-        val upload = Upload(recording, names.audioBytes, library.voices.value)
+        val upload = Upload(recording, names.audioBytes, library.voices.all.value)
         relay.put(names.job, Library.JSON.encodeToString(Upload.serializer(), upload).encodeToByteArray())
         // Nobody says whether the pictures got through. With another number, changed() asks the next time it reaches the computer.
         library.update(recording.id) { it.copy(sentDetails = if (recording.pictures.isEmpty()) recording.details else recording.details - 1) }
     }
 
     private fun save(recording: Recording, result: RemoteResult) {
-        val known = library.transcript(recording.id)
+        val known = library.writtenTranscript(recording.id)
+        library.voices.learn(result.voices)
         // Text comes ahead of its speakers. Without them it must not replace what is here, where someone may have a name already.
-        val transcript = result.transcript?.takeIf { result.done || known == null || it.speakers.isNotEmpty() }?.withNamesFrom(known)
-        if (transcript != null && transcript != known) library.saveTranscript(recording.id, transcript)
+        val transcript = result.transcript?.takeIf { result.done || known == null || it.speakers.isNotEmpty() }?.let { library.finishTranscript(recording.id, it) }
         fun words(transcript: Transcript?) = transcript?.segments?.joinToString(" ") { it.text }
         val isNew = transcript != null && words(transcript) != words(known) // it comes again with the speakers in it
         if (result.done) {

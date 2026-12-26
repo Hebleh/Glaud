@@ -27,13 +27,13 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val size = upload.audioBytes
         require(size in 1..MAX_AUDIO)
         val here = library.audioFile(id).length() // refuses ids that are not ids
-        library.addVoices(upload.voices)
+        library.voices.learn(upload.voices)
         upload.recording.folder?.let(library.folders::learn)
         if (here >= size) {
             // Already here, for example when the sender missed the last reply, or wants it checked for other terms. Make sure
             // it gets processed. A recording only ever grows, so a longer one is not for the sender to replace.
             update(upload.recording)
-            val transcript = library.transcript(id)
+            val transcript = library.writtenTranscript(id)
             if (transcript == null || library.get(id)?.hasTermsAfter(transcript) == true) processor.enqueue(id, Step.Transcribe)
             return size
         }
@@ -120,9 +120,11 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val job = processor.jobs.value.find { it.recordingId == id }
         val recording = library.get(id) ?: return null
         if (recording.durationMs == null) return RemoteResult(done = false)
-        val transcript = library.transcript(id)
+        val transcript = library.writtenTranscript(id)
+        val recognized = library.transcript(id)?.speakers.orEmpty().map { it.name }
+        val voices = library.voices.all.value.filter { it.name in recognized }
         val done = job == null && (transcript != null || recording.error != null)
-        return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError) else RemoteResult(done, transcript)
+        return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError, voices) else RemoteResult(done, transcript, voices = voices)
     }
 
     private companion object {

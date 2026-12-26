@@ -88,6 +88,7 @@ fun RecordingsScreen(model: AppModel) {
             if (current == null) StartPanel(model, folder) else LivePanel(model, current, items.find { it.recording.id == current.id }?.recording)
             Spacer(Modifier.height(12.dp))
         }
+        if (folder != null && live == null) item { PeopleCard(model, folder) }
         items(model.platform.obstacles) { HintCard(it.text, it.button, warning = true, it.remove) }
         if (speechModel != ModelState.Ready && settings.computer == null) {
             item {
@@ -97,7 +98,7 @@ fun RecordingsScreen(model: AppModel) {
         }
         if (folder == null) {
             item { Heading("Folders", "New folder") { addingFolder = true } }
-            if (folders.isEmpty()) item { Empty("Make one for each class or meeting, and record in it. Glaud then knows what a recording is about.") }
+            if (folders.isEmpty()) item { Empty("Make one for each class or meeting, and record in it. Glaud then knows what a recording is about, and who speaks there.") }
             items(folders, key = { "folder ${it.name}" }) { row ->
                 FolderRow(row, items.map { it.recording }.filter { it.folder?.name == row.name }, jobs) { model.openFolder = row.name }
             }
@@ -250,6 +251,7 @@ private fun LivePanel(model: AppModel, live: LiveRecording, recording: Recording
             Text(" Stop")
         }
     }
+    if (recording != null) TalkingChips(model, live, recording)
     NoteField(model, live.id, live.elapsedMs)
     if (recording != null) for (note in recording.notes.reversed()) NoteRow(note) { changing = note }
     changing?.let { NoteDialog(model, recording!!, it, onDismiss = { changing = null }) }

@@ -23,7 +23,7 @@ class CompatibilityTest {
             assertEquals(RecordingKind.Class, library.get(id)?.kind)
             assertEquals("Hello", library.transcript(id)?.segments?.single()?.text)
             assertEquals("PC", library.settings.value.computer?.name)
-            assertEquals(listOf("A"), library.voices.value.map { it.name })
+            assertEquals(listOf("A"), library.voices.all.value.map { it.name })
         } finally {
             root.deleteRecursively()
         }

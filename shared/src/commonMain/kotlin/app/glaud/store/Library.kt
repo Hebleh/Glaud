@@ -12,6 +12,8 @@ import app.glaud.data.Transcript
 import app.glaud.data.attempt
 import app.glaud.data.defaultTitle
 import app.glaud.data.positionOf
+import app.glaud.data.recognize
+import app.glaud.data.withNamesFrom
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -23,7 +25,6 @@ import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /**
@@ -41,14 +42,13 @@ class Library(val root: File) {
     val activeFile = File(root, "active")
     private val reserveFile = File(root, "reserve.bin")
     private val storedSettings = StoredValue(File(root, "settings.json"), Settings.serializer(), Settings())
-    private val storedVoices = StoredValue(File(root, "voices.json"), ListSerializer(KnownVoice.serializer()), emptyList())
 
     private val _items = MutableStateFlow<List<LibraryItem>>(emptyList())
     val items: StateFlow<List<LibraryItem>> = _items.asStateFlow()
 
+    val voices = Voices(root)
     val folders = Folders(this)
     val settings: StateFlow<Settings> get() = storedSettings.value
-    val voices: StateFlow<List<KnownVoice>> get() = storedVoices.value
 
     private val _trash = MutableStateFlow<List<Recording>>(emptyList())
 
@@ -226,7 +226,27 @@ class Library(val root: File) {
         }
     }
 
-    fun transcript(id: String): Transcript? = transcriptFile(id).readJson(Transcript.serializer())
+    /** Everybody who is known by now has a name in it. */
+    fun transcript(id: String): Transcript? = writtenTranscript(id)?.recognize(voices.all.value)
+
+    /** Only has the names that the user gave to the speakers of this very recording. */
+    fun writtenTranscript(id: String): Transcript? = transcriptFile(id).readJson(Transcript.serializer())
+
+    /**
+     * Saves a transcript that is complete now, written here or on the paired computer. It gets the names that the user
+     * tapped during the recording, or gave to the speakers when it was written [before].
+     */
+    @Synchronized
+    fun finishTranscript(id: String, transcript: Transcript, before: Transcript? = null): Transcript {
+        val recording = get(id) ?: return transcript
+        val current = writtenTranscript(id)
+        val tapped = transcript.withNamesFrom(recording.talking)
+        val named = tapped.withNamesFrom(before).withNamesFrom(current)
+        if (named != current) saveTranscript(id, named)
+        val names = recording.talking.map { it.name }
+        voices.learn((named.speakers intersect tapped.speakers.toSet()).filter { it.name in names }.map { KnownVoice(it.name!!, it.voiceprint, recording.createdAtMs) })
+        return named
+    }
 
     @Synchronized
     fun saveTranscript(id: String, transcript: Transcript) {
@@ -244,24 +264,27 @@ class Library(val root: File) {
         get(id)?.let(::show)
     }
 
-    /** Names a speaker in one recording and remembers the voice, so later recordings use the name automatically. */
+    /** Says who a speaker of one recording is. The voice is recognized everywhere from then on. Without a [name] it is nobody known. */
     @Synchronized
     fun nameSpeaker(id: String, speakerId: Int, name: String) {
-        val transcript = transcript(id) ?: return
-        val clean = name.trim().ifEmpty { null }
+        val transcript = writtenTranscript(id) ?: return
         val speaker = transcript.speakers.find { it.id == speakerId } ?: return
-        saveTranscript(id, transcript.copy(speakers = transcript.speakers.map { if (it.id == speakerId) it.copy(name = clean) else it }))
-        if (clean != null && speaker.voiceprint.isNotEmpty()) {
-            storedVoices.update { known -> known.filterNot { it.name.equals(clean, ignoreCase = true) } + KnownVoice(clean, speaker.voiceprint) }
+        saveTranscript(id, transcript.copy(speakers = transcript.speakers.map { if (it.id == speakerId) it.copy(name = name.trim()) else it }))
+        voices.forget(speaker.voiceprint)
+        voices.learn(listOf(KnownVoice(name.trim(), speaker.voiceprint, System.currentTimeMillis())))
+    }
+
+    /** Someone is called [new] from now on, wherever they come up. Reads every transcript, so not on the main thread. */
+    fun renamePerson(old: String, new: String) {
+        voices.rename(old, new)
+        for (folder in folders.all.value) if (folder.people.any { it.name == old }) folders.save(folder.copy(people = folder.people.map { if (it.name == old) it.copy(name = new) else it }))
+        for (item in items.value) synchronized(this) {
+            val id = item.recording.id
+            if (item.recording.talking.any { it.name == old }) update(id) { recording -> recording.copy(talking = recording.talking.map { if (it.name == old) it.copy(name = new) else it }) }
+            val transcript = writtenTranscript(id)?.takeIf { written -> written.speakers.any { it.name == old } }
+            if (transcript != null) saveTranscript(id, transcript.copy(speakers = transcript.speakers.map { if (it.name == old) it.copy(name = new) else it }))
         }
     }
-
-    /** Adds voices named on another device, without overwriting ones named here. */
-    fun addVoices(voices: List<KnownVoice>) {
-        if (voices.isNotEmpty()) storedVoices.update { known -> known + voices.filter { new -> known.none { it.name.equals(new.name, ignoreCase = true) } } }
-    }
-
-    fun forgetVoice(name: String) = storedVoices.update { known -> known.filterNot { it.name == name } }
 
     fun updateSettings(change: (Settings) -> Settings) = storedSettings.update(change)
 
@@ -300,7 +323,7 @@ class Library(val root: File) {
         File(it, "recording.json").readJson(Recording.serializer())?.copy(id = it.name)
     }
 
-    private fun itemOf(recording: Recording) = LibraryItem(recording, transcriptFile(recording.id).exists(), summaryFile(recording.id).exists())
+    private fun itemOf(recording: Recording) = LibraryItem(recording, transcriptFile(recording.id).lastModified(), summaryFile(recording.id).lastModified())
 
     /** One recording that has changed. Reading all of them again would take longer with every one that is made. */
     private fun show(recording: Recording) {
@@ -322,7 +345,8 @@ class Library(val root: File) {
     }
 
     companion object {
-        val JSON = Json { ignoreUnknownKeys = true; prettyPrint = true }
+        /** Also reads what a newer version wrote, as far as it knows it. */
+        val JSON = Json { ignoreUnknownKeys = true; coerceInputValues = true; prettyPrint = true }
         const val KEEP_DELETED_DAYS = 30
         private const val CONTINUE_WITHIN_MS = 15 * 60_000L
         private const val RESERVE_BYTES = 32 shl 20

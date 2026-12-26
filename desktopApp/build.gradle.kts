@@ -81,6 +81,7 @@ tasks.test {
     dependsOn("prepareAppResources")
     systemProperty("compose.application.resources.dir", layout.buildDirectory.dir("compose/tmp/prepareAppResources").get().asFile.path)
     systemProperty("glaud.fakeMicrophone", "1") // tests never listen in on anyone
+    maxParallelForks = 2
     jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 

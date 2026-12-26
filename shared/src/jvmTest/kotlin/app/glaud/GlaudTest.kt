@@ -56,7 +56,7 @@ class GlaudTest {
             app = Glaud(root, Device(false, 2, 0, root), scope) { NoSpeaker }
             val glaud = app!!
             assertEquals("Old", glaud.library.get(old)?.title)
-            assertTrue(glaud.library.voices.value.isEmpty())
+            assertTrue(glaud.library.voices.all.value.isEmpty())
             File(root, "settings.json").deleteRecursively()
             File(root, "voices.json").deleteRecursively()
             glaud.library.updateSettings { it.copy(computer = away, transcribeAutomatically = false) }

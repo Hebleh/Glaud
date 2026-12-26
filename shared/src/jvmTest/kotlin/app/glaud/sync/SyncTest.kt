@@ -9,6 +9,7 @@ import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
+import app.glaud.data.Speaker
 import app.glaud.data.Transcript
 import app.glaud.data.defaultTitle
 import app.glaud.store.Library
@@ -53,10 +54,11 @@ class SyncTest {
     private val loopback = InetAddress.getLoopbackAddress()
 
     private var maySummarize = CompletableDeferred(Unit)
+    private var speakers = emptyList<Speaker>()
     private val models = object : FakeLocalModels() {
         override suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit) = "A summary".also { maySummarize.await() }
     }
-    private val processor = Processor(computer, MutableStateFlow(false), scope, { _, _, _, _, _, _ -> Transcript(listOf(Segment(0, 1_000, "Hello from the computer"))) }) { models }
+    private val processor = Processor(computer, MutableStateFlow(false), scope, { _, _, _, _, _, _ -> Transcript(listOf(Segment(0, 1_000, "Hello from the computer", speakers.firstOrNull()?.id)), speakers) }) { models }
     private val identity = ReceiverIdentity(computer.root)
     private val server = SyncServer(Receiver(computer, processor), identity, bind = loopback, port = 0, announce = false)
     private val pairing = server.pairing().copy(hosts = listOf("127.0.0.1"))
@@ -100,9 +102,23 @@ class SyncTest {
         assertEquals("A summary", result.summary)
         assertContentEquals(phone.audioFile(id).readBytes(), computer.audioFile(id).readBytes())
         assertEquals("Biology 101", computer.get(id)?.title)
-        assertEquals("Dr. Lee", computer.voices.value.single().name)
+        assertEquals("Dr. Lee", computer.voices.all.value.single().name)
         assertTrue(client.send(host, phone.get(id)!!, phone.audioFile(id), listOf(KnownVoice("Ana", listOf(0f, 1f))))) // sending twice is harmless
-        assertEquals(listOf("Dr. Lee", "Ana"), computer.voices.value.map { it.name })
+        assertEquals(setOf("Dr. Lee", "Ana"), computer.voices.all.value.map { it.name }.toSet())
+    }
+
+    @Test
+    fun aVoiceThatTheComputerKnowsHasANameOnThePhoneToo() = runBlocking {
+        speakers = listOf(Speaker(0, voiceprint = listOf(1f, 0f)))
+        computer.voices.learn(listOf(KnownVoice("Dr. Lee", listOf(0.9f, 0.1f)), KnownVoice("Ana", listOf(0f, 1f))))
+        val older = recordOnPhone(1).also { phone.finishTranscript(it, Transcript(emptyList(), listOf(Speaker(0, voiceprint = listOf(0.8f, 0.2f))))) }
+        val id = recordOnPhone(2)
+        phone.update(id) { it.copy(sendToComputer = true) }
+        phone.updateSettings { it.copy(computer = pairing) }
+        assertTrue(sender().run())
+        for (recording in listOf(id, older)) assertEquals("Dr. Lee", phone.transcript(recording)?.speakers?.single()?.name)
+        assertNull(phone.writtenTranscript(id)?.speakers?.single()?.name, "nobody said so about this recording")
+        assertEquals(listOf("Dr. Lee"), phone.voices.all.value.map { it.name }, "the others were not in it")
     }
 
     @Test

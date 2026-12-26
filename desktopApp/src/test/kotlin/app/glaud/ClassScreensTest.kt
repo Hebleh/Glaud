@@ -1,0 +1,155 @@
+package app.glaud
+
+import app.glaud.data.Folder
+import app.glaud.data.ME
+import app.glaud.data.Mark
+import app.glaud.data.Person
+import app.glaud.data.RecordingKind
+import app.glaud.data.Role
+import app.glaud.data.Segment
+import app.glaud.data.Speaker
+import app.glaud.data.Transcript
+import app.glaud.ui.AppModel
+import app.glaud.ui.Platform
+import java.awt.datatransfer.DataFlavor
+import java.io.File
+import java.time.Duration
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+/** What people do before, during and after a class: folders, names, notes and speakers. */
+class ClassScreensTest : DrawnScreens() {
+    @Test
+    fun aRecordingIsEasyToName() {
+        addLecture()
+        app.startRecording(RecordingKind.Class)
+        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 500 } } }!!.id
+        assertTrue(app.pictures.add(Copied(board("Now"), DataFlavor.imageFlavor)))
+        waitForPictures(id, 1)
+        draw("computer-running-unnamed", 1680, 1110)
+        draw("phone-running-unnamed", 630, 1290, AppModel(app.glaud, object : Platform by app { override val isPhone = true; override val pictureHint = null }))
+        app.glaud.recorder.stop()
+
+        // Whatever makes a file asks for the name first, and goes on afterwards.
+        app.model.sendFileToChat(id)
+        val waiting = assertNotNull(app.model.naming)
+        draw("computer-asks-for-a-name", 1680, 1110)
+        app.model.naming = null
+        app.glaud.rename(waiting.id, "  Biology 101 ")
+        assertEquals("Biology 101", app.glaud.library.get(id)?.title)
+        app.model.onceNamed(id) { app.glaud.rename(id, "asked again") }
+        assertEquals("asked again", app.glaud.library.get(id)?.title)
+        assertNull(app.model.naming)
+    }
+
+    @Test
+    fun notesAreWrittenWhileItRecords() {
+        val lecture = addLecture()
+        app.model.write(lecture, 62_000, "Compare this with last week.\nPage 212 in the book.")
+        assertEquals(emptyList(), app.glaud.library.get(lecture)?.notes, "not before it is done")
+        app.startRecording(RecordingKind.Class)
+        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 1_200 } } }!!.id
+        app.model.write(id, 100, "Office hours are")
+        assertEquals(62_000, app.glaud.library.get(lecture)?.notes?.single()?.atMs, "the other one is kept")
+        app.model.write(id, 300, "Office hours are on Tuesday")
+        app.model.saveNote()
+        assertNull(app.model.draft)
+        assertEquals(listOf(Mark(100, "Office hours are on Tuesday")), app.glaud.library.get(id)?.marks)
+        app.model.write(id, 400, "Read chapter")
+        draw("computer-running-notes", 1680, 1110)
+        draw("phone-running-notes", 630, 1290, AppModel(app.glaud, object : Platform by app { override val isPhone = true; override val pictureHint = null }).apply { write(id, 400, "Read chapter") })
+        app.glaud.recorder.stop()
+        runBlocking { withTimeout(30_000) { app.glaud.library.items.first { items -> items.any { it.recording.id == id && it.recording.notes.size == 2 } } } }
+
+        app.model.open(lecture)
+        draw("phone-recording-notes", 630, 1290)
+        File(root, "recordings/$lecture/summary.md").delete()
+        draw("phone-transcript-notes", 630, 1290)
+    }
+
+    @Test
+    fun voicesGetNames() {
+        val glaud = app.glaud
+        fun folder() = glaud.library.folders.find("Biology 101")!!
+        fun on(phone: Platform, change: AppModel.() -> Unit) = AppModel(glaud, phone).apply(change)
+        val phone = object : Platform by app { override val isPhone = true; override val pictureHint = null }
+        glaud.saveFolder(Folder("Biology 101", group = "3"))
+        app.model.openFolder = "Biology 101"
+        draw("phone-people-nobody", 630, 1290)
+        for (person in listOf(Person("Ana", Role.Member), Person("Dr. Lee", Role.Professor), Person("Ben", Role.Member))) glaud.savePerson(folder(), person)
+        assertEquals(listOf("Dr. Lee", "Ana", "Ben"), folder().people.map { it.name })
+
+        app.startRecording(RecordingKind.Class, folder())
+        val running = runBlocking { withTimeout(30_000) { glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 1_200 } } }!!.id
+        glaud.noteTalking(running, 1_000, Person("Cleo", Role.Member))
+        assertEquals(listOf("Dr. Lee", "Ana", "Ben", "Cleo"), folder().people.map { it.name })
+        draw("computer-running-people", 1680, 1110)
+        draw("phone-running-people", 630, 1290, on(phone) { openFolder = "Biology 101" })
+        glaud.recorder.stop()
+
+        val voices = listOf(listOf(1f, 0f, 0f), listOf(0f, 1f, 0f), listOf(0f, 0f, 1f))
+        fun addDiscussion(title: String): String {
+            val id = glaud.library.create(RecordingKind.Class, folder = folder(), title = title).id
+            glaud.library.update(id) { it.copy(durationMs = 240_000) }
+            val said = listOf("Welcome back. Today you plan your posters.", "I can write the introduction.", "Then I will do the measurements.")
+            glaud.library.finishTranscript(id, Transcript(said.mapIndexed { i, text -> Segment(i * 60_000L, i * 60_000L + 50_000 - i * 10_000, text, i) }, voices.mapIndexed { i, voice -> Speaker(i, voiceprint = voice) }))
+            return id
+        }
+        val first = addDiscussion("Posters")
+        app.model.open(first)
+        draw("phone-who-is-the-first", 630, 1290)
+        glaud.nameSpeaker(first, 0, Person("Dr. Lee", Role.Professor))
+        glaud.nameSpeaker(first, 1, Person(ME))
+        draw("phone-who-is-the-last", 630, 1290)
+        draw("computer-who-is-the-last", 1680, 1110)
+        glaud.nameSpeaker(first, 2, null)
+        assertEquals(listOf("Dr. Lee", ME, "Speaker 3"), glaud.library.transcript(first)!!.speakers.map { it.label })
+
+        val second = addDiscussion("More posters")
+        app.model.open(second)
+        assertEquals(listOf("Dr. Lee", ME, null), glaud.library.transcript(second)!!.speakers.map { it.name })
+        draw("phone-knows-the-voices", 630, 1290)
+        app.model.back()
+        draw("phone-people", 630, 1290)
+        draw("computer-people", 1680, 1110)
+    }
+
+    @Test
+    fun recordingsAreMadeInFolders() {
+        val lecture = addLecture()
+        val library = app.glaud.library
+        app.glaud.saveFolder(Folder("Biology 101", group = "3", terms = listOf("Siobhan Nguyen", "exergonic", "Michaelis-Menten constant")))
+        app.glaud.saveFolder(Folder("Organic chemistry"))
+        for (week in 1..3) library.create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z").plus(Duration.ofDays(7L * week)), library.folders.find("Biology 101")).let { r ->
+            library.update(r.id) { it.copy(durationMs = 3_000_000L + week) }
+        }
+        draw("phone-folders", 630, 1290)
+        app.glaud.move(lecture, library.folders.find("Biology 101"))
+        assertEquals("Biology 101: Photosynthesis", library.get(lecture)?.title)
+
+        app.model.openFolder = "Biology 101"
+        draw("phone-folder", 630, 1290)
+        app.startRecording(RecordingKind.Meeting, library.folders.find(app.model.openFolder))
+        val id = runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 1_200 } } }!!.id
+        assertEquals("Biology 101 meeting", library.get(id)?.title)
+        draw("phone-folder-running", 630, 1290)
+        app.glaud.recorder.stop()
+
+        app.model.open(lecture)
+        draw("phone-new-terms", 630, 1290)
+        draw("computer-folder", 1680, 1110)
+        val steps = generateSequence { if (app.model.canGoBack) app.model.back().let { app.model.openRecording to app.model.openFolder } else null }.toList()
+        assertEquals(listOf(null to "Biology 101", null to null), steps)
+
+        app.model.naming = AppModel.Naming(library.create(RecordingKind.Class).id) {}
+        draw("phone-asks-for-a-name", 630, 1290)
+        draw("computer-asks-which-folder", 1680, 1110)
+    }
+}

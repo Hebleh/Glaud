@@ -123,7 +123,7 @@ internal fun FolderDialog(model: AppModel, folder: Folder?, onDismiss: () -> Uni
             model.glaud.saveFolder((folder ?: Folder(name)).copy(name = name, group = group.trim(), terms = readTerms(terms)), instead = folder?.name ?: name)
             model.glaud.library.folders.find(name)?.let(onSaved)
         }
-        if (folder?.name == model.openFolder) model.openFolder = name.trim()
+        if (folder != null && folder.name == model.openFolder) model.openFolder = name.trim()
     }
     AlertDialog(
         onDismissRequest = onDismiss,

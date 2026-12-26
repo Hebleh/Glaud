@@ -5,7 +5,6 @@ import app.glaud.data.Transcript
 import app.glaud.prompt.Passage
 import app.glaud.prompt.PassageSearch
 import app.glaud.speech.Checkpoint
-import app.glaud.speech.withNamesFrom
 import app.glaud.store.Library
 import java.io.File
 import java.io.IOException
@@ -202,7 +201,7 @@ class Processor(
         if (recording.attempts >= MAX_ATTEMPTS) error("Transcribing kept stopping unexpectedly. The audio is safe. Send it to a chat app, or try again.")
         library.update(id) { it.copy(attempts = recording.attempts + 1) }
         val terms = if (recording.attempts < MAX_ATTEMPTS - 1) recording.terms else emptyList() // the last attempt goes without everything it can do without
-        val old = library.transcript(id)
+        val old = library.writtenTranscript(id)
         val file = library.checkpointFile(id)
         var savedBytes = file.length()
         val transcript = writer.write(
@@ -216,7 +215,7 @@ class Processor(
             }
             progress(done)
         }
-        library.saveTranscript(id, transcript.copy(terms = recording.terms).withNamesFrom(old))
+        library.finishTranscript(id, transcript.copy(terms = recording.terms), before = old)
         file.delete()
         library.update(id) { it.copy(attempts = 0) }
     }

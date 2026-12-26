@@ -25,4 +25,6 @@ class RemoteResult(
     val summary: String? = null,
     val error: String? = null,
     val summaryError: String? = null,
+    /** Of those that the computer recognized, because the sender may not know them. */
+    val voices: List<KnownVoice> = emptyList(),
 )

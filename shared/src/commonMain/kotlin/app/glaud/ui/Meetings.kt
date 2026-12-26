@@ -71,7 +71,7 @@ private fun EventDialog(model: AppModel, recording: Recording, meeting: Appointm
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                Text(meeting.whenText ?: "You choose the date in the calendar.")
+                Text(meeting.whenText ?: "No day yet. Your calendar starts with today, so change it there.")
                 if (recording.folder?.group?.isBlank() == true) OutlinedTextField(group, { group = it }, label = { Text("Number of your group") }, singleLine = true)
                 OutlinedTextField(
                     notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Agenda and notes") }, minLines = 3,

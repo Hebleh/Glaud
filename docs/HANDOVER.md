@@ -125,7 +125,7 @@ And these with pull request 6:
 | `scripts/check.sh` and `scripts/check-mac.sh` | All good |
 | The installed app, with a program that presses its buttons: a folder with a professor and a group, a recording in it, a note, taps on names, a new name for the folder | Everything ends up where it belongs. The transcript comes by itself, and a summary does not |
 | Two made-up classes between four voices, imported into the folder | At most 1.7% of the words wrong, and every sentence with the right person. After one tap for each name in the first class, Glaud knew all four in the second |
-| Meetings in them | The one that was agreed is offered for the right day and time. The one that was left open is not called agreed. The page for Google Calendar has everything in it. It was not opened |
+| Meetings in them | The one that was agreed is offered for the right day and time. The one that was left open is not called agreed. Google Calendar opens in Chrome with everything filled in, also for a whole day and without a day. Nothing was saved there |
 | Summaries of both with the larger local model | Who suggested what, what was agreed and the note are right, and the open meeting stays open |
 | This version together with older ones, as two programs on one computer | Every recording, picture and transcript arrives in every combination, and nothing is left waiting |
 | Every new screen, drawn as on a phone and as on a computer | Looked at one by one |
@@ -171,7 +171,7 @@ They used recordings of a made-up lecture, computer voices, noise or an empty ro
 
 - **Anything of pull request 5 or 6 on Windows or on a phone.** For the phone, it has only been compiled.
 - **Real voices, a real class and a real call**, on any device. So nobody knows how well Glaud tells the owner, the professor and the group apart.
-- **A real calendar**, on any device. Only what Glaud hands over has been checked.
+- **The calendar on a phone**, and saving a meeting anywhere.
 - **Folders and voices between two real devices.**
 - **The new instructions for summaries** with a real class, with the smaller local model, and in a chat app.
 - **Recording with this version on a real phone**, and a whole class with the screen off with any version. The longest stretch was half an hour.

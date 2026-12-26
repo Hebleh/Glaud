@@ -143,6 +143,10 @@ class ClassScreensTest : DrawnScreens() {
         draw("phone-meeting-open", 630, 1290)
         open("We should meet again before the poster session.", "Yes, let's decide that later in the group chat.")
         draw("phone-meeting-without-a-date", 630, 1290)
+        draw("phone-calendar-without-a-date", 630, 1290) {
+            click("Add to calendar")
+            assertTrue(shows("Your calendar starts with today")) // Google Calendar fills it in, and saving that would be wrong
+        }
     }
 
     @Test

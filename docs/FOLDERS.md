@@ -65,7 +65,7 @@ When people in a recording arrange to meet, Glaud asks whether it belongs in you
 | "How about Wednesday at four?" "Not sure, I have to check my shifts first." | **Meeting on Wed 30 Dec, 16:00?**, a quiet card further down |
 | "We should meet again." "Let's decide that in the group chat." | **Another meeting?**, a quiet card as well |
 
-**Add to calendar** asks for the number of your group, if the folder does not have it yet, and for an agenda and notes. Then Google Calendar opens with everything filled in, and the title `Group 3, Biology 101`. **The meeting is only added once you save it there.** On a phone this is the app, or another calendar if it is not installed. On a computer it is the website.
+**Add to calendar** asks for the number of your group, if the folder does not have it yet, and for an agenda and notes. Then Google Calendar opens with everything filled in, and the title `Group 3, Biology 101`. **The meeting is only added once you save it there.** On a phone this is the app, or another calendar if it is not installed. On a computer it is the website. If nobody settled on a day, the calendar starts with today, and Glaud reminds you to change that.
 
 **No model has to understand anything for this.** It goes by the words that are usual in English, so in other languages it finds nothing:
 

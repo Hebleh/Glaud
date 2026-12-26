@@ -43,6 +43,15 @@ fun Recording.positionOf(timeMs: Long, lengthMs: Long = durationMs ?: Long.MAX_V
     return (points[index].atMs + timeMs - points[index].timeMs).coerceIn(0, max(0, end))
 }
 
+/** Whether this was recording when it was [timeMs] by the clock, and not in a pause. One that is still running is so since its last pause. */
+fun Recording.wasRunningAt(timeMs: Long): Boolean {
+    val points = clockPoints
+    val index = points.indexOfLast { it.timeMs <= timeMs }
+    if (index < 0) return false
+    val end = points.getOrNull(index + 1)?.atMs ?: durationMs ?: return true
+    return timeMs - points[index].timeMs <= end - points[index].atMs
+}
+
 /**
  * How long before the start or after the end of this recording it was [timeMs] by the clock. Zero if it was in between, and
  * endless if nobody knows when it was made.

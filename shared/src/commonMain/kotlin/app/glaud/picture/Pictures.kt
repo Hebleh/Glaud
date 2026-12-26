@@ -92,9 +92,11 @@ class PicturesForChat(private val library: Library, private val recording: Recor
     private fun original(picture: Picture) = library.pictureFile(recording.id, picture.file)
 
     fun writeTo(folder: File): List<File> {
-        if (side <= 1) return recording.pictures.filter { original(it).exists() }.map { original(it).copyTo(File(folder, recording.nameOf(it)), overwrite = true) }
-        return recording.pictures.chunked(side * side).mapIndexed { index, some ->
+        fun copy(picture: Picture) = original(picture).takeIf { it.exists() }?.copyTo(File(folder, recording.nameOf(picture)), overwrite = true)
+        if (side <= 1) return recording.pictures.mapNotNull(::copy)
+        return recording.pictures.chunked(side * side).mapIndexedNotNull { index, some ->
             val first = index * side * side + 1
+            if (some.size == 1) return@mapIndexedNotNull copy(some.single()) // the last one, which needs no sheet of its own
             File(folder, "Pictures $first to ${first + some.size - 1}.jpg").apply { writeBytes(sheetOf(some.map { decodePicture(original(it), MAX_SIZE / side - 16) }, side)) }
         }
     }

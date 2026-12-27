@@ -201,7 +201,7 @@ In `androidApp`. What the phone may do is in its `AndroidManifest.xml`.
 | `Recovery.kt` | Goes on with a recording after Android has ended the app |
 | `SecondCopy.kt` | The copies in the phone's own Recordings folder and gallery |
 | `PhoneAudio.kt` | The microphone, playing, and other audio formats |
-| `RecordTile.kt` | The tile in Quick Settings |
+| `StartRecordingActivity.kt` | What a tap on a warning opens, to go on with a recording |
 | `Alerts.kt` | Notifications and warnings |
 | `SyncWorker.kt` | Sends to a computer when there is a connection |
 | `MainActivity.kt` | The window, permissions, and what other apps share with Glaud |

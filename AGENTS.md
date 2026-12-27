@@ -58,6 +58,7 @@ On Windows. On a Mac, use `./gradlew`.
 - The base app must build, pass its tests and work without `localModels`. It only knows the interface in `LocalModels.kt`.
 - A transcript never waits for a summary, here or on its way back from another device.
 - Recording comes first: nothing may block, slow or stop it, and other work pauses while it runs.
+- The Quick Settings and the home screen of a phone belong to the user. Neither Glaud nor a test puts anything there, not even for a minute.
 - Nothing may delete or change recorded audio, except the user. Deleted recordings stay in the bin for 30 days.
 - Tests that open a port bind to loopback and never announce themselves on the network.
 - Load one model at a time: free the speech model before loading the language model.

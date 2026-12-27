@@ -176,7 +176,6 @@ class GlaudService : Service() {
             return false
         }
         shown = status
-        RecordTile.refresh(this)
         return true
     }
 
@@ -241,7 +240,6 @@ class GlaudService : Service() {
     override fun onDestroy() {
         scope.cancel()
         wakeLock?.release()
-        RecordTile.refresh(this)
         super.onDestroy()
     }
 

@@ -8,7 +8,7 @@ Make a folder for each class, or for anything else that keeps coming back. **Ope
 
 The pencil next to its name leads to the rest: the number of your group, [names and terms](PLAN.md#names-and-terms) that Glaud listens for, and deleting the folder.
 
-- **Started without a folder**, for example with the phone's tile? The likely ones are right below the name of the recording, also while it runs. One tap moves it there. Folders that are usually recorded at this time of the week come first.
+- **Started without a folder?** The likely ones are right below the name of the recording, also while it runs. One tap moves it there. Folders that are usually recorded at this time of the week come first.
 - **A new folder takes in the recordings that are already called like it.** So if you have been typing "Biology 101", make a folder with that name.
 - **When a folder gets another name**, its recordings follow. Those that you named yourself keep their names.
 - **When a folder is deleted, its recordings stay**, with the names that they have. Glaud also still knows the voices. Only the list of people and the names and terms are gone.

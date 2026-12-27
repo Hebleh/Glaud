@@ -3,7 +3,8 @@
 #
 #   scripts/stress-recording.sh [serial] [minutes in use] [minutes with the screen off]
 #
-# Made for real phones: it needs no root, installs and deletes nothing, and puts every setting back. Install Glaud and
+# Made for real phones: it needs no root, installs and deletes nothing, puts every setting back, and never touches Quick
+# Settings or the home screen, because people press those buttons by habit. Install Glaud and
 # allow it to use the microphone first, then unlock the phone and leave it alone until this is done. It opens public
 # pages in the browser, with the sound off, and leaves a tab and a recording behind. On an emulator it also gets a call.
 # For a class with the phone in a pocket: 0 minutes in use and 75 with the screen off, which also works on a locked phone.
@@ -14,7 +15,6 @@ SERIAL=${1:-emulator-5554}
 MINUTES=${2:-5}
 OFF=${3:-1}
 ADB=${ADB:-$(command -v adb || ls "${ANDROID_HOME:-${LOCALAPPDATA:-$HOME/Library}/Android/Sdk}"/platform-tools/adb* 2>/dev/null | head -1)}
-TILE=app.glaud/.RecordTile
 failures=0
 
 phone() { "$ADB" -s "$SERIAL" shell "$@" | tr -d '\r'; }
@@ -24,7 +24,8 @@ app() { phone pidof app.glaud; }
 notifications() { phone dumpsys notification --noredact | awk '/NotificationRecord\(/{ours=index($0,"app.glaud")>0} ours&&/android.title=/' | sed 's/.*(\(.*\))/\1/'; }
 copies() { phone "content query --uri content://media/external/audio/media --projection _display_name:duration --where \"relative_path='Recordings/Glaud/'\"" | grep -o '_display_name=.*' | sort; }
 microphone() { phone dumpsys audio | grep 'pack:app.glaud' | grep -E 'rec (start|update|stop)'; }
-tile() { phone "cmd statusbar expand-settings; sleep 1.5; cmd statusbar click-tile $TILE; sleep 1; cmd statusbar collapse"; }
+start() { phone am start -n app.glaud/.StartRecordingActivity >/dev/null; }
+stop() { phone am startservice -n app.glaud/.GlaudService -a stop >/dev/null; }
 
 # The browser shows all pages that name the same sender in one tab, so that this does not leave dozens behind.
 page() { phone "am start -a android.intent.action.VIEW -d '$1' --es com.android.browser.application_id app.glaud.test >/dev/null 2>&1"; sleep "${2:-5}"; }
@@ -67,21 +68,19 @@ read -r width height < <(phone wm size | tail -1 | grep -o '[0-9]*x[0-9]*' | tr 
 rotation=$(phone settings get system accelerometer_rotation); side=$(phone settings get system user_rotation)
 text=$(phone settings get system font_scale); night=$(phone cmd uimode night | sed 's/.*: //')
 volume=$(phone cmd media_session volume --stream 3 --get | grep -o 'volume is [0-9]*' | grep -o '[0-9]*')
-timeout=$(phone settings get system screen_off_timeout); tiles=$(phone settings get secure sysui_qs_tiles)
+timeout=$(phone settings get system screen_off_timeout)
 restore() {
     phone "cmd battery reset" >/dev/null
-    case "$tiles" in *"$TILE"*) ;; *) phone cmd statusbar remove-tile $TILE ;; esac
     [ "$MINUTES" -gt 0 ] || return # nothing else was changed
     phone "settings put system accelerometer_rotation $rotation; settings put system user_rotation $side; settings put system font_scale $text; settings put system screen_off_timeout $timeout"
     phone "cmd uimode night $night; settings put global low_power 0; cmd media_session volume --stream 3 --set ${volume:-0}" >/dev/null
 }
 trap restore EXIT
 [ "$MINUTES" -gt 0 ] && phone "cmd media_session volume --stream 3 --set 0; settings put system screen_off_timeout 600000" >/dev/null
-case "$tiles" in *"$TILE"*) ;; *) phone cmd statusbar add-tile $TILE; sleep 2 ;; esac
 
 before=$(copies)
 muted=$(microphone | grep -c '[^t] silenced')
-tile
+start
 for _ in $(seq 10); do notifications | grep -qx Recording && break; sleep 0.5; done
 notifications | grep -qx Recording || { echo "Recording did not start"; exit 1; }
 started=$(phone date +%s)
@@ -102,9 +101,8 @@ phone "input keyevent KEYCODE_HOME; cmd battery unplug; input keyevent KEYCODE_S
 [ "$(app)" = "$process" ] && pass "$OFF min with the screen off, power saving: $(phone 'cmd deviceidle get light; cmd deviceidle get deep' | tr '\n' ' ')" || fail "the app had to restart with the screen off"
 phone cmd battery reset
 
-phone input keyevent KEYCODE_WAKEUP; sleep 1
 lasted=$(($(phone date +%s) - started))
-tile
+stop
 for _ in $(seq 20); do notifications | grep -qx Recording || break; sleep 0.5; done
 sleep 5
 new=$(comm -13 <(echo "$before") <(copies))

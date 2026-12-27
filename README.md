@@ -51,7 +51,7 @@ There are no downloads yet, so you build it yourself. [Set up your computer](CON
 ## First steps
 
 1. Open **Settings** and download the speech model (704 MB). You can record without it, and transcribe later.
-2. On the phone, deal with any red card on the first screen. It means that a setting of the phone could cut a recording short. Then add the **Record** tile to Quick Settings.
+2. On the phone, deal with any red card on the first screen. It means that a setting of the phone could cut a recording short.
 3. Make a folder for each class, and record in it. If you like, add your professor and your group there.
 4. Make a short test recording with the screen off, and play it back. On a computer, do the same with the window closed. The icon in the tray or menu bar has a red dot while Glaud records, and an orange one when no sound is being recorded.
 

@@ -167,7 +167,7 @@ class RecordingTest {
     }
 
     @Test
-    fun tileActivityStartsARecording() {
+    fun startsARecordingWithoutTheWindow() {
         context.startActivity(Intent(context, StartRecordingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         waitFor("recording to start") { elapsed(1_500) }
         glaud.recorder.stop()

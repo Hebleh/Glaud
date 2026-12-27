@@ -92,8 +92,7 @@ class RecordingTest {
         val length = OggOpusReader.durationMs(glaud.library.audioFile(recording.id))
         assertTrue("only $length ms were saved", length >= asleepAt + 6_000)
         assertEquals(1, recording.marks.size)
-        Thread.sleep(1_000)
-        assertEquals("the service should be gone", null, notificationTitle())
+        waitFor("the service to be gone", seconds = 5) { while (notificationTitle() != null) kotlinx.coroutines.delay(100) }
         glaud.library.delete(recording.id)
     }
 

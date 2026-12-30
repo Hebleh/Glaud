@@ -148,6 +148,28 @@ class RecordingTest {
         assertNull(copies.find(id))
     }
 
+    /** As after a move to another phone, where Android no longer knows whose the earlier copies are. */
+    @Test
+    fun doesNotCopyAgainAndAgainIfTheNameIsTaken() {
+        val copies = (context.applicationContext as GlaudApp).secondCopy
+        val folder = "/sdcard/Recordings/Glaud"
+        val id = glaud.library.create(RecordingKind.Note).id
+        shell("mkdir -p $folder")
+        shell("touch $folder/$id.ogg")
+        try {
+            OggOpusWriter(glaud.library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE)) }
+            glaud.library.update(id) { it.copy(durationMs = 1_000) }
+            repeat(3) { copies.update() }
+            assertEquals("the one of before, and one that Glaud made", 2, shell("ls $folder").lines().count { it.startsWith(id) })
+            glaud.library.delete(id)
+            glaud.library.deleteForever(id)
+            assertNull(copies.find(id))
+            assertEquals(1, shell("ls $folder").lines().count { it.startsWith(id) })
+        } finally {
+            shell("rm $folder/$id.ogg")
+        }
+    }
+
     @Test
     fun exportsAudioThatOtherAppsCanPlay() {
         val opus = File(context.cacheDir, "tone.opus")

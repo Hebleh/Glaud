@@ -22,6 +22,13 @@ class SecondCopy(private val context: Context, private val library: Library) {
     private val name = context.applicationInfo.loadLabel(context.packageManager)
     private val folder = "${Environment.DIRECTORY_RECORDINGS}/$name/"
 
+    /**
+     * Android calls a copy "<id> (1).ogg" if its name is taken by a file that Glaud may not see, such as an earlier copy after
+     * a move to another phone. Whoever only looks for "<id>.ogg" never finds it again, and makes another one every time.
+     */
+    private val isCopy = "${MediaStore.Audio.Media.DISPLAY_NAME} LIKE ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} = ?"
+    private fun of(id: String) = arrayOf("$id%.ogg", folder)
+
     /** Copies whatever is missing or has changed, such as a recording that was continued. */
     @Synchronized
     fun update() {
@@ -77,10 +84,9 @@ class SecondCopy(private val context: Context, private val library: Library) {
 
     /** The copy of recording [id] and its size. */
     fun find(id: String): Pair<Uri, Long>? = resolver.query(
-        files, arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.SIZE),
-        "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} = ?", arrayOf("$id.ogg", folder), null,
+        files, arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.SIZE), isCopy, of(id), "${MediaStore.Audio.Media.SIZE} DESC",
     )?.use { if (it.moveToFirst()) ContentUris.withAppendedId(files, it.getLong(0)) to it.getLong(1) else null }
 
     /** Only when the recording itself is deleted for good. */
-    fun delete(id: String) = attempt { find(id)?.let { resolver.delete(it.first, null, null) } }
+    fun delete(id: String) = attempt { resolver.delete(files, isCopy, of(id)) }
 }

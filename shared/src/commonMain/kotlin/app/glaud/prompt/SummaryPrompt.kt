@@ -66,6 +66,26 @@ fun outline(kind: RecordingKind) = when (kind) {
     """
 }.trimIndent()
 
+/**
+ * The [outline] for a chat app, which can add to a calendar if the user has connected one there. Some of them add things
+ * without asking, and the text can have a date wrong, so they have to ask. Models are bad at finding out which day a date
+ * is, so the next ones are listed.
+ */
+private fun outlineWithCalendar(recording: Recording): String {
+    val group = recording.folder?.run { groupLabel?.let { " Call a meeting of my group \"$it, $name\"." } }.orEmpty()
+    val start = recording.createdAt.atZone(ZoneId.systemDefault())
+    val days = (0L..7L).map { DAY.format(start.plusDays(it)) }
+    val dates = if (recording.imported) "I do not know on which day this was recorded, so ask me before you work out a date like \"next Friday\"."
+    else "The recording began on ${days[0]} at ${TIME.format(start)}, and the days after that are ${days.subList(1, 7).joinToString()} and ${days[7]}."
+    return outline(recording.kind) + "\n" + """
+        ## For my calendar
+        (every date that is settled and still to come, one line each, also if it is in another part already: lessons, exams, deadlines and appointments that somebody announced, and meetings that people agreed on. Give the day and its date, the time, a title, the place and what to bring, as far as that was said. Leave out this recording itself, and everything that was only suggested, left open or called off. If there is no such date, leave out this heading too.$group $dates If you can add events to my calendar, ask me at the very end whether to add these. Add nothing before I say yes)
+    """.trimIndent()
+}
+
+private val DAY = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
+private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+
 fun missingNote(gap: Gap) = "(${formatTimestamp(gap.lostMs)} not recorded here)"
 
 /** Where a recording has holes, or null if it is complete. */
@@ -100,12 +120,13 @@ fun transcriptLines(transcript: Transcript, recording: Recording): List<String> 
 }
 
 /**
- * The transcript and what to do with it, ready to paste into any chat app. Local models get the same, but they cannot
- * see the pictures. [aboutPictures] describes them to a model that gets them along with this.
+ * The transcript and what to do with it, ready to paste into any chat app. Local models get the same without [forChat],
+ * because they cannot reach a calendar. They cannot see the pictures either: [aboutPictures] describes those to an app that
+ * gets them along with this.
  */
-fun buildSummaryPrompt(recording: Recording, transcript: String, aboutPictures: String? = null): String = buildPrompt(
+fun buildSummaryPrompt(recording: Recording, transcript: String, aboutPictures: String? = null, forChat: Boolean = false): String = buildPrompt(
     recording, "Below is the transcript of ${sourceOf(recording)}. My request comes after it.", transcript,
-    "Summarize the transcript $WITH_HEADINGS", outline(recording.kind), aboutPictures,
+    "Summarize the transcript $WITH_HEADINGS", if (forChat) outlineWithCalendar(recording) else outline(recording.kind), aboutPictures,
 )
 
 /** For a chat app that gets the recording itself, because there is no transcript. */
@@ -121,7 +142,7 @@ fun buildAudioPrompt(recording: Recording, aboutPictures: String? = null): Strin
         recording, "The attached recording is ${sourceOf(recording)}.$flagged$missing$pictures$talking$notes", null,
         "Listen to it from start to end. Summarize it $WITH_HEADINGS After the summary, add the heading ## Transcript with " +
             "everything that was said, with a timestamp for each paragraph.",
-        outline(recording.kind), aboutPictures,
+        outlineWithCalendar(recording), aboutPictures,
     )
 }
 
@@ -149,7 +170,7 @@ fun buildPrompt(recording: Recording, intro: String, text: String?, task: String
         appendLine(intro).appendLine()
         val folder = recording.folder?.name?.takeIf { it !in recording.title }
         appendLine("Title: ${recording.title}${folder?.let { " ($it)" }.orEmpty()}")
-        appendLine("Recorded: $date")
+        appendLine("${if (recording.imported) "Imported" else "Recorded"}: $date")
         val people = recording.folder?.people.orEmpty()
         if (people.isNotEmpty()) appendLine("People: ${people.joinToString(transform = ::whoIs)}")
         if (recording.terms.isNotEmpty()) appendLine("Names and terms: ${recording.terms.joinToString()}")

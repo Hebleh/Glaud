@@ -22,7 +22,7 @@
 | What was done and tested last, on which device, and what is next? | [HANDOVER.md](HANDOVER.md) |
 | Why is it like this, what works, and what are the limits? | [PLAN.md](PLAN.md) |
 | How do I build, test and try it? | [DEVELOPING.md](DEVELOPING.md) |
-| How do folders, notes, voices and meetings work, also between two devices? | [FOLDERS.md](FOLDERS.md) |
+| How do folders, notes and voices work, also between two devices? How do dates get into my calendar? | [FOLDERS.md](FOLDERS.md) |
 | How do pictures and chat apps work? | [PICTURES.md](PICTURES.md) |
 | What is different on a Mac, and what was measured there? | [MAC.md](MAC.md) |
 | How do devices reach each other from anywhere? | [RELAY.md](RELAY.md) |
@@ -62,7 +62,6 @@ They are folders in `shared/src/commonMain/kotlin/app/glaud`, and some continue 
 | `speech/` | From sound to text, and who said what |
 | `prompt/` | What chat apps and local models are asked, and finding passages for a question |
 | `picture/` | When a picture was taken, where it belongs, making it smaller |
-| `calendar/` | The meetings that people agree on in a recording, on their way into a calendar |
 | `work/` | Everything heavy, one thing at a time and in the background. Also the door to the local models |
 | `sync/` | Other devices: pairing, sending, receiving, the relay |
 | `Glaud.kt` | Puts the parts together |
@@ -134,7 +133,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 
 | Questions for a model | |
 |---|---|
-| `prompt/SummaryPrompt.kt` | What every summary has to contain, for chat apps and local models: headings, rules, notes, people, stars, pictures. Also the transcript as they get it |
+| `prompt/SummaryPrompt.kt` | What every summary has to contain, for chat apps and local models: headings, rules, notes, people, stars, pictures. What only chat apps are asked: dates for the calendar. Also the transcript as they get it |
 | `prompt/Question.kt` | **Ask**: finds passages in all transcripts, and puts the question together |
 
 | Pictures | |
@@ -145,12 +144,6 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `picture/Pictures.android.kt` | Reading and drawing pictures on a phone |
 | `picture/Pictures.jvm.kt` | The same on computers |
 | `picture/Pdf.kt` | Smaller pictures in the PDF that a phone makes |
-
-| Meetings | |
-|---|---|
-| `calendar/Appointments.kt` | Finds the meetings that people arrange in a transcript, by the words that are usual for that |
-| `calendar/SpokenDates.kt` | Reads days and times out of spoken text, such as "Friday at half past three" |
-| `calendar/CalendarEvent.kt` | What goes into the calendar, and the link that opens Google Calendar with it |
 
 | Heavy work | |
 |---|---|
@@ -168,7 +161,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 
 | All together | |
 |---|---|
-| `Glaud.kt` | What happens by itself after a recording, work that was cut short, importing, renaming, naming speakers, and which meetings to ask about |
+| `Glaud.kt` | What happens by itself after a recording, work that was cut short, importing, renaming and naming speakers |
 
 | Screens | |
 |---|---|
@@ -179,7 +172,6 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `ui/RecordingScreen.kt` | One recording: its buttons, summary and transcript |
 | `ui/Folders.kt` | A folder in the list, its title, the chips to choose one, and the dialog to change it |
 | `ui/People.kt` | Who speaks: in a folder, during a recording, and in a transcript |
-| `ui/Meetings.kt` | Asks about a meeting that people agreed on, and hands it to the calendar |
 | `ui/Naming.kt` | The pencil next to a name, and the question for a name before sharing |
 | `ui/Pictures.kt` | The pictures of a recording, and moving one |
 | `ui/Notes.kt` | The field **Write a note**, and notes in a transcript |
@@ -205,7 +197,7 @@ In `androidApp`. What the phone may do is in its `AndroidManifest.xml`.
 | `Alerts.kt` | Notifications and warnings |
 | `SyncWorker.kt` | Sends to a computer when there is a connection |
 | `MainActivity.kt` | The window, permissions, and what other apps share with Glaud |
-| `Phone.kt` | What the screens can ask the phone to do, such as opening a chat app, the camera or the calendar |
+| `Phone.kt` | What the screens can ask the phone to do, such as opening a chat app or the camera |
 | `OneFile.kt` | The PDF with text and pictures |
 
 ### The computer app
@@ -216,7 +208,7 @@ In `desktopApp`. Its `build.gradle.kts` makes the installers.
 |---|---|
 | `Main.kt` | The window, the icon in the tray or menu bar, and only one Glaud at a time |
 | `DesktopApp.kt` | What the screens can ask a computer to do, and receiving from a phone |
-| `DesktopChat.kt` | What chat apps get through the clipboard, **Export notes**, and opening the calendar |
+| `DesktopChat.kt` | What chat apps get through the clipboard, and **Export notes** |
 | `DesktopPictures.kt` | Pictures that are pasted, dropped or chosen |
 
 ### Local models
@@ -264,9 +256,6 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `recording/RecordingEngineTest.kt` | Breaks the microphone, the disk and the memory on purpose, and the lecture is still there |
 | `recording/RecorderTest.kt` | Start, mark, stop, and dying in the first second |
 | `recording/RecordingWatchTest.kt` | Warnings come when they should, and not more often |
-| `calendar/AppointmentsTest.kt` | Made-up talks about when to meet, and what Glaud should notice in them |
-| `calendar/SpokenDatesTest.kt` | How the speech model writes days and times, and what they mean |
-| `calendar/TalksTest.kt` | The same with `talks.txt`: talks that a language model made up, with what is right in each |
 | `speech/TranscriberTest.kt` | Every step from sound to text, with stand-ins for the models |
 | `speech/WordListTest.kt` | Names and terms the way that the speech model wants them |
 | `speech/CheckpointTest.kt` | Unfinished transcripts of older versions still open |
@@ -286,7 +275,7 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `ui/TimestampTest.kt` | Typing a time to move a picture |
 | `DrawnScreens.kt` | **Draws screens to `desktopApp/build/screens`**, so look there after changing one. A test can also press what is on them, scroll and read |
 | `ScreensTest.kt` | Every screen, and what the buttons do |
-| `ClassScreensTest.kt` | The screens for folders, names, notes, speakers and meetings |
+| `ClassScreensTest.kt` | The screens for folders, names, notes and speakers |
 | `ShutdownTest.kt` | A computer that shuts down during a recording |
 | `EmulatorReceiver.kt` | Not a test: a computer for an emulated phone to send to |
 | `RecordingTest.kt` | On an emulator: recording in the background |

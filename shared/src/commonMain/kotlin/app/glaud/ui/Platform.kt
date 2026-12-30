@@ -2,7 +2,6 @@ package app.glaud.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import app.glaud.calendar.CalendarEvent
 import app.glaud.data.Folder
 import app.glaud.data.Pairing
 import app.glaud.data.RecordingKind
@@ -49,9 +48,6 @@ interface Platform {
 
     /** False if [app] would keep the pictures and drop the sound. */
     fun takesPicturesWithAudio(app: ChatApp) = true
-
-    /** Opens a calendar with [event] filled in. The user saves it there. */
-    fun openCalendar(event: CalendarEvent)
 
     /** Adds to a recording that was interrupted, or stopped by accident. */
     fun continueRecording(id: String)

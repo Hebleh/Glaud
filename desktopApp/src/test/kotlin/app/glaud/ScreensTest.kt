@@ -108,15 +108,16 @@ class ScreensTest : DrawnScreens() {
         val id = addLecture()
         val handedOver = ArrayList<String>()
         var tooLong = false
+        fun asksForDates(text: String) = text.also { assertTrue("## For my calendar" in it) }
         val model = AppModel(app.glaud, object : Platform by app {
-            override fun openChat(text: String, app: ChatApp) = "Sent as text".also { handedOver += "text for ${app.label}, ${pictureLines(text)} pictures" }
+            override fun openChat(text: String, app: ChatApp) = "Sent as text".also { handedOver += "text for ${app.label}, ${pictureLines(asksForDates(text))} pictures" }
             override fun takesAsText(text: String, app: ChatApp) = !tooLong
             override fun takesPicturesWithAudio(app: ChatApp) = app != ChatApp.Gemini
             override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) {
-                handedOver += "$name for ${app?.label ?: "anyone"}, ${pictureLines(text(pictures.about))} pictures"
+                handedOver += "$name for ${app?.label ?: "anyone"}, ${pictureLines(asksForDates(text(pictures.about)))} pictures"
             }
             override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) {
-                handedOver += "sound for ${app.label}, " + if ("I took pictures" in prompt) "with pictures" else "without"
+                handedOver += "sound for ${app.label}, " + if ("I took pictures" in asksForDates(prompt)) "with pictures" else "without"
             }
         })
         fun getsAfter(action: (String) -> Unit): String = handedOver.apply { clear() }.let { action(id); it.single() }

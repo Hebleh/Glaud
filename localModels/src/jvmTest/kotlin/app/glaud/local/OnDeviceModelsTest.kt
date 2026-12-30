@@ -5,7 +5,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import app.glaud.Glaud
 import app.glaud.audio.PcmSink
-import app.glaud.calendar.CalendarEvent
 import app.glaud.data.Folder
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
@@ -153,7 +152,6 @@ class OnDeviceModelsTest {
         override fun saveOrShareFile(name: String, text: String, pictures: Map<String, File>) = Unit
         override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) = Unit
         override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) = Unit
-        override fun openCalendar(event: CalendarEvent) = Unit
         override fun continueRecording(id: String) = Unit
         override fun copy(text: String) = Unit
     }

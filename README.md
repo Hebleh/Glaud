@@ -6,7 +6,7 @@ A Plaud-style recorder for hardware you already own. Record a class or meeting o
 
 <p>
   <img src="docs/images/phone-recording.png" height="300" alt="Glaud on a phone while it records a class, with the names of the people to tap, and a note for the summary">
-  <img src="docs/images/phone-summary.png" height="300" alt="A class on a phone. Above the summary, Glaud offers to put a meeting into the calendar">
+  <img src="docs/images/phone-summary.png" height="300" alt="A class on a phone, with its summary and the buttons that hand it to a chat app">
   <img src="docs/images/computer.png" height="300" alt="Glaud on a computer, with the folder of a class next to a summary that has a part about the group discussion">
 </p>
 
@@ -26,17 +26,17 @@ A Plaud-style recorder for hardware you already own. Record a class or meeting o
 - **A folder for each class.** Open it and press Record. The recording is named and sorted from the start, and so is every file that you make from it.
 - **Glaud knows who is speaking.** Add your professor and your group, and tap a name while that person talks. It recognizes the voice from then on, in every recording.
 - **Group discussions** have their own part in the summary: who suggested what, and what you agreed on.
-- **When your group agrees to meet**, Glaud offers to put it into your calendar. Nothing is added without you.
 - **Names and terms are right more often.** Type them once into the folder, such as "Siobhan Nguyen, exergonic". Glaud listens for them, and tells the chat app how they are spelled.
 
 **Afterwards**
 
 - **Transcripts are written offline**, on the device itself.
+- **Dates for your calendar** come from your chat app, together with the summary. Glaud asks it to list only what was confirmed, such as meetings, lessons, exams and deadlines, and to offer to add them if it can reach your calendar. [How to connect it](docs/FOLDERS.md#dates-for-your-calendar)
 - **Ask questions** across all your recordings, with links to the moment each answer came from.
 - **A stronger computer can do the work.** Your phone or laptop sends it the recording and gets the text back, from any network. Paired devices also share your folders and the voices they know.
 - **Import audio files**, including those from your phone's own call recorder.
 
-[More about folders, notes, voices and meetings](docs/FOLDERS.md), and [about pictures](docs/PICTURES.md)
+[More about folders, notes and voices](docs/FOLDERS.md), and [about pictures](docs/PICTURES.md)
 
 ## Install
 
@@ -92,7 +92,7 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 - [docs/PLAN.md](docs/PLAN.md): decisions, status and what comes next
 - [docs/HANDOVER.md](docs/HANDOVER.md): what has just been done and tested, and where to pick up
 - [docs/DEVELOPING.md](docs/DEVELOPING.md): setup and tests
-- [docs/FOLDERS.md](docs/FOLDERS.md): folders, notes, who is speaking, and meetings for the calendar
+- [docs/FOLDERS.md](docs/FOLDERS.md): folders, notes, who is speaking, and dates for your calendar
 - [docs/PICTURES.md](docs/PICTURES.md): how pictures find their place, and what each chat app gets
 - [docs/MAC.md](docs/MAC.md): installing and testing on a Mac, and what is left to do there
 - [localModels](localModels/README.md): which models were tested, and how they did

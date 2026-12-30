@@ -12,7 +12,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
-import android.provider.CalendarContract
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -22,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
-import app.glaud.calendar.CalendarEvent
 import app.glaud.data.Folder
 import app.glaud.data.RecordingKind
 import app.glaud.data.attempt
@@ -194,16 +192,6 @@ class Phone(private val context: Context) : Platform {
         return "Copied. Hold your finger on the text box of ${app.label} and choose Paste. The button on the keyboard cuts off long texts."
     }
 
-    /** Google Calendar has the same events on every device. Without it, any calendar app will do. */
-    override fun openCalendar(event: CalendarEvent) {
-        val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
-            .putExtra(CalendarContract.Events.TITLE, event.title).putExtra(CalendarContract.Events.DESCRIPTION, event.notes)
-        event.startMs()?.let { intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, it).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.endMs()) }
-        if (event.day != null && event.time == null) intent.putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
-        if (context.packageManager.getLaunchIntentForPackage(GOOGLE_CALENDAR) != null) intent.setPackage(GOOGLE_CALENDAR)
-        start(intent)
-    }
-
     /** ChatGPT refuses longer messages, and Android itself cannot pass on much more than the others get. Counted in bytes, because Chinese fills both sooner. */
     override fun takesAsText(text: String, app: ChatApp) = text.encodeToByteArray().size <= if (app == ChatApp.ChatGpt) 80_000 else 200_000
 
@@ -293,5 +281,3 @@ class Phone(private val context: Context) : Platform {
         }
     }
 }
-
-private const val GOOGLE_CALENDAR = "com.google.android.calendar"

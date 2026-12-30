@@ -1,13 +1,14 @@
 # Where to pick up
 
-State on 27 December 2026, after folders, notes, voices and meetings were built and tried on the Mac. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
+State on 30 December 2026, after folders, notes and voices were tried on the PC and the phone, and calendars were left to the chat apps. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
 
 ## In short
 
 - **Glaud works on the phone, on Windows and on a Mac.** It records, transcribes, takes pictures, and hands everything to Gemini, ChatGPT or Claude.
-- **New, and only tried on a Mac:** a folder for each class, notes while it records, who is speaking, group discussions, and meetings for the calendar. [FOLDERS.md](FOLDERS.md) explains how it works and what does not.
+- **New, and tried on all three with made-up classes:** a folder for each class, notes while it records, who is speaking, group discussions, and names and terms to listen for. [FOLDERS.md](FOLDERS.md) explains how it works and what does not.
+- **Dates for a calendar come from the chat app.** Glaud looked for meetings itself until 30 December. Now it only asks the chat app to list what was confirmed. [More](FOLDERS.md#dates-for-your-calendar)
 - **No real class, no real call and no real voice** has been recorded yet, on any device. That is the most important thing to do next, and it takes a person.
-- **Nothing has been sent to a chat app** so far, only filled in up to the Send button. **Nothing has been saved in a calendar** either.
+- **Nothing has been sent to a chat app** so far, only filled in up to the Send button. So nobody knows yet how good its list of dates is.
 
 ## Where things are
 
@@ -20,12 +21,12 @@ State on 27 December 2026, after folders, notes, voices and meetings were built 
 | [3](https://github.com/Hebleh/Glaud/pull/3) | That version tested and measured on a Mac. The app itself is unchanged |
 | [4](https://github.com/Hebleh/Glaud/pull/4) | New models for summaries on the device, and a newer engine for them, see [localModels](../localModels/README.md) |
 | [5](https://github.com/Hebleh/Glaud/pull/5) | [Names and terms](PLAN.md#names-and-terms) that Glaud listens for, and small fixes for pictures. **Open, on the branch `word-lists`** |
-| [6](https://github.com/Hebleh/Glaud/pull/6) | [Folders, notes, voices, group discussions and meetings](FOLDERS.md), the same on paired devices. Summaries only start by themselves if somebody turns that on. [A map of everything](MAP.md). **Open, on the branch `new-features`** |
+| [6](https://github.com/Hebleh/Glaud/pull/6) | [Folders, notes, voices, group discussions and dates](FOLDERS.md), the same on paired devices. Summaries only start by themselves if somebody turns that on. [A map of everything](MAP.md). **Open, on the branch `new-features`** |
 
 | Device | What is on it |
 |---|---|
-| Phone | The version of pull request 2. No speech model yet. Only test recordings, which can go |
-| Mac | The branch `new-features`, with the speech model and the larger summary model. No recordings |
+| Phone | The branch `new-features` as of 28 December, which still looks for meetings itself. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
+| Mac | The branch `new-features` as of 27 December, with the speech model and the larger summary model. No recordings |
 | PC | Nothing installed. `.\gradlew.bat :desktopApp:packageMsi` makes the installer |
 
 The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so both can update the app on it. **Never remove Glaud from the phone and never install while it records.** How to do it safely is in [DEVELOPING.md](DEVELOPING.md#on-a-phone-with-real-recordings).
@@ -34,25 +35,19 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 ### Without anybody, on the PC
 
-The branch `new-features` changes `shared/src/commonMain`, so all of it is in the phone's app too. There it has only been compiled.
+Everything that was listed here for the PC is done, see [below](#this-version). What is left needs the phone on a cable. **Tell the owner before the second and the third**, because they warm it up.
 
-- [ ] **First, measure the speakers of the three real meetings again**, the same way as for [the 76% in PLAN.md](PLAN.md#measurements). Speech is now also cut at the end of a sentence, and only computer voices have been tried with that. `:shared:evaluate` into the folders from last time uses the words that are there already, so only the speakers are worked out again. Look at the lecture as well: the professor has to stay one person. If it is worse than before, `cutSpeech` in `Transcriber.kt` is the place, and its line with `endsSentence` is what is new.
-- [ ] **This version on Windows:** `scripts/check.sh`, then `python scripts/check-windows.py`. A line in it was changed on the Mac, because the pencil next to a name has no description of its own any more, and that has not run. Then go through [FOLDERS.md](FOLDERS.md) once with the helper: make a folder with a professor and two people, record in it, write a note, tap a name, rename the folder.
-- [ ] **This version on the phone.** Update it, then:
-  - Open a folder, record there with the screen off, write a note and tap a name. Start another recording without a folder, and move it into one while it runs.
-  - Play a talk between two computer voices, in which they agree to meet. Does the notification mention the meeting? Does **Add to calendar** open Google Calendar with the title, the time and the notes? **Do not save it there**, because it is the owner's real calendar.
-  - Give the folder a few names and terms, and tap **Transcribe again**. How much longer does it take than without, does the phone stay cool, and are the terms right? Do it with a class of an hour as well, because the second look takes longer than the first.
-- [ ] **Two real devices.** Put the new version on both, and pair them. Folders, people, voices and notes have to arrive, a folder that was renamed or deleted must not come back, and what is under [What does not work](FOLDERS.md#on-two-devices) should be all that does not.
-- [ ] **Score the summaries of the three public recordings again**, because the instructions have changed, see [localModels](../localModels/README.md#what-to-try-next).
-- [ ] **Does all of the heavy work have a low priority on Windows?** On a Mac, only one of its two threads can get one, because the speech model starts the other by itself, see [PLAN.md](PLAN.md#light-in-the-background). Windows gives new threads the usual priority too, so it is probably the same there. Process Explorer shows the priority of each thread. If the PC stays fine meanwhile, only correct the documents.
+- [ ] **Put the newest version on the phone**, when it is not recording. The one from 28 December still looks for meetings itself.
+- [ ] **A whole class on the phone, to the end.** The text of 49 minutes is done, but the test was stopped while Glaud looked for the speakers. How long do they and the names and terms take, and how warm does the phone get? Use the second app, with `-Ptrial`, so that the real one stays out of it.
 - [ ] **A whole class summarized on the phone.** So far, the engine has only answered one short question there. `:localModels:modelTest` and [the test app](../localModels/README.md#measuring-on-a-phone) leave the real Glaud alone. How long does it take, how warm does the phone get, and does it stop at once when a recording starts?
-- [ ] **Which model does a computer without its own graphics card get?** The settings show it. The small one is right there, see [the known limits](PLAN.md#known-limits).
+- [ ] **How much a recording with the screen off costs**, with `scripts/measure-load.sh`. Since 27 December, a screen that nobody sees rests. That works on an emulated phone, but has not been measured on the real one.
+- [ ] **Continue recording** from the notification, on the lock screen. It works on an emulated phone with a PIN.
 
 ### With the owner
 
-- [ ] **A minute on the phone first**, with the screen off, because this version has only recorded on emulators. Then **a long one without the cable**, for the battery. Tell the owner before anything that warms it up. OxygenOS warns about every app that works hard, also about a test.
+- [ ] **A long recording on the phone without the cable**, with the screen off, for the battery. So far, this version has recorded for two minutes at a time there. Tell the owner before anything that warms it up. OxygenOS warns about every app that works hard, also about a test.
 - [ ] **A real class**, in its folder, on the phone and a computer at the same time. With a few photos of the board, a few notes, and a tap on the name of the professor and of each person in the group, once, while they talk. Afterwards: is every sentence with the right person, and does the next class know them by itself?
-- [ ] **A real meeting for the calendar.** When the group agrees on one, does Glaud ask, and are the day and the time right? When they do not, does it stay quiet? If a sentence goes wrong, add one like it to `talks.txt`, made up and not word for word.
+- [ ] **Dates for the calendar.** Connect the calendar once, [in the chat app](FOLDERS.md#dates-for-your-calendar). Then send it a class in which a group agrees on a meeting, and one in which it does not. Is everything there with the right date, is nothing there that was left open, and does it ask before it adds anything? If not, `outlineWithCalendar` in `SummaryPrompt.kt` is the place to change.
 - [ ] **A real call** in Zoom or Google Meet, on the PC and on the Mac. [A pretend one](DEVELOPING.md#a-call-without-a-second-person) works on the Mac.
 - [ ] **Press Send once in each chat app**, with a recording that has pictures and notes. Does the answer mention each picture at the right place, and use every note? Does Gemini follow the instructions inside the PDF? If not, `shareForChat` in `Phone.kt` is the place to change.
 - [ ] **Paste several files into the chat websites**, in the browser that is used every day.
@@ -114,21 +109,38 @@ And these with pull request 6:
 - On computers, screen readers did not read the name of a recording, but only the description of the pencil next to it. The same went for lines with a star.
 - A computer that sends its recordings to another one asked it every 15 minutes, also when nothing was waiting.
 
+And these when pull request 6 was tried on the PC and the phone:
+
+- Somebody who did most of the talking in a real meeting became two people. Now Glaud compares the voices with each other once more at the end.
+- Listening for terms sometimes wrote the same one again and again. Now only a word that is exactly one of them is taken over.
+- A computer with its graphics chip inside the processor would have got the large summary model, which is far too slow there.
+- A window behind another app or a locked screen was drawn again with every second of a recording.
+- **Continue recording** in the notification first wanted the phone unlocked.
+- The button in the phone's Quick Settings is gone. That place belongs to the owner.
+- The second copies on a phone could fill its storage. When Android no longer knew that the earlier ones were Glaud's, as after a move to another phone, every start added two more of each recording.
+
 ## What was tested
 
-### This version, on 27 December
+### This version
 
-**Only on the Mac** (M3, macOS 26.6.2), with made-up content, computer voices and silence as the microphone. All results are in [MAC.md](MAC.md#this-version).
+From 27 to 30 December, with made-up content and computer voices, except where it says something else.
 
-| What | Result |
-|---|---|
-| `scripts/check.sh` and `scripts/check-mac.sh` | All good |
-| The installed app, with a program that presses its buttons: a folder with a professor and a group, a recording in it, a note, taps on names, a new name for the folder | Everything ends up where it belongs. The transcript comes by itself, and a summary does not |
-| Two made-up classes between four voices, imported into the folder | At most 1.7% of the words wrong, and every sentence with the right person. After one tap for each name in the first class, Glaud knew all four in the second |
-| Meetings in them | The one that was agreed is offered for the right day and time. The one that was left open is not called agreed. Google Calendar opens in Chrome with everything filled in, also for a whole day and without a day. Nothing was saved there |
-| Summaries of both with the larger local model | Who suggested what, what was agreed and the note are right, and the open meeting stays open |
-| This version together with older ones, as two programs on one computer | Every recording, picture and transcript arrives in every combination, and nothing is left waiting |
-| Every new screen, drawn as on a phone and as on a computer | Looked at one by one |
+| Where | What | Result |
+|---|---|---|
+| **PC** | `scripts/check.sh` and `scripts/check-windows.py`, on 30 December | All good |
+| | Everything in [FOLDERS.md](FOLDERS.md) once in the app: a folder with a professor and a group, a recording in it, a note, names, a new name for the folder, and **Transcribe again** | Everything ends up where it belongs |
+| | The speakers of three real meetings, and names and terms with real voices | 79% of the words with the right person, as good as ever. A list helps a little with real voices. See [the measurements](PLAN.md#measurements) |
+| | The summaries of three public recordings, with both local models | Nothing wrong in any of them, see [localModels](../localModels/README.md#with-the-instructions-of-today) |
+| | Dates for the calendar, with a small model in place of a chat app and 69 made-up conversations | 29 of 43 agreed meetings are listed with the right day and time, 2 with a wrong one, and 12 are missing. None of the 16 that stayed open is listed |
+| **Phone** | The microphone in a folder, for 48 and 105 seconds, 75 of them with the screen off. The second one was moved into the folder while it ran | Nothing is missing, and Android never muted it |
+| | Two classes of a minute or two, in the second app | The text comes by itself, with the voices apart. After a tap on three names in one class, Glaud knew the same three people in the other one |
+| | The text of a lecture of 49 minutes, in the background with the screen off | Four and a half minutes with 1.8 processor cores, at 33 °C |
+| | Folders, people, voices, terms and notes to the PC and back, over a cable. New names, and a deletion while the PC was off | All of it arrives, and nothing comes back. The text of a class of two minutes was there after 15 seconds |
+| **Emulated phone** | `scripts/torture-recording.sh` and all tests of recording, on 30 December | All good |
+| | This version over the one of 28 December, with a class in it | The class is unchanged, and the question about its meeting is gone. The file for a chat app asks for the dates |
+| | Two minutes of recording, half of them locked with a PIN | 123 seconds went by and 123 are saved |
+| **Mac** | The same buttons, classes and summaries, on 27 December | All good, see [MAC.md](MAC.md#this-version) |
+| | This version together with older ones, as two programs on one computer | Every recording, picture and transcript arrives in every combination, and nothing is left waiting |
 
 ### The version before, on 26 December
 
@@ -169,13 +181,9 @@ They used recordings of a made-up lecture, computer voices, noise or an empty ro
 
 ## What was not tested
 
-- **Anything of pull request 5 or 6 on Windows or on a phone.** For the phone, it has only been compiled.
+- **The dates for the calendar in a real chat app**, on any device.
 - **Real voices, a real class and a real call**, on any device. So nobody knows how well Glaud tells the owner, the professor and the group apart.
-- **The calendar on a phone**, and saving a meeting anywhere.
-- **Folders and voices between two real devices.**
-- **The new instructions for summaries** with a real class, with the smaller local model, and in a chat app.
-- **Recording with this version on a real phone**, and a whole class with the screen off with any version. The longest stretch was half an hour.
-- **Telling speakers apart on a real phone** in the new way.
+- **A whole class on a real phone**: recorded with the screen off, where the longest stretch was half an hour, and then with its speakers, its terms and a summary.
 - **How long the battery of a phone lasts.**
 - **Sending** in a chat app, and what the answer looks like.
 - **Real Wi-Fi, Tailscale and the relay with Google** itself.

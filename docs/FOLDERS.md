@@ -1,6 +1,6 @@
-# Folders, notes, voices and meetings
+# Folders, notes, voices and dates
 
-How Glaud keeps your classes apart, takes your own notes into the summary, learns who is speaking, and notices when a group agrees to meet. None of it is needed to record, and nothing of it can harm a recording.
+How Glaud keeps your classes apart, takes your own notes into the summary and learns who is speaking, and how dates get into your calendar. None of it is needed to record, and nothing of it can harm a recording.
 
 ## Folders
 
@@ -55,27 +55,35 @@ If a group talked something over in a class, the summary has the heading **Group
 
 Tried with the larger local model and made-up classes: it said who had suggested what, kept a meeting apart that nobody had settled, used the notes, and made up no discussion in a lecture without one.
 
-## Meetings for the calendar
+## Dates for your calendar
 
-When people in a recording arrange to meet, Glaud asks whether it belongs in your calendar:
+**Your chat app does this, not Glaud.** The instructions for the summary also ask for a list of everything that was confirmed and is still to come:
 
-| What they said | What you see |
+| What was said | In the list? |
 |---|---|
-| "How about Wednesday at four?" "Works for me." | **Meeting on Wed 30 Dec, 16:00**, a green card at the top. The notification that the transcript is ready mentions it, too |
-| "How about Wednesday at four?" "Not sure, I have to check my shifts first." | **Meeting on Wed 30 Dec, 16:00?**, a quiet card further down |
-| "We should meet again." "Let's decide that in the group chat." | **Another meeting?**, a quiet card as well |
+| "How about Wednesday at four?" "Works for me." | Yes, with its date |
+| "Next week's lesson moves to Thursday at two, in room 4B." | Yes, with the room |
+| "Your lab reports are due this Friday at noon." | Yes |
+| "We might visit the garden in October." | No, that is only an idea |
+| "How about Wednesday at four?" "Not sure, I have to check my shifts first." | No, that is still open |
 
-**Add to calendar** asks for the number of your group, if the folder does not have it yet, and for an agenda and notes. Then Google Calendar opens with everything filled in, and the title `Group 3, Biology 101`. **The meeting is only added once you save it there.** On a phone this is the app, or another calendar if it is not installed. On a computer it is the website. If nobody settled on a day, the calendar starts with today, and Glaud reminds you to change that.
+At the end, the chat app asks whether to add these to your calendar. **It is told to add nothing before you say yes.** If it has no way into your calendar, you only get the list.
 
-**No model has to understand anything for this.** It goes by the words that are usual in English, so in other languages it finds nothing:
+**Connect your calendar once**, in the chat app itself. This is what their own pages said on 30 December 2026:
 
-- A plan starts with an invitation, such as "we should meet" or "when are you free?", or with a suggestion, such as "how about Friday?".
-- Only days and times that are said like a suggestion count. "My shift starts at three" does not.
-- It is agreed when somebody says that it works for them, or when another person says yes. After a "no", an "I have to check" or a "let's decide later", it is open again. The last word counts.
-- The class itself is not another meeting, so its own time of the week is left out. So are times that have passed.
-- The device that made the recording asks, so that nothing gets into a calendar twice. An imported file does not say which Friday was meant, so it does not ask at all.
+| Chat app | What to connect | Good to know |
+|---|---|---|
+| [Gemini](https://support.google.com/gemini/answer/15305236) | Google Workspace, under **Customize** and **Connectors** on gemini.google.com. **Keep Activity** has to be on | Afterwards, it shows a button to undo |
+| [Claude](https://claude.com/docs/connectors/google/calendar) | The Google Calendar connector, on every plan | Changes need your approval, unless you turn that off |
+| [ChatGPT](https://help.openai.com/articles/11487775-apps-in-chatgpt) | The Google Calendar app | It depends on your plan and your region whether you have it |
 
-**Measured on made-up talks:** a language model wrote 69 talks between students, without knowing the rules, and what is right in each was noted by hand. Of 32 meetings that people agreed on, Glaud finds 29. It never took one for agreed that was not. The rules were improved with these talks, so new ones will go less well. In four made-up lectures it only noticed office hours, and showed them as open. Three hours of talk take less than half a second on a Mac.
+**What Glaud adds to make it easier**
+
+- **The dates of the next seven days**, because models are bad at finding out which date a Friday is. Also the time when the recording began, for "next week, same time".
+- **What to call a meeting of your group**, such as `Group 3, Biology 101`, if the folder has the number.
+- **For an imported file**, nobody knows which Friday was meant. So the chat app is told to ask for the day of the recording first.
+
+A summary written on the device itself has dates and deadlines too, but does nothing with a calendar. **Nobody has tried this in the real chat apps yet.** What a small model on the PC made of it is in [PLAN.md](PLAN.md#status).
 
 ## On two devices
 
@@ -104,11 +112,6 @@ What you add to a recording on the phone afterwards also reaches the computer: i
 | Names for voices | `data/KnownVoice.kt`, `store/Voices.kt`, and `finishTranscript` in `store/Library.kt` |
 | Telling voices apart | `cutSpeech` in `speech/Transcriber.kt`, and `speech/SpeakerLinker.kt` |
 | What a summary is told | `prompt/SummaryPrompt.kt` |
-| Days and times in spoken text | `calendar/SpokenDates.kt` |
-| Who agreed to what | `calendar/Appointments.kt` |
-| Which meetings Glaud asks about | `meetingsIn` in `Glaud.kt` |
-| What goes into the calendar | `calendar/CalendarEvent.kt`, and `openCalendar` in `Phone.kt` and `DesktopChat.kt` |
+| What only a chat app is told, about dates | `outlineWithCalendar` in `prompt/SummaryPrompt.kt` |
 | Between devices | `Known` in `sync/Messages.kt`, `Sender.kt` and `Receiver.kt` |
-| The screens | `ui/Folders.kt`, `ui/People.kt`, `ui/Notes.kt` and `ui/Meetings.kt` |
-
-**To change how meetings are found**, first add a talk to `talks.txt` with what is right in it, or a few lines to `AppointmentsTest.kt`, and see it fail.
+| The screens | `ui/Folders.kt`, `ui/People.kt` and `ui/Notes.kt` |

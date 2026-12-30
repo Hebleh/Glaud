@@ -131,7 +131,7 @@ The code is in `native/capture`, and in `ComputerAudio.kt`.
 - [ ] **Record while it transcribes.** Transcribing pauses at once, and goes on after you stop.
 - [ ] **Folders and notes.** Make a folder for a class and record in it. Write a note while it records, and press Enter. Is it in the summary, in the right place?
 - [ ] **Voices.** Add somebody in the folder, record a talk between the two of you, and click each name once while that person talks. The transcript then has both names, and so does the next recording, without a click. Try it with more people, and from further away.
-- [ ] **A meeting for your calendar.** Say "How about Wednesday at four?" and let somebody else say "Works for me." After the transcript is written, Glaud asks. **Add to calendar** opens Google Calendar with everything filled in, and only you can save it there. When you say "I have to check first" instead, the card is only a quiet one.
+- [ ] **Dates for your calendar.** Say "How about Wednesday at four?", let somebody else say "Works for me", and press **Summarize in Gemini**. Does the answer list that meeting with the right date, and ask whether to add it? When you say "I have to check first" instead, it should not list it. The chat app has to be [connected to your calendar](FOLDERS.md#dates-for-your-calendar).
 - [ ] **Names and terms.** Click the pencil next to the name of a folder, and type a few that come up in that class, such as the professor's name. **Transcribe again** corrects the transcripts that are there. New recordings in the folder use them from the start. It worked with computer voices, see the [results](#results). Are they right now, and is nothing changed that was right before?
 - [ ] **Everything else** is the same code as on Windows: questions across recordings, renaming, continuing a recording, and the bin. One quick look is enough.
 
@@ -292,14 +292,13 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 
 ### This version
 
-27 December 2026, with [folders, notes, voices and meetings](FOLDERS.md). Everything with made-up content, computer voices, and silence as the microphone.
+27 December 2026, with [folders, notes and voices](FOLDERS.md). The dates for a calendar, which come from the chat app since 30 December, have not been tried on a Mac. Everything with made-up content, computer voices, and silence as the microphone.
 
 | What | Result |
 |---|---|
 | **Automatic checks** | `scripts/check.sh` and `scripts/check-mac.sh` pass. Of 288 tests, two did not run, because one needs Node and the other a sound file |
 | **Buttons in the installed app**, pressed by a program | A folder with a professor and a group, a recording in it, a note, taps on names. The recording is called like the folder, the note is at the second where it was begun, and the transcript comes by itself, while a summary does not. A new name for the folder reached all its recordings, and a new name for a person all transcripts. After a voice was forgotten, Glaud asked again who that is |
 | **Two classes** of 91 and 59 seconds with four voices, imported into the folder | 8 seconds for the text and the speakers of both. 0.8% and 1.7% of the words are wrong, and every sentence but one stray word went to the right person. After one tap for each name in the first class, the second had all four by itself |
-| **The meetings in them** | Wednesday at four was agreed, and is offered as "Meeting on Wed 30 Dec, 16:00". In the other class nobody settled on a date, and the card says so. In Chrome, the link opens Google Calendar with the title, the day, the hour, the time zone and the notes, also for a whole day and without a day. **Nothing was saved there** |
 | **Their summaries**, with Qwen3.5 9B | 46 seconds and about a minute. Who suggested what, the agreement and the task from the note are right, and the open meeting is not listed as agreed |
 | **A lecture of 29 minutes** by one voice | One speaker, up close and from far away, 34 dB quieter with echo and noise. 1.4% and 2.4% of the words are wrong. Finding the speakers took 46 seconds, as long as before |
 | **Older versions as the other device** | Two programs on this Mac, connected with each other: every recording, picture and transcript arrived in every combination |

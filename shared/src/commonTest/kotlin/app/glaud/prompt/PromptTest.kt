@@ -13,6 +13,8 @@ import app.glaud.data.Segment
 import app.glaud.data.Speaker
 import app.glaud.data.Talking
 import app.glaud.data.Transcript
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -80,6 +82,25 @@ class PromptTest {
     fun saysWhichClassItIs() {
         assertContains(buildSummaryPrompt(recording.copy(title = "Photosynthesis", folder = Folder("Biology 101")), "Hello"), "Title: Photosynthesis (Biology 101)\n")
         assertContains(buildSummaryPrompt(recording.copy(title = "Biology 101 meeting", folder = Folder("Biology 101")), "Hello"), "Title: Biology 101 meeting\n")
+    }
+
+    @Test
+    fun onlyAChatAppIsAskedAboutTheCalendar() {
+        val tuesday = LocalDateTime.of(2026, 9, 1, 9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val biology = recording.copy(createdAtMs = tuesday, folder = Folder("Biology 101", group = "3"))
+        for (prompt in listOf(buildSummaryPrompt(biology, "How about Friday?", forChat = true), buildAudioPrompt(biology))) {
+            assertContains(prompt, "\n## For my calendar\n(every date that is settled")
+            assertContains(prompt, "Add nothing before I say yes)\n\nRules:\n")
+            assertContains(prompt, "Call a meeting of my group \"Group 3, Biology 101\".")
+            assertContains(prompt, "began on Tuesday 1 September at 09:00, and the days after that are Wednesday 2 September, Thursday 3 September, Friday 4 September, ")
+            assertContains(prompt, ", Monday 7 September and Tuesday 8 September.")
+        }
+        assertFalse("calendar" in buildSummaryPrompt(biology, "How about Friday?"), "a local model cannot reach one")
+
+        val imported = buildSummaryPrompt(biology.copy(imported = true, folder = null), "How about Friday?", forChat = true)
+        assertContains(imported, "\nImported: Tuesday 1 September 2026\n")
+        assertContains(imported, "I do not know on which day this was recorded")
+        for (word in listOf("Recorded:", "began on", "Wednesday 2", "my group")) assertFalse(word in imported, word)
     }
 
     @Test

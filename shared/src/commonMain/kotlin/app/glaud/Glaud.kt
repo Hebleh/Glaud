@@ -3,15 +3,12 @@ package app.glaud
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.PcmSink
 import app.glaud.audio.Player
-import app.glaud.calendar.Appointment
-import app.glaud.calendar.findAppointments
 import app.glaud.data.Folder
 import app.glaud.data.ME
 import app.glaud.data.Mark
 import app.glaud.data.Pairing
 import app.glaud.data.Person
 import app.glaud.data.Recording
-import app.glaud.data.RecordingKind
 import app.glaud.data.Talking
 import app.glaud.data.attempt
 import app.glaud.picture.PicturePlacer
@@ -33,16 +30,10 @@ import app.glaud.work.LocalModels
 import app.glaud.work.Processor
 import app.glaud.work.Step
 import java.io.File
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
-import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
@@ -129,31 +120,7 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     private val fromComputer = MutableSharedFlow<Finished>(extraBufferCapacity = 64)
 
     /** Transcripts and summaries as they get ready, here or on the paired computer. */
-    val finished: Flow<Finished>
-        get() = merge(processor.finished, fromComputer).map { done ->
-            Finished(done.recording, done.step, meetingsIn(done.recording.id).firstOrNull { it.agreed })
-        }.flowOn(Dispatchers.Default)
-
-    /**
-     * The meetings that people arranged in a recording, as long as they are ahead and the user has not dealt with them. The
-     * device that recorded them asks, so that nothing gets into a calendar twice. An imported recording does not say when
-     * "Friday" was. A mistake in here must not keep anybody from reading the transcript.
-     */
-    fun meetingsIn(id: String): List<Appointment> = runCatching {
-        val recording = library.get(id)?.takeIf { !it.imported && !it.received } ?: return emptyList()
-        val transcript = library.transcript(id) ?: return emptyList()
-        fun startOf(some: Recording) = LocalDateTime.ofInstant(some.createdAt, ZoneId.systemDefault())
-        val classes = library.items.value.map { it.recording }
-            .filter { it.kind == RecordingKind.Class && !it.imported && (it.id == id || recording.folder?.isCalled(it.folder?.name) == true) }
-        val now = LocalDateTime.now()
-        val isRecent = startOf(recording).isAfter(now.minusDays(7))
-        findAppointments(transcript, startOf(recording), classes.map(::startOf)).filter { found ->
-            (found.day?.atTime(found.time ?: LocalTime.MAX)?.isAfter(now) ?: isRecent) && recording.answeredMeetings.none { abs(it - found.atMs) < SAME_MOMENT_MS }
-        }
-    }.getOrDefault(emptyList())
-
-    /** The user has added this meeting to a calendar, or does not want it there. */
-    fun answerMeeting(id: String, meeting: Appointment) = library.update(id) { it.copy(answeredMeetings = it.answeredMeetings + meeting.atMs) }
+    val finished: Flow<Finished> get() = merge(processor.finished, fromComputer)
 
     fun sendToComputer(id: String) {
         library.update(id) { it.copy(sendToComputer = true, error = null) }
@@ -266,15 +233,12 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     fun exportPrompt(id: String, aboutPictures: String? = null): String? {
         val recording = library.get(id) ?: return null
         val transcript = library.transcript(id) ?: return null
-        return buildSummaryPrompt(recording, transcriptLines(transcript, recording).joinToString("\n"), aboutPictures)
+        return buildSummaryPrompt(recording, transcriptLines(transcript, recording).joinToString("\n"), aboutPictures, forChat = true)
     }
 
     companion object {
         /** Few enough that nobody notices while they use the device for something else, and that it stays cool. */
         const val SPEECH_THREADS = 2
-
-        /** Another transcript of the same recording has slightly different times. */
-        const val SAME_MOMENT_MS = 15_000L
 
         /** After this long without the computer, this device writes the transcript itself. */
         const val WAIT_FOR_COMPUTER_MS = 30 * 60_000L

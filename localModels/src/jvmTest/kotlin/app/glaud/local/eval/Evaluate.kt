@@ -34,7 +34,7 @@ fun main(args: Array<String>) {
     fun option(name: String) = options.lastOrNull { it.first == name }?.second
     val saved = File(args[0]).resolveSibling("recording.json").takeIf { it.exists() }?.readText()
     val recording = saved?.let { Library.JSON.decodeFromString(Recording.serializer(), it) }
-        ?: Recording("20260101-000000-eval", "Recording", RecordingKind.valueOf(option("kind") ?: "Class"), 0)
+        ?: Recording("20260101-000000-eval", "Recording", RecordingKind.valueOf(option("kind") ?: "Class"), createdAtMs = System.currentTimeMillis())
     runBlocking {
         Logged(open(::option), out).use { model ->
             val started = System.nanoTime()

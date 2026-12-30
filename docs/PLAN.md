@@ -38,7 +38,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | A recording on two devices | The one that made it can continue it. The other never replaces a longer version with a shorter one | Otherwise both could go on separately, and one would overwrite the other. |
 | Quiet voices | Up to 36 dB of boost before transcription. The saved audio is left as recorded | The original can always be processed again. |
 | Speech to text | Parakeet TDT 0.6B v3 int8 through sherpa-onnx, in chunks of 24 s at most, saved as it goes | On longer chunks the model dropped the opening words. After an interruption it carries on where it was. |
-| Speakers | Speech is cut at pauses, at the end of a sentence, and after 4 seconds at the latest, and each piece gets a voiceprint from WeSpeaker. Alike ones belong to the same person. Voices heard for under 20 s join the closest main speaker unless clearly different | That takes a tenth of the time of the usual way, which looks at every moment ten times with a second model, and it is nearly as good. Voiceprints let Glaud recognize people later. |
+| Speakers | Speech is cut at pauses, at the end of a sentence, and after 4 seconds at the latest, and each piece gets a voiceprint from WeSpeaker. Alike ones belong to the same person. Voices heard for under 20 s join the closest main speaker unless clearly different | That takes a tenth of the time of the usual way, which looks at every moment ten times with a second model, and it is as good. Voiceprints let Glaud recognize people later. |
 | Who is who | A name that was found by voice is looked up when a transcript is read. Only what the user said about a recording is saved in it. A tap on a name while that person talks is enough to learn a voice | A new or corrected name counts at once, also for older recordings, and nobody has to record a sample. [More](FOLDERS.md#who-is-speaking) |
 | Export | Phones hand the text, files or the sound straight to the chat app. Computers copy them and open its website | On a phone, the keyboard's paste button cut off long texts, and with them the instructions. The sound still works when transcription does not. Needs no API keys. |
 | What each chat app gets | A text file with the pictures next to it. The Gemini app gets one PDF with everything in place | Gemini drops every file but the pictures, without a word. What each app really does is in [PICTURES.md](PICTURES.md#what-each-chat-app-gets). |
@@ -69,7 +69,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Relay | A script in the user's own Google account, with files encrypted on the device | Free, no server to run, and school Wi-Fi does not block Google. See [RELAY.md](RELAY.md). |
 | If the computer stays away | The phone makes its own transcript after a while. The computer still gets its turn | There is always a transcript to work with. |
 | Processing | Pauses while recording | Recording always gets the device's full attention. |
-| In the background | Text and speakers take two threads, on every device, whether Glaud is open or not. Their priority is low, except on a Mac, [where Java cannot set one](#light-in-the-background). Summaries are written after a tap. A computer can also start them by itself, but that is off until somebody turns it on | It has to be light, or the phone gets warm, the battery does not last the day, and OxygenOS suggests to restrict Glaud. Rules for the charger, the battery and the temperature were tried and taken out again, because each one needed the next. |
+| In the background | Text and speakers take two threads, on every device, whether Glaud is open or not. Their priority is low on a phone, for one of the two on Windows, and [cannot be set on a Mac](#light-in-the-background). Summaries are written after a tap. A computer can also start them by itself, but that is off until somebody turns it on | It has to be light, or the phone gets warm, the battery does not last the day, and OxygenOS suggests to restrict Glaud. Rules for the charger, the battery and the temperature were tried and taken out again, because each one needed the next. |
 | Unfinished work | `transcript.partial` has the words so far. After a crash or a recording in between, it goes on from there. Speakers start over, because they take a minute or two | One file says what is unfinished. |
 
 ## Status
@@ -79,8 +79,8 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone nearly two hours in seven recordings, an hour of them in one go. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. **Never more than half an hour with the screen off yet, and the lighter version has only recorded for a minute at a time on it** |
 | Windows app | Recorded ten minutes as a class and ten as a meeting with a real microphone, to the second. In a minute of a meeting, every sample of the computer's own sound that could be traced was in place. Continues within 2 seconds when killed, and finishes the recording when Windows shuts down. `scripts/check-windows.py` checks most of it without a person. Recording in the tray takes about 1% of one processor core. **No real class or call yet** |
 | Mac app | An earlier version recorded nearly three hours with nothing missing, and an hour of a pretend call. This one passes all automatic checks, continues within 2 seconds when killed, and takes 3.5% of one processor core while it records. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
-| Transcripts and speakers | Work on Windows, on a Mac and on a real phone, where 20 minutes became text in a minute and a half. The new way to tell speakers apart works on Windows and on a Mac, and has not run on a real phone yet. Cutting at the end of a sentence has only been tried with computer voices |
-| Folders, notes, who is who, meetings for the calendar | Work on a Mac, in the installed app, with made-up classes and computer voices, up to the page of Google Calendar, where nothing was saved. **Not tried on Windows, on a phone or with real voices.** The app for the phone only compiles |
+| Transcripts and speakers | Work on Windows, on a Mac and on a real phone, where 20 minutes became text in a minute and a half. The new way to tell speakers apart works on Windows and on a Mac, and has not run on a real phone yet |
+| Folders, notes, who is who, meetings for the calendar | Work on a Mac and on Windows, with made-up classes and computer voices, up to the page of Google Calendar, where nothing was saved. **Not tried on a phone or with real voices.** The app for the phone only compiles |
 | Names and terms from a list | Work on a Mac, with computer voices. **Not tried on Windows, on a phone or with a real class** |
 | Pictures and names | Work on a real phone, on a Mac and on Windows, during a recording and afterwards |
 | Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On a page made for that, Chrome and Edge on Windows get every file byte for byte, and so do Chrome and the engine of Safari on a Mac. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
@@ -102,9 +102,20 @@ Taken on the Windows PC at the lowest priority, with other work running, so an i
 
 About half of the lecture "errors" are repeats and false starts that the captions leave out. The rest are mostly rare technical words, such as "exergonic" heard as "hexagonic". Summaries often correct these, and search looks for similar spellings. Misheard names stay wrong without [a list](#names-and-terms): "Cima" became "SEMA" in a summary. In meetings, most errors are words lost when people talk over each other.
 
-**Speakers:** in three meetings of 17 to 36 minutes with four people each, 76% of the words are credited to the right person (85% in the best, 67% in the worst). The usual way, which Glaud had until 25 December, reached 79% and took over ten times as long. An hour of a recording now takes about a minute on this PC. Glaud finds six or seven people in these meetings, but the extra ones say little. In the lecture it finds the professor and one more voice.
+**Speakers:** in four real meetings with four people each, about 80% of the words are credited to the right person:
 
-**These three meetings have to be measured again.** Since 26 December, speech is also cut at the end of a sentence, because people often answer without a pause. In made-up talks between four computer voices, that raised the words with the right person from about 82% to 99% and more, see [FOLDERS.md](FOLDERS.md#who-is-speaking). A lecture of 29 minutes still has one speaker, up close and from far away, and finding the speakers takes as long as before. Real meetings may behave differently.
+| | Until 25 December, the usual way | 25 December, a tenth of the time | Now, also cut at the end of a sentence |
+|---|---|---|---|
+| ES2004a, 17 minutes | 79.5% | 76.6% | 78.5% |
+| TS3003a, 25 minutes | 85.5% | 84.9% | 85.5% |
+| EN2002a, 36 minutes | 72.1% | 67.5% | 73.2% |
+| **Average** | **79.0%** | **76.3%** | **79.1%** |
+| IS1009a, 14 minutes, never used to tune anything | | 77.8% | 81.5% |
+
+- Glaud finds five or six people in these meetings, but the extra ones say little. In the lecture it finds the professor and one more voice.
+- An hour of a recording takes about a minute on this PC.
+- **People often answer without a pause**, so speech is also cut at the end of a sentence. In made-up talks between four computer voices, that raised the words with the right person from about 82% to 99% and more, see [FOLDERS.md](FOLDERS.md#who-is-speaking).
+- **One person can start out as two voices**, which only turn out to be alike once there is more of both. So Glaud compares the voices with each other once more at the end. Without that, the person who did most of the talking in TS3003a became two, and the result fell to 72.5%.
 
 Summaries are covered in [localModels](../localModels/README.md).
 
@@ -151,7 +162,9 @@ Not measured yet: the speakers on a phone, and how long a battery really lasts.
 - It took 9.6 watts for less than 4 minutes, which is about 1% of the battery. The processor went from 45 to 66 °C, and macOS never reported heat.
 - Whatever draws the screen woke up as punctually as before. Only heavy calculations in other programs got slower: by 11% on one core, and by 21 to 34% on all eight.
 
-If it ever has to be lighter, this was tried. Asking macOS for a lower quality of service, with `pthread_set_qos_class_self_np`, works for the thread that calls the speech model, but the model starts a second one that keeps the usual priority. So it takes a single thread to be gentle: 4 watts, 8% slower for others at most, and nearly twice the time. On Windows, new threads get the usual priority as well, so there too, probably only one of the two has a low one. Nobody has looked yet.
+**A window that nobody sees costs nothing.** Compose, which draws the screens, goes on with that behind another app or a locked screen, whenever something on them changes. During a recording, that is every second. If the phone also has an accessibility service, such as Link to Windows, the main thread of Glaud worked nine times as much as without a window. Since 27 December, the screens only follow a value while someone can see them, and `StructureTest` makes sure of that.
+
+If it ever has to be lighter on a Mac, this was tried. Asking macOS for a lower quality of service, with `pthread_set_qos_class_self_np`, works for the thread that calls the speech model, but the model starts a second one that keeps the usual priority. So it takes a single thread to be gentle: 4 watts, 8% slower for others at most, and nearly twice the time. On Windows it is the same: one of the two threads has the lowest priority, and the one that the model starts has the usual one. That is one processor core at most, so nothing was added there either.
 
 ## Next
 
@@ -173,7 +186,7 @@ The exact state and all open steps are in [HANDOVER.md](HANDOVER.md). The big on
 - **Laptop lid.** Closing it stops the sound. The gap is noted in the transcript. A MacBook turns its own microphone off even when an external screen keeps it awake.
 - **Calls through loudspeakers.** The microphone hears the other side as well, slightly late. Headphones avoid this.
 - **Six-hour limit.** Android allows background processing for six hours a day. Unfinished work continues when the app is opened.
-- **A PC without a fast graphics card** gets the smaller summary model if the card reports less than 6 GB. Some chips inside a processor report shared memory instead and may get the larger one, which is slow there. Nobody has tried.
+- **A PC without a graphics card of its own**, or with one that has less than 6 GB, gets the smaller summary model. Nobody has tried it on such a computer yet.
 - **Speakers can be mixed up**, above all people who sound alike, sit far away or talk at the same time. Names from voices are a guess, and one tap corrects them.
 - **Meetings for the calendar are only noticed in English**, and only when people use the usual words. About one in ten is missed.
 - **Folders, voices and notes on two devices** have a few limits, see [FOLDERS.md](FOLDERS.md#on-two-devices).

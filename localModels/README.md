@@ -59,8 +59,8 @@ Selection is automatic via `LocalModel.choose` in `LocalModel.kt` and `LlamaServ
 
 What runs where:
 
-- **Android (Snapdragon build):** probes `llama-server --list-devices` (setting `LD_LIBRARY_PATH` system-first with `/system/lib64:/vendor/lib64` and `ADSP_LIBRARY_PATH` so vendor `libc++` does not shadow system `libc++`). Runs `HTP0 -ngl 99 --fit off` → `GPUOpenCL -ngl 99 --fit off` → `--device none`. `--fit off` is required because `llama-server` enables `--fit` by default, and `HTP0` reports `0 MiB` free memory.
-- **Desktop:** uses the default GPU, falling back to `--device none` if it fails or crashes.
+- **Android (Snapdragon build):** probes `llama-server -v --list-devices` (setting `LD_LIBRARY_PATH` system-first with `/system/lib64:/vendor/lib64` and `ADSP_LIBRARY_PATH` so vendor `libc++` does not shadow system `libc++`). Runs `HTP0 -ngl 99 --fit off` → `GPUOpenCL -ngl 99 --fit off` → `--device none`. `--fit off` is required because `llama-server` enables `--fit` by default, and `HTP0` reports `0 MiB` free memory.
+- **Desktop:** uses the default GPU, falling back to `--device none` if it fails or crashes. A graphics chip inside the processor reports the memory of the whole computer, so by that number it would get the large model, which is far too slow there. With `-v`, the engine also says `uma: 1` for such a chip, and Glaud then takes the small model.
 - **Own server:** LM Studio, Ollama, llama.cpp or vLLM on ports `1234`, `11434`, `8080`, `8000` (or any OpenAI-compatible API address).
 
 `Summarizer.kt` keeps `buildSummaryPrompt` for the summary call (preserving the shared transcript prefix so call #2 reuses the KV cache), promotes stray H1 headings (`# `) to H2 (`## `) outside code blocks, leaves out tasks that were done during the meeting, removes duplicates, and converts LaTeX math to plain symbols via `Formulas.kt`. When in doubt it keeps a task, because losing one is the worst mistake a summary can make.
@@ -69,9 +69,27 @@ What runs where:
 
 ## Results
 
-**All scores below are from before 26 December 2026.** Since then, the instructions also ask for the user's notes, for group discussions, and to keep dates that people agreed on apart from those that they only suggested. The three recordings have to be scored again, see [what to try next](#what-to-try-next).
+### With the instructions of today
 
-Only made-up recordings were tried with the new instructions, on a MacBook Air M3 with Qwen3.5 9B, while other programs came first:
+Since 26 December 2026, the instructions also ask for the user's notes, for group discussions, and to keep dates that people agreed on apart from those that they only suggested. On 27 December, the three public recordings were scored again on the PC, with `llama.cpp` `b13712` on the RTX 3090. No summary had a wrong fact:
+
+| Model | Biology class (20) | Economics class (19) | Meeting (14) | Mean | Before |
+|---|---|---|---|---:|---:|
+| **Qwen3.5 9B, Q4_0** | 17.6 in nine runs | 17.2 in six | 13.5 in four | **48.3 / 53 (91%)** | 46.3 |
+| **Qwen3.5 4B, Q4_0** | 17.2 in six | 14.7 in six | 12.8 in four | **44.6 / 53 (84%)** | 45.0 |
+
+**The question about the tasks** comes first, and its answer goes into the summary as it is, so every word of it counts. Each wording was tried 24 times with each model, on the public recordings and on made-up talks in which a date is changed or left open. These are the tasks and dates that were found, and the wrong ones:
+
+| Wording | Qwen3.5 9B | Qwen3.5 4B |
+|---|---|---|
+| Class, until 26 December | 231, and 43 wrong | 167, and 47 wrong |
+| **Class, now** | **248, and 15 wrong** | **215, and 39 wrong** |
+| **Meeting, until 26 December and now again** | **157, none wrong** | **122, and 5 wrong** |
+| Meeting, with the words for a class | 153, none wrong | 96, and 2 wrong |
+
+Five more wordings for a class were worse with one of the two models. The smaller one lost something with the new words: it no longer finds "problem set due at three" in the biology class, which it did in 10 of 24 tries.
+
+Before that, made-up recordings were tried on a MacBook Air M3 with Qwen3.5 9B, while other programs came first:
 
 | Recording | Time | What came out |
 |---|---|---|
@@ -80,9 +98,7 @@ Only made-up recordings were tried with the new instructions, on a MacBook Air M
 | The discussion alone, as a meeting | 58 s | The same as in the class, and the date that somebody refused is not listed as agreed |
 | Two classes of 59 and 91 seconds, transcribed from computer voices | 46 s and 1 minute | The same. In the shorter one nobody settled on a date, and the summary says so |
 
-The smaller model has not been tried.
-
-### Phase 2 — Verified via `:localModels:evaluate` (current code)
+### Phase 2 — Verified via `:localModels:evaluate`, before 26 December
 
 Three public recordings (MIT 7.016 F18 lecture 5, MIT 14.01 F18 lecture 11, AMI ES2004a meeting), three runs each with the app's own `Summarizer` and `Formulas` code on `llama.cpp` `b13712` (idle RTX 3090, `Vulkan1`, `-fa on -ctk q8_0 -ctv q8_0`, 0 anti-fact mistakes on both models):
 
@@ -231,7 +247,7 @@ It is not used as the default because `Qwen3.5 9B` (5.4 GB) comes within ~1% of 
 
 ## What to try next
 
-1. **Score the three public recordings again** with the new instructions, on the PC that has them, with both models and three runs each. Nothing may be worse than below **Phase 2**.
+1. **Try it on a computer with only a graphics chip inside the processor.** It should get the small model. That rests on the source of the engine and on a made-up report, because no such computer was at hand.
 2. **Test `GPUOpenCL` fallback on a non-Hexagon phone** (or an Android device where the FastRPC HAL is restricted).
 3. **Optional desktop/Mac-only tier evaluation:** consider Gemma 4 26B-A4B `UD-IQ2_XXS` (fast MoE, tight on 16 GB) or Qwen3.8 27B `UD-IQ2_XS` (90.6% quality once Vulkan/Metal speed improves).
 4. **Optional overnight MoE mode** (BigMoeOnEdge) only if users ask for a plugged-in, >20 GB tier.
@@ -268,7 +284,7 @@ Any GGUF file works, without changing the app. Make a transcript once, then summ
 .\gradlew.bat :localModels:evaluate --args="C:/audio/out/transcript.json C:/audio/new facts=C:/audio/facts.txt model=C:/models/new.gguf"
 ```
 
-If the `recording.json` is next to the transcript, its marks, gaps and pictures count as well. Add `device=none` to leave out the graphics card, or `request={...}` for other settings. The rest is at the top of `Evaluate.kt`. The recordings behind the results are named in the files in `src/jvmTest/facts`. Run each at least three times, then read the summaries.
+If the `recording.json` is next to the transcript, its marks, gaps and pictures count as well. Without one, the model is told that the recording is from today. Add `device=none` to leave out the graphics card, or `request={...}` for other settings. The rest is at the top of `Evaluate.kt`. The recordings behind the results are named in the files in `src/jvmTest/facts`. Run each at least three times, then read the summaries.
 
 To switch, change `LocalModel.kt`: address with a fixed commit, exact size, SHA-256 and settings. Give the file a new name, and Glaud deletes the old one from people's devices. Then run the tests.
 

@@ -47,7 +47,7 @@ The summary learns who the professor is, who is in your group and who made the r
 - Names found by voice are looked up whenever a transcript is read. Only what you said about this very recording is saved in it.
 - A tap counts for whoever did most of the talking between 3 seconds before it and 1 second after it. If several did, it counts for nobody.
 
-**Measured, with computer voices only.** A lecture of 29 minutes keeps a single speaker, up close and from far away. In four made-up talks between four voices each, 99 to 100% of the words went to the right person up close. From far away it was as good in three of them, and 84% in one, where two people became one. A single tap for each name was enough, and every voice that had a name got it. Real voices are harder: in three real meetings, an earlier version reached 76%, see [PLAN.md](PLAN.md#measurements).
+**Measured.** With computer voices, a lecture of 29 minutes keeps a single speaker, up close and from far away. In four made-up talks between four voices each, 99 to 100% of the words went to the right person up close. From far away it was as good in three of them, and 84% in one, where two people became one. A single tap for each name was enough, and every voice that had a name got it. **Real voices are harder:** in four real meetings, about 80% of the words went to the right person, see [PLAN.md](PLAN.md#measurements). Whether a name is recognized again in the next recording has only been tried with computer voices.
 
 ## Group discussions
 

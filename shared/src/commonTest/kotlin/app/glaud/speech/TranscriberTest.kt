@@ -322,6 +322,9 @@ class TranscriberTest {
         assertEquals(whole, corrected(whole, "The Hagen Poiseuille.", "Hagen Poiseuille"), "skipped the rest of the sentence")
         assertEquals("a cat", corrected("a cat", "a Cima Cima Cima Cima Cima cat", "Cima"), "made something up")
         assertEquals("Professor Seema", corrected("Professor Seema", "Professor Cimarron", "Cima"), "part of a word")
+        val sentence = "We can see more of the cells if we use the better microscope tomorrow."
+        assertEquals(sentence, corrected(sentence, List(6) { "microtubule" }.joinToString(" "), "microtubule"), "wrote a term again and again")
+        assertEquals("this point is stable.", corrected("this point is stable.", "this photolysis glycolysis stroma", "photolysis", "glycolysis", "stroma"), "wrote several terms in a row")
         assertEquals(emptyList(), takeTerms(emptyList(), listOf(Word("Cima", 0, 300)), listOf("Cima")))
     }
 

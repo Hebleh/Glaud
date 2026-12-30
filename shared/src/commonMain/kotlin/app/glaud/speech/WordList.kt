@@ -13,7 +13,10 @@ internal class WordList private constructor(
     val pieces: File,
 ) {
     companion object {
-        /** Tested from 3 to 8. More does not find more of them, it only makes the model skip more of the rest. */
+        /**
+         * More finds a few more of them, but also puts them where nobody said them. In 81 minutes of real recordings that
+         * happened twice with 3 and nine times with 4. With 5, a whole sentence turned into nothing but terms.
+         */
         const val STRENGTH = 3f
 
         /** How many ways to go on with a sentence are followed at the same time. */
@@ -38,19 +41,21 @@ internal class WordList private constructor(
 
 /**
  * Takes the [terms] over from a [second] look at the same sound, and nothing else. Listening for them makes the model
- * skip or garble other words now and then, so wherever it has none of them to offer, the [first] text stays as it is.
+ * skip or garble other words now and then, or write one of them again and again. So the [first] text stays as it is,
+ * except where the second one has exactly one of the terms instead.
  */
 internal fun takeTerms(first: List<Word>, second: List<Word>, terms: List<String>): List<Word> {
-    val wanted = terms.map(::lettersOf).filter { it.isNotEmpty() }
+    val wanted = terms.map(::lettersOf).toSet()
     val result = ArrayList<Word>()
     var a = 0
     var b = 0
     for ((i, j) in inBoth(first.map { lettersOf(it.text) }, second.map { lettersOf(it.text) }) + (first.size to second.size)) {
         val old = first.subList(a, i)
         val new = second.subList(b, j)
-        val length = old.sumOf { lettersOf(it.text).length }
-        val isAlike = new.sumOf { lettersOf(it.text).length } in (length + 1) / 2..length * 2 // otherwise something was skipped or made up
-        if (old.isNotEmpty() && isAlike && wanted.any { new.contains(it) && !old.contains(it) }) {
+        val before = lettersOf(old.joinToString("") { it.text })
+        val after = lettersOf(new.joinToString("") { it.text })
+        val isAlike = after.length in (before.length + 1) / 2..before.length * 2 // otherwise something was skipped or made up
+        if (after != before && after in wanted && isAlike) {
             val time = old.first().startMs..old.last().endMs
             result += new.map { Word(it.text, it.startMs.coerceIn(time), it.endMs.coerceIn(time)) }
         } else {
@@ -64,14 +69,6 @@ internal fun takeTerms(first: List<Word>, second: List<Word>, terms: List<String
 }
 
 private fun lettersOf(text: String) = text.lowercase().filter(Char::isLetterOrDigit)
-
-/** Whether a [term] comes up as whole words, however they are joined. */
-private fun List<Word>.contains(term: String) = indices.any { start ->
-    var letters = ""
-    var next = start
-    while (next < size && letters.length < term.length) letters += lettersOf(this[next++].text)
-    letters == term
-}
 
 /** The words that both have, as pairs of positions, when as few words as possible are replaced, added or left out in between. */
 private fun inBoth(a: List<String>, b: List<String>): List<Pair<Int, Int>> {

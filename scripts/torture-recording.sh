@@ -36,6 +36,16 @@ grows() {
     done
     fail "$1 (stuck at ${now:-nothing} bytes)"
 }
+# soon <seconds> <command>: whether it succeeds within that time, because a busy computer is slow
+soon() {
+    for _ in $(seq "$1"); do
+        "${@:2}" && return
+        sleep 1
+    done
+    return 1
+}
+finished() { info=$(phone cat "$FILES/recordings/$ID/recording.json" | tr -d '\n ') && [[ $info == *'"durationMs"'* ]]; }
+copied() { [ "$(phone stat -c %s "/sdcard/Recordings/Glaud/$ID.ogg")" = "$(size)" ]; }
 alerted() {
     for _ in $(seq "$2"); do
         if alerts | grep -q "$1"; then pass "warned: $1"; return; fi
@@ -99,11 +109,10 @@ phone am start -n app.glaud/.StartRecordingActivity -a fix --es continue "$ID" >
 grows "carries on after the tap" 10
 
 echo "Stopped"
-send stop; sleep 4
-info=$(phone cat "$FILES/recordings/$ID/recording.json" | tr -d '\n ')
-echo "$info" | grep -q '"durationMs"' && pass "saved as one recording" || fail "not completed: $info"
+send stop
+soon 20 finished && pass "saved as one recording" || fail "not completed: $info"
 [ "$(phone ls $FILES/recordings | wc -l)" -eq 1 ] && pass "nothing left behind" || fail "extra recordings"
-[ "$(phone stat -c %s "/sdcard/Recordings/Glaud/$ID.ogg")" = "$(size)" ] && pass "safety copy is complete" || fail "safety copy differs"
+soon 10 copied && pass "safety copy is complete" || fail "safety copy differs"
 echo "$info" | grep -o '"gaps":.*\]' | sed 's/^/  /'
 
 [ $failures -eq 0 ] && echo "All good" || { echo "$failures failed"; exit 1; }

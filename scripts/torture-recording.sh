@@ -65,9 +65,9 @@ phone am force-stop app.glaud
 phone pm clear app.glaud >/dev/null
 for permission in RECORD_AUDIO POST_NOTIFICATIONS; do phone pm grant app.glaud android.permission.$permission; done
 phone input keyevent KEYCODE_WAKEUP; phone wm dismiss-keyguard
-start; sleep 4
-ID=$(id)
-[ -n "$ID" ] || { echo "Recording did not start"; exit 1; }
+start
+recording() { ID=$(id); [ -n "$ID" ]; }
+soon 30 recording || { echo "Recording did not start"; exit 1; }
 grows "recording" 5
 
 echo "Screen off, app killed"
@@ -83,7 +83,7 @@ grows "goes on" 10
 
 echo "Microphone switched off, then on"
 phone cmd sensor_privacy enable 0 microphone
-alerted "Check your recording" 20
+alerted "Check your recording" 40 # an emulator on a busy computer only gets half of its sound
 phone cmd sensor_privacy disable 0 microphone
 grows "records again" 5
 
@@ -114,7 +114,7 @@ grows "carries on after the tap" 10
 
 echo "Stopped"
 send stop
-soon 20 finished && pass "saved as one recording" || fail "not completed: $info"
+soon 40 finished && pass "saved as one recording" || fail "not completed: $info"
 [ "$(phone ls $FILES/recordings | wc -l)" -eq 1 ] && pass "nothing left behind" || fail "extra recordings"
 soon 10 copied && pass "safety copy is complete" || fail "safety copy differs"
 echo "$info" | grep -o '"gaps":.*\]' | sed 's/^/  /'

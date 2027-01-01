@@ -3,7 +3,7 @@
     python scripts/check-windows.py                      all of it, after building the app and running the tests
     python scripts/check-windows.py recording pictures   only these parts, with the app as it was last built
 
-The parts are recording (it is killed, opened twice, and Windows shuts down), pictures (pasted, dropped, and from files),
+The parts are recording (it is killed, opened twice, its window is closed, and Windows shuts down), pictures (pasted, dropped, and from files),
 chats (what Chrome and Edge get when files are handed over) and files (importing audio and saving notes).
 
 All of that happens on a hidden desktop with a clipboard of its own, so you can go on working. It records silence into
@@ -386,6 +386,26 @@ def recording(glaud: Glaud):
         glaud.desktop.inside("close")
         return until(lambda: not glaud.is_open(), "the window to close")
 
+    def shown() -> int:
+        """The time in the window, in seconds."""
+        return next(int(time_[1]) * 60 + int(time_[2]) for line in glaud.do("says") if (time_ := re.fullmatch(r"(\d+):(\d\d)", line)))
+
+    def goes_on():
+        """Nothing in a closed window moves. Once it is open again, everything has to."""
+        before, began = shown(), time.monotonic()
+        closes()
+        time.sleep(4)
+        (glaud.home / ".show").touch()
+        until(glaud.is_open, "the window")
+        seen = []
+        while time.monotonic() - began < 12:
+            seen.append((shown(), before + time.monotonic() - began))
+        late = [f"{has} instead of {should:.1f}" for has, should in seen if not -2.5 < has - should < 1.5]
+        every_second = set(range(seen[0][0], seen[-1][0] + 1)) == {has for has, _ in seen}
+        if late or not every_second:
+            raise AssertionError(f"{late or [has for has, _ in seen]}")
+        return True
+
     def shuts_down():
         glaud.desktop.inside("shut down")
         return until(lambda: not glaud.program.running("Glaud.exe"), "the end", 15)
@@ -393,9 +413,12 @@ def recording(glaud: Glaud):
     glaud.program = glaud.launch()
     if not check("continues a recording that was cut off", lambda: grows(30)):
         return
+    check("shows that to whoever opened it", lambda: until(glaud.is_open, "the window", 30))
+    check("goes on in its window after that was closed", goes_on)
     first = glaud.program.running("Glaud.exe")
     glaud.program.crash("Glaud.exe")
     check("starts again after a crash, and goes on", lambda: until(lambda: glaud.program.running("Glaud.exe") - first, "a new Glaud") and grows(20))
+    check("but without a window, because nobody opened it", lambda: not any(glaud.is_open() for _ in range(3)))
     running = glaud.program.running("Glaud.exe")
     with contextlib.closing(glaud.launch()) as second:
         check("opening it twice leaves only one", lambda: until(lambda: not second.running(), "the second one to end", 20) and glaud.program.running("Glaud.exe") == running and grows(10))

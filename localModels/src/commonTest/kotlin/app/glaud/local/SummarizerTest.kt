@@ -85,6 +85,7 @@ class SummarizerTest {
             "- [ ] Сдать лабораторную до пятницы (12:30)", "- [ ] Прочитать седьмую главу (48:10)", "- [ ] Διαβάστε το κεφάλαιο επτά",
             "- [ ] Présenter le budget", "- [ ] Presenter une idée", // almost the same, but not quite
             "- [ ] Anna: show the prototype (during the next meeting)", "- [ ] Send the slides (not assigned)",
+            "- [ ] No formula sheet will be given in the exam (01:35)", "- [ ] No proofs discussed today will be in the exam", // hints that begin like "No homework was given"
         )
         assertEquals(tasks, Summarizer.tasksIn(tasks.joinToString("\n")))
     }

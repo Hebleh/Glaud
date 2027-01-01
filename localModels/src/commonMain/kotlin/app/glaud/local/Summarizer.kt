@@ -79,8 +79,8 @@ class Summarizer(private val model: LanguageModel) {
             .filterNot { NOTHING.matches(it.removePrefix("- [ ] ")) || DONE.containsMatchIn(it) }
             .distinctBy { task -> task.replace(TIME, "").lowercase().filter(Char::isLetterOrDigit) } // the same one, mentioned again later
 
-        /** How models say that there is nothing to list, although they were asked not to list that. */
-        private val NOTHING = Regex("\\W*(?:none|nothing|n/a|no (?:\\w+ ){0,8}(?:mentioned|assigned|given|stated|discussed)\\b.*)\\W*", RegexOption.IGNORE_CASE)
+        /** How models say that there is nothing to list, although they were asked not to list that. What "will" be is a hint about an exam. */
+        private val NOTHING = Regex("\\W*(?:none|nothing|n/a|no (?!.*\\bwill\\b)(?:\\w+ ){0,8}(?:mentioned|assigned|given|stated|discussed)\\b.*)\\W*", RegexOption.IGNORE_CASE)
 
         /** What was done in this meeting is no task any more. A next meeting still is one, so this has to be exact. */
         private val DONE = Regex("\\(during (?:the|this|the first|the current) meeting\\)", RegexOption.IGNORE_CASE)

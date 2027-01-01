@@ -2,6 +2,7 @@ import java.awt.*;
 import java.awt.datatransfer.*;
 import java.awt.dnd.*;
 import java.awt.event.*;
+import java.awt.image.BufferedImage;
 import java.io.*;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;
@@ -10,6 +11,7 @@ import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
 import javax.accessibility.*;
+import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 
 /**
@@ -27,6 +29,8 @@ import javax.swing.SwingUtilities;
  *   nobrowser      from now on, only note which page would have been opened
  *   close          the window, as its red button does. An empty file called .show in Glaud's folder opens it again
  *   tray           what the icon in the menu bar or the tray says, also while the window is closed
+ *   menu <text>    chooses the item with this text in the menu of that icon. Without a text, it lists them
+ *   icon <file>    saves what that icon looks like as a PNG
  */
 public class Driver {
     private static PrintStream log;
@@ -59,8 +63,8 @@ public class Driver {
     }
 
     private static void act(String command, String text) throws Exception {
-        if (command.equals("tray")) {
-            log.println("  " + SystemTray.getSystemTray().getTrayIcons()[0].getToolTip());
+        if (Set.of("tray", "menu", "icon").contains(command)) {
+            icon(command, text, SystemTray.getSystemTray().getTrayIcons()[0]);
             log.println("done");
             return;
         }
@@ -112,6 +116,32 @@ public class Driver {
             default -> throw new IllegalArgumentException("Unknown command");
         }
         log.println("done");
+    }
+
+    private static void icon(String command, String text, TrayIcon icon) throws Exception {
+        PopupMenu menu = icon.getPopupMenu();
+        switch (command) {
+            case "tray" -> log.println("  " + icon.getToolTip());
+            case "icon" -> {
+                BufferedImage picture = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D pen = picture.createGraphics();
+                pen.drawImage(icon.getImage(), 0, 0, 128, 128, null);
+                pen.dispose();
+                ImageIO.write(picture, "png", new File(text));
+            }
+            case "menu" -> {
+                boolean found = false;
+                for (int i = 0; i < menu.getItemCount(); i++) {
+                    MenuItem item = menu.getItem(i);
+                    if (text.isEmpty()) log.println("  " + item.getLabel() + (item.isEnabled() ? "" : " (off)"));
+                    if (text.isEmpty() || found || !item.isEnabled() || !item.getLabel().contains(text)) continue;
+                    found = true;
+                    ActionEvent event = new ActionEvent(item, ActionEvent.ACTION_PERFORMED, item.getActionCommand());
+                    SwingUtilities.invokeAndWait(() -> { for (ActionListener listener : item.getActionListeners()) listener.actionPerformed(event); });
+                }
+                if (!found && !text.isEmpty()) throw new IllegalStateException("Nothing in the menu says " + text);
+            }
+        }
     }
 
     private static void collect(Component component, List<Component> into) {

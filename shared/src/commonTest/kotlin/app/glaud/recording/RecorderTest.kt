@@ -17,6 +17,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
@@ -81,5 +82,20 @@ class RecorderTest {
         runBlocking { withTimeout(30_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_000 } } }
         recorder.stop()
         assertTrue(restarted.get(id)!!.durationMs!! >= 1_000)
+    }
+
+    /** The notification of a phone counts on from the first time it gets. With 0:00, it would look as if everything before was lost. */
+    @Test
+    fun aContinuedRecordingBeginsWithTheTimeItAlreadyHas() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        library.setActive(id)
+        OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(16_000 * 3)) }
+        val recorder = Recorder(Library(root), scope) {}
+        var begins: Pair<Long, Long>? = null
+        scope.launch(Dispatchers.Unconfined) { begins = recorder.live.first { it != null }!!.elapsedMs to recorder.positionMs }
+        recorder.resume(id) { SilentSource() }
+        recorder.stop()
+        assertEquals(3_000L to 3_000L, begins)
     }
 }

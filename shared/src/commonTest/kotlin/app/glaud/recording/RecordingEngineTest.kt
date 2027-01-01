@@ -91,13 +91,13 @@ class RecordingEngineTest {
     }
 
     private fun engine(
-        outcome: Outcome, vararg sources: PcmSource, freeSpace: () -> Unit = {}, append: Boolean = false, writer: ((File) -> OggOpusWriter)? = null,
+        outcome: Outcome, vararg sources: PcmSource, freeSpace: () -> Unit = {}, continuesAtMs: Long? = null, writer: ((File) -> OggOpusWriter)? = null,
         onGap: (Gap) -> Unit = {},
     ): RecordingEngine {
         val rest = ArrayDeque(sources.drop(1))
         return RecordingEngine(
-            "test", file, sources[0], { rest.removeFirstOrNull() ?: throw IOException("still unplugged") }, freeSpace, append,
-            writer ?: { if (append) OggOpusWriter.append(it) else OggOpusWriter(it) }, quick, onGap,
+            "test", file, sources[0], { rest.removeFirstOrNull() ?: throw IOException("still unplugged") }, freeSpace, continuesAtMs,
+            writer ?: { if (continuesAtMs != null) OggOpusWriter.append(it) else OggOpusWriter(it) }, quick, onGap,
         ) { ms, error -> outcome.durationMs = ms; outcome.error = error; outcome.done.countDown() }
     }
 
@@ -341,7 +341,7 @@ class RecordingEngineTest {
         assertTrue(kept in 3_900..5_000)
         repeat(2) { // the first time after a crash, the second after a normal stop
             val outcome = Outcome()
-            engine(outcome, Tone(20), append = true).start()
+            engine(outcome, Tone(20), continuesAtMs = OggOpusReader.durationMs(file)).start()
             outcome.await()
             assertTrue(outcome.durationMs - kept - 2_000 * (it + 1) in 0..100 * (it + 1), "got ${outcome.durationMs} after $kept")
             assertEquals(outcome.durationMs, OggOpusReader.durationMs(file))

@@ -56,8 +56,9 @@ class RecordingEngine(
     source: PcmSource,
     private val reopen: () -> PcmSource,
     private val freeSpace: () -> Unit = {},
-    private val append: Boolean = false,
-    private val openWriter: (File) -> OggOpusWriter = { if (append) OggOpusWriter.append(it) else OggOpusWriter(it) },
+    /** How long the recording already is that this goes on with, or null for a new one. */
+    continuesAtMs: Long? = null,
+    private val openWriter: (File) -> OggOpusWriter = { if (continuesAtMs != null) OggOpusWriter.append(it) else OggOpusWriter(it) },
     private val timing: Timing = Timing(),
     private val onGap: (Gap) -> Unit = {},
     private val onClock: (atMs: Long, timeMs: Long) -> Unit = { _, _ -> },
@@ -71,7 +72,7 @@ class RecordingEngine(
         val wallClock: () -> Long = System::currentTimeMillis,
     )
 
-    private val _state = MutableStateFlow(LiveRecording(id))
+    private val _state = MutableStateFlow(LiveRecording(id, elapsedMs = continuesAtMs ?: 0))
     val state: StateFlow<LiveRecording> = _state.asStateFlow()
 
     /** [lostMs] is how long nothing was heard before this block, and [timeMs] what the clock on the wall said when it began. */
@@ -88,7 +89,7 @@ class RecordingEngine(
     @Volatile private var stopping = false
     @Volatile private var storageFull = false
     /** How much there is so far, to the tenth of a second. */
-    @Volatile var savedMs = 0L
+    @Volatile var savedMs = continuesAtMs ?: 0
         private set
     private val thread = Thread(::run, "glaud-recorder").apply { priority = Thread.MAX_PRIORITY }
 

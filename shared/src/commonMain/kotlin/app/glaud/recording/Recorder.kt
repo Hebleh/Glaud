@@ -77,7 +77,7 @@ class Recorder(
         val id = recording.id
         val noteGap = { gap: Gap -> library.update(id) { it.copy(gaps = it.gaps + gap) } }
         val noteClock = { atMs: Long, timeMs: Long -> library.update(id) { it.copy(clock = it.clock + ClockPoint(atMs, timeMs)) } }
-        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, append = continuing != null, onGap = noteGap, onClock = noteClock, onLevel = { _level.value = it }) { duration, error ->
+        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, continuesAtMs = continuing?.let { it.durationMs ?: 0 }, onGap = noteGap, onClock = noteClock, onLevel = { _level.value = it }) { duration, error ->
             finished(id, duration, continuing, error)
         }
         this.engine = engine

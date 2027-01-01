@@ -211,6 +211,9 @@ class LlamaServer(private val program: File, private val threads: Int) {
         }
 
         private fun configureEnvironment(env: MutableMap<String, String>, program: File) {
+            // To report a crash it would copy itself, and stopping it in the middle of its work counts as one on Android. Such
+            // a copy can hang for good, and keeps all of the memory.
+            env["GGML_NO_BACKTRACE"] = "1"
             if (program.extension == "exe") {
                 // Not every PC has the Visual C++ runtime, but the Java runtime inside Glaud brings it along.
                 env["PATH"] = File(System.getProperty("java.home"), "bin").path + File.pathSeparator + env["PATH"].orEmpty()

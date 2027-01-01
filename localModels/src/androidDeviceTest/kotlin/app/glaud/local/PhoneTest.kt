@@ -1,6 +1,7 @@
 package app.glaud.local
 
 import android.content.Context
+import android.os.Process
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -8,8 +9,13 @@ import app.glaud.work.Answer
 import app.glaud.work.Device
 import app.glaud.work.LocalModels
 import java.io.File
+import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +47,40 @@ class PhoneTest {
         val hardware = LlamaServer.probeHardware(device)
         Log.i("GlaudTest", "probeHardware=$hardware, chosen=${LocalModel.choose(true, 16_000_000_000L, hardware).name}")
         assertTrue("probeHardware returned null", hardware != null)
+    }
+
+    /**
+     * A recording stops the engine in the middle of its work. It then has to be gone with all of its memory, every time.
+     * Needs `-e rounds 30` and a model of a few GB: a tiny one is gone too quickly for anything to go wrong.
+     */
+    @Test
+    fun leavesNothingBehind(): Unit = runBlocking {
+        val args = InstrumentationRegistry.getArguments()
+        val rounds = args.getString("rounds")?.toInt() ?: 0
+        assumeTrue("no rounds given", rounds > 0)
+        fun engines() = File("/proc").listFiles { process -> process.name.all(Char::isDigit) }.orEmpty().filter { process ->
+            runCatching { "llama-server" in File(process, "cmdline").readText() }.getOrDefault(false)
+        }
+        var left = 0
+        val times = List(rounds) {
+            val writing = CompletableDeferred<Unit>()
+            val work = launch(Dispatchers.Default) {
+                LlamaServer.packaged(device).open(File(args.getString("model")!!), LocalModel.phone, contextTokens = 4_096)
+                    .use { model -> model.generate("Tell a long story.", 1_000) { writing.complete(Unit) } }
+            }
+            writing.await()
+            delay(Random.nextLong(100))
+            val stopped = System.nanoTime()
+            work.cancelAndJoin()
+            while (engines().isNotEmpty() && System.nanoTime() - stopped < 1_500_000_000) delay(10)
+            for (engine in engines()) {
+                left++
+                Process.killProcess(engine.name.toInt())
+            }
+            (System.nanoTime() - stopped) / 1_000_000
+        }
+        Log.i("GlaudTest", "$left of $rounds left something behind. Gone after ${times.sorted()} ms")
+        assertEquals("times that an engine stayed behind", 0, left)
     }
 
     /** Needs `-e model /data/local/tmp/some.gguf`. Also reports the speed, which only a real phone can tell. */

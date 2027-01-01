@@ -86,6 +86,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `data/KnownVoice.kt` | A voice that has a name, and how the speakers of a transcript get theirs |
 | `data/Pairing.kt` | What is in a pairing code |
 | `data/Attempt.kt` | `attempt { }`, for what may fail without anyone needing to know |
+| `data/Storage.kt` | Puts a file onto the storage itself, so that it survives a dead battery. Macs need more than `sync` for that |
 
 | Sound | |
 |---|---|

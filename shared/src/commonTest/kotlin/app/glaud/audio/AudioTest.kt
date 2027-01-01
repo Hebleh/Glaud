@@ -1,5 +1,6 @@
 package app.glaud.audio
 
+import app.glaud.data.attempt
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
@@ -239,5 +240,17 @@ class AudioTest {
         val each = SAMPLE_RATE * 5
         OggOpusWriter(file).use { writer -> for (sound in sounds) writer.write(ShortArray(each, sound)) }
         assertEquals(each * sounds.size, readAll().size)
+    }
+
+    @Test
+    fun stoppingWhileItIsBeingSavedKeepsTheRest() {
+        OggOpusWriter(file).use { writer ->
+            writer.write(ShortArray(SAMPLE_RATE))
+            Thread.currentThread().interrupt() // which is how the thread that saves every few seconds ends
+            attempt(writer::sync)
+            assertTrue(Thread.interrupted())
+            writer.write(ShortArray(SAMPLE_RATE))
+        }
+        assertEquals(2_000, OggOpusReader.durationMs(file))
     }
 }

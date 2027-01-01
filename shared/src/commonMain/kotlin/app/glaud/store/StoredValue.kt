@@ -1,6 +1,7 @@
 package app.glaud.store
 
 import app.glaud.data.attempt
+import app.glaud.data.forceOntoStorage
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.FileSystemException
@@ -42,7 +43,7 @@ internal fun File.writeAtomically(content: ByteArray) {
     val temp = File(parentFile, "$name.tmp")
     FileOutputStream(temp).use {
         it.write(content)
-        it.fd.sync() // otherwise a dead battery can leave an empty file under the final name
+        temp.forceOntoStorage(it.fd) // otherwise a dead battery can leave an empty file under the final name
     }
     patiently { Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
 }

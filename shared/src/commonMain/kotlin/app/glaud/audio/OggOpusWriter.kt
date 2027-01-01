@@ -1,5 +1,6 @@
 package app.glaud.audio
 
+import app.glaud.data.forceOntoStorage
 import io.github.jaredmdobson.concentus.OpusApplication
 import io.github.jaredmdobson.concentus.OpusEncoder
 import java.io.Closeable
@@ -16,7 +17,7 @@ import kotlin.math.ceil
  * If the disk is full, [write] throws after taking the samples. Do not send them again: they are kept in memory and
  * saved by the next call that works.
  */
-class OggOpusWriter private constructor(private val output: RandomAccessFile, resume: Resume?) : Closeable {
+class OggOpusWriter private constructor(private val file: File?, private val output: RandomAccessFile, resume: Resume?) : Closeable {
     private class Resume(val end: Long, val serial: Int, val sequence: Int, val granule: Long)
 
     private var encoder = newEncoder()
@@ -38,7 +39,7 @@ class OggOpusWriter private constructor(private val output: RandomAccessFile, re
     var samplesWritten = (encodedSamples - preSkip / GRANULE_PER_SAMPLE).coerceAtLeast(0)
         private set
 
-    constructor(file: File) : this(RandomAccessFile(file, "rw").apply { setLength(0) }, null)
+    constructor(file: File) : this(file, RandomAccessFile(file, "rw").apply { setLength(0) }, null)
 
     init {
         if (resume == null) {
@@ -68,7 +69,7 @@ class OggOpusWriter private constructor(private val output: RandomAccessFile, re
     }
 
     /** Forces everything saved so far onto the storage itself, so that it also survives a dead battery. */
-    fun sync() = output.fd.sync()
+    fun sync() = file?.forceOntoStorage(output.fd) ?: Unit
 
     private fun encodeFrame() {
         val packet = try {
@@ -161,7 +162,7 @@ class OggOpusWriter private constructor(private val output: RandomAccessFile, re
 
     companion object {
         /** For tests that make the storage fail. */
-        internal fun over(output: RandomAccessFile) = OggOpusWriter(output, null)
+        internal fun over(output: RandomAccessFile) = OggOpusWriter(null, output, null)
 
         /** Who made the file, and where that is in it. */
         private const val VENDOR = "Glaud"
@@ -211,7 +212,7 @@ class OggOpusWriter private constructor(private val output: RandomAccessFile, re
                 output.write(buildPage(page.packets, granule, flags = 0, page.serial, page.sequence))
             }
             output.setLength(end)
-            return OggOpusWriter(output, Resume(end, page.serial, page.sequence + 1, granule))
+            return OggOpusWriter(file, output, Resume(end, page.serial, page.sequence + 1, granule))
         }
     }
 }

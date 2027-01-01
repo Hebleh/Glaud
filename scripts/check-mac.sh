@@ -10,7 +10,8 @@ set -u
 cd "$(dirname "$0")/.."
 
 APP=$PWD/desktopApp/build/compose/binaries/main/app/Glaud.app
-WORK=$(mktemp -d) || exit 1
+TEMP=$(mktemp -d) || exit 1
+WORK=$TEMP/glaud # a disk of its own, see survives_a_power_cut
 ID=20260101-120000-test
 AUDIO=$WORK/recordings/$ID/audio.opus
 OPTIONS="-Dglaud.home=$WORK -Dglaud.fakeMicrophone=1"
@@ -22,9 +23,9 @@ fail() { echo "  FAIL  $1"; failures=$((failures + 1)); }
 check() {
     local what=$1
     shift
-    if "$@" >"$WORK/output" 2>&1; then pass "$what"; else
+    if "$@" >"$TEMP/output" 2>&1; then pass "$what"; else
         fail "$what"
-        tail -5 "$WORK/output" | sed 's/^/        /'
+        tail -5 "$TEMP/output" | sed 's/^/        /'
         return 1
     fi
 }
@@ -43,6 +44,18 @@ grows() {
     done
     echo "stuck at $(size) bytes"
     return 1
+}
+# A copy of a disk only has what has really arrived on it. Without more than Java's sync, that is missing up to 25 seconds.
+survives_a_power_cut() {
+    local before saved
+    before=$(size)
+    sleep 6
+    cp "$TEMP/disk.dmg" "$TEMP/cut.dmg"
+    hdiutil attach -quiet -nobrowse -mountpoint "$TEMP/cut" "$TEMP/cut.dmg" || return 1
+    saved=$(wc -c <"$TEMP/cut/recordings/$ID/audio.opus")
+    hdiutil detach -quiet -force "$TEMP/cut"
+    echo "Six seconds ago it had $before bytes. Only $saved of them are on the disk."
+    [ "$saved" -ge "$before" ]
 }
 # -128 means that Glaud said no. Without macOS's permission to ask it, there is another number, and Glaud never knew.
 refused() { echo "$answer"; [[ $answer == *-128* ]]; }
@@ -65,7 +78,8 @@ clean_up() {
     rm -f "$WORK/active" # or else Glaud starts again
     app | xargs kill -9 2>/dev/null
     if [ -n "$old_options" ]; then launchctl setenv JAVA_TOOL_OPTIONS "$old_options"; else launchctl unsetenv JAVA_TOOL_OPTIONS; fi
-    rm -rf "$WORK"
+    hdiutil detach -quiet -force "$WORK" 2>/dev/null
+    rm -rf "$TEMP"
 }
 trap clean_up EXIT
 
@@ -83,6 +97,7 @@ check "the summary engine runs" "$(find "$APP" -name llama-server)" --version
 check "this Mac's sound can be captured" hears "$(find "$APP" -name glaud-capture)"
 
 echo "Recording silence"
+hdiutil create -quiet -size 100m -fs APFS -layout NONE "$TEMP/disk.dmg" && hdiutil attach -quiet -nobrowse -mountpoint "$WORK" "$TEMP/disk.dmg" || { echo "Could not create a disk for it"; exit 1; }
 mkdir -p "$(dirname "$AUDIO")"
 base64 --decode >"$AUDIO" <<'END' # one second
 T2dnUwACAAAAAAAAAAAs6raJAAAAAPjjzwUBE09wdXNIZWFkAQE4AYA+AAAAAABPZ2dTAAAAAAAAAAAAACzqtokBAAAAYoBsuQEVT3B1c1RhZ3MFAAAAR2
@@ -97,6 +112,7 @@ launchctl setenv JAVA_TOOL_OPTIONS "$OPTIONS" # the only way to reach an app tha
 export JAVA_TOOL_OPTIONS=$OPTIONS # an app opened from a terminal also gets what is set there
 open "$APP"
 check "continues a recording that was cut off" grows 40 || { cat "$WORK/errors.txt" 2>/dev/null; exit 1; }
+check "has everything on the disk after six seconds" survives_a_power_cut
 pid=$(app)
 kill -9 $pid
 check "starts again after being killed, and goes on" grows 20

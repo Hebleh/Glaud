@@ -114,6 +114,8 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
     private val icon = iconWithDot(null).toPainter()
     private val recordingIcon = iconWithDot(Color(0xE5322D)).toPainter()
     private val troubleIcon = iconWithDot(Color(0xFFB300)).toPainter()
+    private val isTest = System.getProperty("glaud.keepNotifications") != null // so nothing comes up on the screen of whoever uses this computer
+    private val mac = if (CaptureHelper.isMac && !isTest) MacNotifications(showRequest) else null
     private var visible by mutableStateOf(!hidden)
     private var crashes by mutableStateOf(0)
 
@@ -176,20 +178,22 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                 delay(500)
             }
         }
+        fun notify(title: String, text: String, type: Notification.Type = Notification.Type.Warning) {
+            if (isTest) println("notification: $title | $text")
+            else if (mac?.show(title, text, sound = type == Notification.Type.Warning) != true) tray.sendNotification(Notification(title, text, type))
+        }
         LaunchedEffect(Unit) {
-            app.glaud.finished.collect { tray.sendNotification(Notification(it.recording.title, it.message)) }
+            app.glaud.finished.collect { notify(it.recording.title, it.message, Notification.Type.None) }
         }
         LaunchedEffect(Unit) {
             app.alerts.collect {
-                tray.sendNotification(Notification(it.title, it.text, Notification.Type.Warning))
+                notify(it.title, it.text)
                 jumpInDock(untilOpened = it.urgent)
             }
         }
         LaunchedEffect(Unit) {
-            if (continued) tray.sendNotification(Notification("Glaud had to restart", "Your recording is running again.", Notification.Type.Warning))
-            snapshotFlow { crashes }.drop(1).collect {
-                tray.sendNotification(Notification("Glaud had a problem", "Only the window was affected. Open it again from here.", Notification.Type.Warning))
-            }
+            if (continued) notify("Glaud had to restart", "Your recording is running again.")
+            snapshotFlow { crashes }.drop(1).collect { notify("Glaud had a problem", "Only the window was affected. Open it again from here.") }
         }
 
         val tooltip = if (trouble) "Glaud is recording no sound" else if (recording) "Glaud is recording" else "Glaud"

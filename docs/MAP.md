@@ -44,6 +44,7 @@ Glaud/
 ├── desktopApp/              what makes it an app for Mac and Windows
 ├── localModels/             summaries written on the device, an extra that can be left out
 ├── native/capture/          records what a computer plays, and restarts Glaud after a crash. In Rust
+├── native/notify/           shows notifications on a Mac. In Objective-C
 ├── relay/                   passes encrypted recordings on between networks. In Google Apps Script
 ├── scripts/                 checks, tests on real devices, and installing on a Mac
 ├── gradle/                  versions of everything Glaud is built with, in libs.versions.toml
@@ -214,6 +215,7 @@ In `desktopApp`. Its `build.gradle.kts` makes the installers.
 | `DesktopApp.kt` | What the screens can ask a computer to do, and receiving from a phone |
 | `DesktopChat.kt` | What chat apps get through the clipboard, and **Export notes** |
 | `DesktopPictures.kt` | Pictures that are pasted, dropped or chosen |
+| `MacNotifications.kt` | Notifications on a Mac, with `native/notify` |
 
 ### Local models
 
@@ -237,6 +239,7 @@ In `localModels`. Its [README](../localModels/README.md) has the results of ever
 | File | |
 |---|---|
 | `native/capture/src/main.rs` | The helper: records what the computer plays, and starts Glaud again after a crash |
+| `native/notify/notify.m` | Hands notifications over to macOS, and opens the window when somebody clicks on one |
 | `relay/Code.gs` | The relay that people put into their own Google account |
 
 ## Tests
@@ -280,6 +283,7 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `ui/TimestampTest.kt` | Typing a time to move a picture |
 | `DrawnScreens.kt` | **Draws screens to `desktopApp/build/screens`**, so look there after changing one. A test can also press what is on them, scroll and read |
 | `ScreensTest.kt` | Every screen, and what the buttons do |
+| `MacNotificationsTest.kt` | What happens when macOS takes no notifications from Glaud |
 | `ClassScreensTest.kt` | The screens for folders, names, notes and speakers |
 | `ShutdownTest.kt` | A computer that shuts down during a recording |
 | `EmulatorReceiver.kt` | Not a test: a computer for an emulated phone to send to |

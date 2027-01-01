@@ -11,6 +11,10 @@ virtual device, take microphone="silence".
 
 It never records with a real microphone: it asks macOS before each recording and right after it began. But if a virtual
 device goes away during a recording, Glaud takes the Mac's own. So never let that happen.
+
+Notifications are only noted, see notifications(). With notifications=True, macOS really shows them on the screen and keeps
+them in its Notification Center. Only do that with an app from scripts/install-mac.sh, because macOS ties the permission
+to its signature.
 """
 import atexit, json, os, pathlib, shutil, subprocess, sys, tempfile, time
 
@@ -64,8 +68,8 @@ def until(what, seconds: float = 30, every: float = 0.2):
 
 
 class Glaud:
-    def __init__(self, folder: str, microphone: str = "BlackHole 2ch", app: str = "/Applications/Glaud.app", models: bool = True):
-        self.folder, self.microphone, self.app = pathlib.Path(folder).resolve(), microphone, app
+    def __init__(self, folder: str, microphone: str = "BlackHole 2ch", app: str = "/Applications/Glaud.app", models: bool = True, notifications: bool = False):
+        self.folder, self.microphone, self.app, self.shows = pathlib.Path(folder).resolve(), microphone, app, notifications
         self.folder.mkdir(parents=True, exist_ok=True)
         if models and not (self.folder / "models").exists():
             run("cp", "-cR", pathlib.Path.home() / "Glaud/models", self.folder / "models")  # a clone, which takes no space
@@ -75,6 +79,7 @@ class Glaud:
             (self.folder / file).unlink(missing_ok=True)
         sound = "-Dglaud.fakeMicrophone=1" if self.microphone == "silence" else f'"-Djavax.sound.sampled.TargetDataLine=#{self.microphone}"'
         options = f"-Dglaud.home={self.folder} -Dapple.awt.UIElement=true -javaagent:{tool('Driver.java')}={self.folder} {sound}"
+        options += "" if self.shows else " -Dglaud.keepNotifications=1"
         running.append(self)
         run("open", "-n", "-g", "--env", "JAVA_TOOL_OPTIONS=" + options, self.app)
         if not until(self.says, 40):
@@ -94,6 +99,10 @@ class Glaud:
 
     def says(self) -> list:
         return self.do("says", 3)
+
+    def notifications(self) -> list:
+        """What it would have shown since it started, as "title | text"."""
+        return [line.split(": ", 1)[1] for line in (self.folder / "driver.log").read_text().splitlines() if line.startswith("notification: ")]
 
     def press(self, text: str, seconds: float = 10, last: bool = False):
         records = text in ("Record", "Resume", "Continue recording")

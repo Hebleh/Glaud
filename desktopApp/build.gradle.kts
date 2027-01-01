@@ -44,8 +44,19 @@ val buildCaptureHelper = tasks.register<Exec>("buildCaptureHelper") {
 }
 if (cargo == null) logger.warn("Rust is not installed, so Glaud will not be able to record calls. See docs/DEVELOPING.md.")
 
+// What shows notifications on a Mac. Whoever has the code there through git also has Apple's compiler.
+val buildNotifications = tasks.register<Exec>("buildNotifications") {
+    val source = rootProject.file("native/notify/notify.m")
+    val library = layout.buildDirectory.file("notify/libglaud-notify.dylib").get().asFile
+    enabled = os.isMacOsX
+    commandLine("clang", "-dynamiclib", "-fobjc-arc", "-Os", "-Wall", "-Werror", "-mmacosx-version-min=14.6", "-framework", "Foundation", "-framework", "UserNotifications", source.path, "-o", library.path)
+    inputs.file(source)
+    outputs.file(library)
+}
+
 val appResources = tasks.register<Sync>("appResources") {
     from(buildCaptureHelper)
+    if (os.isMacOsX) from(buildNotifications)
     from(llama) { into("llama") }
     into(layout.buildDirectory.dir("appResources/${if (os.isMacOsX) "macos" else "windows"}"))
 }

@@ -54,9 +54,9 @@ class StructureTest {
     /** Whoever looks for something can search one page instead of all the code. */
     @Test
     fun theMapHasEveryFile() {
-        fun files(folder: String) = File(root, folder).walk().filter { it.isFile && it.extension in setOf("kt", "sh", "py", "java", "swift", "html", "gs", "mjs", "rs") }
+        fun files(folder: String) = File(root, folder).walk().filter { it.isFile && it.extension in setOf("kt", "sh", "py", "java", "swift", "html", "gs", "mjs", "rs", "m") }
         val code = listOf("shared", "androidApp", "desktopApp", "localModels").flatMap { files("$it/src") }.map { it.invariantSeparatorsPath.substringAfter("/kotlin/app/glaud/") }
-        val others = listOf("scripts", "relay", "native/capture/src").flatMap(::files).map { it.relativeTo(root).invariantSeparatorsPath }
+        val others = listOf("scripts", "relay", "native/capture/src", "native/notify").flatMap(::files).map { it.relativeTo(root).invariantSeparatorsPath }
         val listed = Regex("""^\| `([\w./-]+\.\w+)` \|""", RegexOption.MULTILINE).findAll(page.substringAfter("## Every file")).map { it.groupValues[1] }.toList()
         assertNone((code + others - listed.toSet()).map { "$it is missing in docs/MAP.md. Add a line that says what is in it." } +
             (listed - (code + others).toSet()).filter { '.' in it && !it.endsWith(".json") && !it.endsWith(".bin") }.map { "docs/MAP.md lists $it, which does not exist." } +

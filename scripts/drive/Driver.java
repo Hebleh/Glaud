@@ -38,6 +38,7 @@ public class Driver {
     public static void premain(String folder, Instrumentation java) throws Exception {
         java.redefineModule(Desktop.class.getModule(), Set.of(), Map.of(), Map.of("java.awt", Set.of(Driver.class.getModule())), Set.of(), Map.of());
         log = new PrintStream(new FileOutputStream(folder + "/driver.log"), true, "UTF-8");
+        System.setOut(log); // with -Dglaud.keepNotifications=1, this is where its notifications go
         Thread thread = new Thread(() -> follow(Path.of(folder, "commands")), "driver");
         thread.setDaemon(true);
         thread.start();

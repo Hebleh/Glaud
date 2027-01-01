@@ -14,7 +14,7 @@ TEMP=$(mktemp -d) || exit 1
 WORK=$TEMP/glaud # a disk of its own, see survives_a_power_cut
 ID=20260101-120000-test
 AUDIO=$WORK/recordings/$ID/audio.opus
-OPTIONS="-Dglaud.home=$WORK -Dglaud.fakeMicrophone=1"
+OPTIONS="-Dglaud.home=$WORK -Dglaud.fakeMicrophone=1 -Dglaud.keepNotifications=1"
 failures=0
 
 pass() { echo "  ok    $1"; }

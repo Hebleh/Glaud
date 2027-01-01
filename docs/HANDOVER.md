@@ -144,7 +144,7 @@ From 27 December to 1 January, with made-up content and computer voices, except 
 | | Two classes of a minute or two, in the second app | The text comes by itself, with the voices apart. After a tap on three names in one class, Glaud knew the same three people in the other one |
 | | The text of a lecture of 49 minutes, in the background with the screen off | Four and a half minutes with 1.8 processor cores, at 33 °C |
 | | The speakers and 81 terms of that lecture, and then its summary, on 1 January | 7 minutes, and then just under 4, in which the phone went from 34 to 39 °C. The summary has 16 of the 20 points on a checklist, and nothing in it is wrong |
-| | 75 minutes in one go, on 1 January, while Android believed that there was no charger. The screen was off for most of it, but somebody used the phone at least twice in between | 4,501 seconds went by and 4,501 are saved. Never muted, also in the deepest power saving. 6% of one processor core, and the phone cooled down from 37 to 32 °C |
+| | 75 minutes in one go, on 1 January, while Android believed that there was no charger. The screen was off for most of it, but came on at least twice, once for more than three minutes | 4,501 seconds went by and 4,501 are saved. Never muted, also in the deepest power saving. 6% of one processor core, and the phone cooled down from 37 to 32 °C |
 | | A crash while it was locked with the screen off, on 1 January | It went on by itself, with a second missing. **Continue recording** works on the lock screen |
 | | Folders, people, voices, terms and notes to the PC and back, over a cable. New names, and a deletion while the PC was off | All of it arrives, and nothing comes back. The text of a class of two minutes was there after 15 seconds |
 | **Emulated phone** | `scripts/torture-recording.sh`, which now also cuts the power, and all tests of recording, on 1 January | All good |
@@ -195,7 +195,7 @@ They used recordings of a made-up lecture, computer voices, noise or an empty ro
 
 - **The dates for the calendar in a real chat app**, on any device.
 - **Real voices, a real class and a real call**, on any device. So nobody knows how well Glaud tells the owner, the professor and the group apart.
-- **A whole class on a real phone with the screen off all the time.** The longest stretch was probably about half an hour.
+- **A whole class on a real phone with the screen off all the time.** The longest stretch was probably about 40 minutes.
 - **This version on a real phone that is in use** for longer than a few minutes while it records. An earlier one did that for 25.
 - **Two real devices in one room** that become one recording, and anything of that on a Mac.
 - **How long the battery of a phone lasts.**

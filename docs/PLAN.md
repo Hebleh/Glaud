@@ -161,7 +161,7 @@ An earlier version of this page said that the first summaries covered the lectur
 | Phone, writing the text | 3.7 of its 8 cores, together with the speakers for 27 minutes. 38 °C and a warning from OxygenOS | 1.8 cores at a low priority. 49 minutes of a lecture take four and a half, at 33 °C with the screen off |
 | Phone, the terms and speakers of that lecture | | 1.8 to 2.1 cores for 7 minutes, in the background. It went from 33 to 36 °C, on the charger |
 | Phone, a summary of that lecture, which only starts with a tap | | 0.6 of one core and the chip for such models, for 3 minutes and 47 seconds. From 34 to 39 °C |
-| Phone, recording with the screen off | | 6% of one core, which runs at about a fifth of its speed meanwhile. In 75 minutes, in which somebody used it at least twice, the phone cooled down from 37 to 32 °C. By Android's estimate for the version of 25 December, it takes 0.7% of the battery an hour |
+| Phone, recording with the screen off | | 6% of one core, which runs at about a fifth of its speed meanwhile. In 75 minutes, most of them with the screen off, the phone cooled down from 37 to 32 °C. By Android's estimate for the version of 25 December, it takes 0.7% of the battery an hour |
 | Phone, nothing to do | | Nothing |
 | Windows, recording | | 0.6% of one core |
 | Mac, recording with the window closed | | 3.5% of one core, nearly always one of the slow, efficient ones. 4 milliwatts |

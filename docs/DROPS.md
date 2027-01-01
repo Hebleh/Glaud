@@ -70,6 +70,8 @@ Both times, which was on the emulated phone, Glaud asked for a tap after the res
 
 Until then, a Mac could keep more than 20 seconds in the memory of its disk, although Glaud had asked for them to be saved. macOS has a request of its own for that, which Glaud uses now.
 
+**A whole class on a Mac**, simulated, with a second copy of Glaud as the phone. In 51 minutes, Glaud crashed once, the lid was closed for 25 seconds, and after 45 minutes the Mac died. Both combined have everything, except 12 of 8,936 words. 1.3% of the words are wrong, most of them because they are there twice. [More](MAC.md#this-version)
+
 **One transcript out of two devices**, with 8 minutes of a lecture. The first device is near the professor and stops after 4 minutes. The second one is at the back of the room, where everything is 30 times quieter, and they both run for 30 seconds.
 
 | | Words that are wrong, missing or too many |

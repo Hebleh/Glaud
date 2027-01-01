@@ -36,7 +36,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Second copy | The phone also keeps every recording in `Recordings/Glaud`, on by default. Only a longer version replaces it | Survives uninstalling the app and damage to the original. |
 | Deleting | Goes to a bin for 30 days. Emptying it sooner asks first, and a running recording cannot be deleted | Mistakes happen in a hurry. |
 | A recording on two devices | The one that made it can continue it. The other never replaces a longer version with a shorter one | Otherwise both could go on separately, and one would overwrite the other. |
-| Quiet voices | Up to 36 dB of boost before transcription. It follows the voice within a few seconds, counted in decibels, and begins anew after every gap. The saved audio is left as recorded | The original can always be processed again. Something loud, such as a bump against the table or a device that was nearer, must not hide a quiet professor. |
+| Quiet voices | Up to 36 dB of boost before transcription. It follows the voice within a few seconds, counted in decibels, and begins anew after every gap. Until somebody has spoken, it listens a second ahead. The saved audio is left as recorded | The original can always be processed again. Something loud, such as a bump against the table or a device that was nearer, must not hide a quiet professor. And if the first words stay quiet, the recognizer misses the first sentence. |
 | Speech to text | Parakeet TDT 0.6B v3 int8 through sherpa-onnx, in chunks of 24 s at most, saved as it goes | On longer chunks the model dropped the opening words. After an interruption it carries on where it was. |
 | Speakers | Speech is cut at pauses, at the end of a sentence, and after 4 seconds at the latest, and each piece gets a voiceprint from WeSpeaker. Alike ones belong to the same person. Voices heard for under 20 s join the closest main speaker unless clearly different | That takes a tenth of the time of the usual way, which looks at every moment ten times with a second model, and it is as good. Voiceprints let Glaud recognize people later. |
 | Who is who | A name that was found by voice is looked up when a transcript is read. Only what the user said about a recording is saved in it. A tap on a name while that person talks is enough to learn a voice | A new or corrected name counts at once, also for older recordings, and nobody has to record a sample. [More](FOLDERS.md#who-is-speaking) |
@@ -79,7 +79,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 |---|---|
 | Phone recorder | On emulators, with nothing missing: 65 minutes with the screen off, and 27 minutes of browsing, videos, maps, photos, split screen, rotating, power saving, flight mode, ringing and swiping Glaud away. Also survives being killed, crashing, a full memory, a full storage and uninstalling. On a real phone about three hours in nine recordings. 75 minutes of them were in one go, with the screen off for most of the time. Nothing is missing, not even after a force stop, except 6 seconds in which the phone filmed. The version of 1 January went on by itself after a crash, with a second missing, and **Continue recording** works on the lock screen. **No real class yet, no whole one with the screen off all the time, and nobody knows how long the battery lasts** |
 | Windows app | Recorded ten minutes as a class and ten as a meeting with a real microphone, to the second. In a minute of a meeting, every sample of the computer's own sound that could be traced was in place. Continues within 2 seconds when killed, and finishes the recording when Windows shuts down. `scripts/check-windows.py` checks most of it without a person. Recording in the tray takes about 1% of one processor core. **No real class or call yet** |
-| Mac app | An earlier version recorded nearly three hours with nothing missing, and an hour of a pretend call. This one passes all automatic checks, continues within 2 seconds when killed, and takes 3.5% of one processor core while it records. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
+| Mac app | An earlier version recorded nearly three hours with nothing missing, and an hour of a pretend call. This one went through a simulated class of 51 minutes with a crash, a closed lid and a sudden end, and a pretend call of half an hour. It lost what its gaps say and nothing else. It passes all automatic checks, continues within 2 seconds when killed, and takes about 4% of one processor core while it records. **No real class or call yet**, and nobody has listened to a recording. What is left is in [MAC.md](MAC.md) |
 | Transcripts and speakers | Work on Windows, on a Mac and on a real phone, where 49 minutes became text in four and a half. The new way to tell speakers apart works on all three, on the phone also with a whole lecture |
 | Folders, notes, who is who | Work on a Mac, on Windows and on a real phone, with made-up classes and computer voices. **Not tried with real voices** |
 | Dates for the calendar | Only tried on the PC, with a small model (Gemma 4 12B) in place of a chat app and 69 made-up conversations. Of 43 agreed meetings, 29 were listed with the right day and time, 2 with a wrong one, and 12 not at all, because a model of that size often leaves out the end of a summary. None of the 16 that stayed open was listed. **Not tried in a real chat app** |
@@ -88,7 +88,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Export to chat apps | On a real phone, the apps of Gemini, ChatGPT and Claude get everything, up to the Send button. On a page made for that, Chrome and Edge on Windows get every file byte for byte, and so do Chrome and the engine of Safari on a Mac. **Nothing has been sent yet**, and nobody has pasted several files into the real websites |
 | Local summaries | Work on Windows and on a Mac with 16 GB, where a 49-minute lecture takes about 3 minutes and the memory stays free. The OnePlus 15 does the same lecture in under four, on the part of its chip made for such models, and gets 5 °C warmer. **Not tried on any other phone** |
 | Own models | Works with LM Studio on the PC, including loading and unloading |
-| Phone to computer | Works between a real phone and a Mac over a cable, also when the connection breaks in the middle, and between the emulator and the PC. This version and older ones understand each other, which was tried with two programs on one Mac. A real phone and the PC have shared folders, people, voices and notes over a cable, both ways. **Not tried on real Wi-Fi or Tailscale** |
+| Phone to computer | Works between a real phone and a Mac over a cable, also when the connection breaks in the middle, and between the emulator and the PC. On a Mac, a second copy of the app handed over a class of 51 minutes through the address of its Wi-Fi, also when the Mac was away at first. This version and older ones understand each other, which was tried with two programs on one Mac. A real phone and the PC have shared folders, people, voices and notes over a cable, both ways. **Not tried on real Wi-Fi or Tailscale** |
 | Relay | Works against a stand-in for Google, from the PC and the emulator, also when the connection keeps failing. **Not tried on Google itself** |
 
 ### Measurements
@@ -121,7 +121,7 @@ About half of the lecture "errors" are repeats and false starts that the caption
 
 Summaries are covered in [localModels](../localModels/README.md).
 
-On a MacBook Air with an M3, only computer voices have been measured, which are easier than real ones: at most 2.4% of the words wrong. An hour of speech became text in 2 minutes and 13 seconds, and its speakers took 1 minute and 36 seconds more. The other results from that Mac are in [MAC.md](MAC.md#results).
+On a MacBook Air with an M3, only computer voices have been measured, which are easier than real ones: at most 2.4% of the words wrong. An hour of speech became text in 2 to 3 minutes, and its speakers took a little over 2 minutes more. The other results from that Mac are in [MAC.md](MAC.md#results).
 
 ### Names and terms
 
@@ -164,10 +164,10 @@ An earlier version of this page said that the first summaries covered the lectur
 | Phone, recording with the screen off | | 6% of one core, which runs at about a fifth of its speed meanwhile. In 75 minutes, most of them with the screen off, the phone cooled down from 37 to 32 °C. By Android's estimate for the version of 25 December, it takes 0.7% of the battery an hour |
 | Phone, nothing to do | | Nothing |
 | Windows, recording | | 0.6% of one core |
-| Mac, recording with the window closed | | 3.5% of one core, nearly always one of the slow, efficient ones. 4 milliwatts |
-| Mac, recording with the window open | 32% of one core, until 1 January | 12% |
-| Mac, writing the text of an hour | 4 threads for 3 minutes | 2.0 cores for 2 minutes and 13 seconds |
-| Mac, finding its speakers | 9 minutes | 2.0 cores for 1 minute and 36 seconds |
+| Mac, recording with the window closed | | About 4% of one core, nearly always one of the slow, efficient ones. 4 milliwatts |
+| Mac, recording with the window open | 32% of one core, until 1 January | 13% |
+| Mac, writing the text of an hour | 4 threads for 3 minutes | 2.0 cores for 2 to 3 minutes |
+| Mac, finding its speakers | 9 minutes | 2.0 cores for a little over 2 minutes |
 | Mac, nothing to do | | 0.5% of one core |
 
 Not measured yet: how long the battery of a phone really lasts.
@@ -179,7 +179,7 @@ Not measured yet: how long the battery of a phone really lasts.
 
 **Only the level meter moves while it records.** An animation in it once had the whole window drawn sixty times a second, for as long as the class took. Now the loudness is apart from everything else, and the meter draws itself ten times a second. The rest of the window changes once a second.
 
-**A window that nobody sees costs nothing.** Compose, which draws the screens, goes on with that behind another app or a locked screen, whenever something on them changes. During a recording, that is every second. If the phone also has an accessibility service, such as Link to Windows, the main thread of Glaud worked nine times as much as without a window. Since 27 December, the screens only follow a value while someone can see them, and `StructureTest` makes sure of that.
+**A window that nobody sees costs nothing.** Compose, which draws the screens, goes on with that behind another app, a locked screen, and even in a window that was closed, whenever something on them changes. During a recording, that is every second. If the phone also has an accessibility service, such as Link to Windows, the main thread of Glaud worked nine times as much as without a window. Since 27 December, the screens only follow a value while someone can see them, and `StructureTest` makes sure of that.
 
 If it ever has to be lighter on a Mac, this was tried. Asking macOS for a lower quality of service, with `pthread_set_qos_class_self_np`, works for the thread that calls the speech model, but the model starts a second one that keeps the usual priority. So it takes a single thread to be gentle: 4 watts, 8% slower for others at most, and nearly twice the time. On Windows it is the same: one of the two threads has the lowest priority, and the one that the model starts has the usual one. That is one processor core at most, so nothing was added there either.
 

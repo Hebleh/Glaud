@@ -62,7 +62,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Own models | Any server with an OpenAI-compatible API. With LM Studio, Glaud also loads the model with enough context and unloads it afterwards | A PC with a big graphics card gives far better summaries. |
 | Model delivery | Download on first use, checked against a pinned hash | Too large to ship inside the app. |
 | Computer sound | Small Rust helper using cpal: WASAPI loopback on Windows, Core Audio tap on macOS 14.6+ | Java cannot reach either API. One program covers both. The Mac uses a newer version of cpal, because the released one records a USB headset's microphone instead of the call. |
-| Nothing heard from the computer | Shown while recording, and one notification after a minute | A Mac that was refused the permission sends silence instead of an error, so half a call could be missing without anyone noticing. |
+| Nothing heard from the computer | Shown while recording, and one notification after a minute. On a Mac, Glaud starts to listen again after half a minute of nothing but silence | A Mac that was refused the permission sends silence instead of an error, so half a call could be missing without anyone noticing. Once in 51 tries, it also did that with the permission. |
 | When to record it | On for meetings, off for classes, switchable per recording type | Otherwise a video or game running during a lecture would end up in it. |
 | Between devices | HTTPS with a pinned certificate and a token, both carried by the pairing code | Safe on networks nobody controls, such as school Wi-Fi. No account or server. |
 | Folders and voices on two devices | A device that sends its recordings also sends all folders and voices that it knows, and gets back what the computer knows. The later version of a folder counts, people come together from both, and whatever is deleted or renamed leaves a trace | No server decides who is right. Without the trace, everything deleted would come back from the other device. [What does not work](FOLDERS.md#on-two-devices) |
@@ -165,6 +165,7 @@ An earlier version of this page said that the first summaries covered the lectur
 | Phone, nothing to do | | Nothing |
 | Windows, recording | | 0.6% of one core |
 | Mac, recording with the window closed | | 3.5% of one core, nearly always one of the slow, efficient ones. 4 milliwatts |
+| Mac, recording with the window open | 32% of one core, until 1 January | 12% |
 | Mac, writing the text of an hour | 4 threads for 3 minutes | 2.0 cores for 2 minutes and 13 seconds |
 | Mac, finding its speakers | 9 minutes | 2.0 cores for 1 minute and 36 seconds |
 | Mac, nothing to do | | 0.5% of one core |
@@ -175,6 +176,8 @@ Not measured yet: how long the battery of a phone really lasts.
 
 - It took 9.6 watts for less than 4 minutes, which is about 1% of the battery. The processor went from 45 to 66 °C, and macOS never reported heat.
 - Whatever draws the screen woke up as punctually as before. Only heavy calculations in other programs got slower: by 11% on one core, and by 21 to 34% on all eight.
+
+**Only the level meter moves while it records.** An animation in it once had the whole window drawn sixty times a second, for as long as the class took. Now the loudness is apart from everything else, and the meter draws itself ten times a second. The rest of the window changes once a second.
 
 **A window that nobody sees costs nothing.** Compose, which draws the screens, goes on with that behind another app or a locked screen, whenever something on them changes. During a recording, that is every second. If the phone also has an accessibility service, such as Link to Windows, the main thread of Glaud worked nine times as much as without a window. Since 27 December, the screens only follow a value while someone can see them, and `StructureTest` makes sure of that.
 

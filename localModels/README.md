@@ -89,6 +89,16 @@ Since 26 December 2026, the instructions also ask for the user's notes, for grou
 
 Five more wordings for a class were worse with one of the two models. The smaller one lost something with the new words: it no longer finds "problem set due at three" in the biology class, which it did in 10 of 24 tries.
 
+**Since 1 January 2027, the question for a class also asks for exam hints**, such as "I always ask about that" or "you do not have to know this proof". The summary itself often had them, but the answer to this question replaces that whole part, so they were always lost. On a MacBook Air M3, with four made-up classes of one to three minutes, one of them without any task:
+
+| Wording, with Qwen3.5 9B | Tasks and dates | Exam hints | Tries for each class |
+|---|---|---|---|
+| Class, until 1 January | 28 of 30 | 0 of 12 | 3 |
+| **Class, now** | **69 of 70** | **21 of 28** | 7 |
+| The same, with two examples of a hint | 62 of 70 | 22 of 28 | 7 |
+
+None of them listed anything in the class without tasks. Five more wordings found fewer tasks or hints. Sometimes a hint brings the formulas along that it is about. **Not tried yet with Qwen3.5 4B, which the phone uses, or with the recordings above.**
+
 Before that, made-up recordings were tried on a MacBook Air M3 with Qwen3.5 9B, while other programs came first:
 
 | Recording | Time | What came out |

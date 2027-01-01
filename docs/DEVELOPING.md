@@ -93,21 +93,20 @@ Tests cannot tell whether the installed app gets along with the clipboard, the s
 
 **On Windows**, [`scripts/check-windows.py`](../scripts/check-windows.py) uses it on a hidden desktop with a clipboard of its own, so nobody has to stop working. `python scripts/check-windows.py pictures` runs one part with the app as it was last built. To try something new, write another part: `Glaud` in that file starts the app, presses buttons and waits for what the window says.
 
-**On a Mac**, the mouse stays free, and the window can be behind others. But **pasting uses the real clipboard**, so ask whoever is at the computer first, and empty it when you are done:
-
-```bash
-D=$(mktemp -d); printf 'Premain-Class: Driver\nCan-Redefine-Classes: true\n' > "$D/manifest"
-javac -d "$D/classes" scripts/drive/Driver.java && jar cfm "$D/driver.jar" "$D/manifest" -C "$D/classes" .
-H=$(mktemp -d) # a folder of its own, so your recordings are left alone
-open -n -g --env "JAVA_TOOL_OPTIONS=-Dglaud.home=$H -Dapple.awt.UIElement=true -javaagent:$D/driver.jar=$H" /Applications/Glaud.app
-sleep 6; echo "says" >> "$H/commands"; sleep 2; cat "$H/driver.log"
-```
+**On a Mac**, [`scripts/drive/mac.py`](../scripts/drive/mac.py) does the same, with a pretend microphone. [MAC.md](MAC.md#testing-without-a-person) has an example. The mouse stays free, and the window can be behind others. But **pasting uses the real clipboard**, so ask whoever is at the computer first, and empty it when you are done.
 
 Quit this Glaud afterwards, or opening the real one only brings this one to the front.
 
 ### A call without a second person
 
 [`scripts/drive/call.html`](../scripts/drive/call.html) is a page that calls itself. The sound goes through WebRTC, as in Google Meet, and the other person reads out whatever you give it. Record a meeting while it runs. All of that voice then has to be in the recording, and the page shows whether the browser still hears the microphone. How to start it is at the top of the file.
+
+**With a voice on each side**, you also find out whether the two stay together:
+
+1. Write a talk in which two people take turns. Make one file for each of them, as long as the whole talk, with nothing but a little noise while the other one speaks.
+2. Mute the computer. Glaud records what it plays all the same.
+3. Play one file into the pretend microphone and let the page speak the other one, both from the same moment on. The page takes that as `call.html?at=` and the time in milliseconds since 1970.
+4. In the transcript, every sentence is there, and no answer comes before its question.
 
 ### Files for the model tests
 

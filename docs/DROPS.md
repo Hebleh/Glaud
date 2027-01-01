@@ -14,6 +14,7 @@ What Glaud does when a recording stops although nobody pressed **Stop**, and how
 |---|---|---|
 | Glaud crashes, or the phone closes it | About 2 seconds | Goes on by itself. If Android does not allow that, it asks for a tap, and again every few minutes |
 | The phone restarts, or its battery dies | Up to 5 seconds before that, and the time until you tap | Asks for a tap once the phone has started |
+| A computer loses its power | Up to 5 seconds before that, and the time until Glaud is opened | Goes on when it is opened |
 | The storage is full | What comes after that | Gives up a reserve of its own first, then it stops and says so |
 | A call or another app takes the microphone | As long as that takes | Goes on afterwards |
 | The microphone is unplugged or fails | A few seconds | Takes another one, or tries again |
@@ -46,7 +47,7 @@ It also works with more than two: combine the result with the next one.
 
 ## Measured
 
-On 1 January 2027, on a OnePlus 15, on an emulated phone and with public recordings. **Nobody has tried it with two real devices in one room yet.**
+On 1 January 2027, on a OnePlus 15, on an emulated phone, on a Mac and with public recordings. **Nobody has tried it with two real devices in one room yet.**
 
 **When Glaud crashes on the OnePlus**, locked and with the screen off, it goes on by itself, and about one second is missing. **Continue recording** works on its lock screen, which stays locked. The notice is folded there, so tap its arrow first to see the button.
 
@@ -58,6 +59,16 @@ On 1 January 2027, on a OnePlus 15, on an emulated phone and with public recordi
 | 2 seconds after the start | Nothing, because the first five were not over yet |
 
 Both times, which was on the emulated phone, Glaud asked for a tap after the restart, went on with the same recording, and noted what is missing. When nobody tapped, it finished the recording by itself after 15 minutes.
+
+**On a Mac**, a copy of a disk, made while Glaud recorded on it, has only what a power cut would leave:
+
+| Cut | What is left | Before 1 January |
+|---|---|---|
+| 7 seconds after the start | 5 seconds | Nothing |
+| 20 seconds after the start | 15 seconds | Nothing |
+| 45 seconds after the start | 40 seconds | 21 seconds |
+
+Until then, a Mac could keep more than 20 seconds in the memory of its disk, although Glaud had asked for them to be saved. macOS has a request of its own for that, which Glaud uses now.
 
 **One transcript out of two devices**, with 8 minutes of a lecture. The first device is near the professor and stops after 4 minutes. The second one is at the back of the room, where everything is 30 times quieter, and they both run for 30 seconds.
 
@@ -88,5 +99,6 @@ Glaud tells the same people apart across both devices, and nobody was added beca
 | What comes from which, and what is missing | `data/Combination.kt` |
 | The new recording is complete before it appears in the list | `create` in `store/Library.kt` |
 | Copying the sound, and taking over a file that another Glaud wrote | `audio/OggOpusWriter.kt` |
+| Making sure that what was saved outlives a power cut | `data/Storage.kt` |
 | The questions | `ui/Combine.kt` |
 | Going on by itself, and asking for a tap | `Recovery.kt` on a phone, `DesktopApp.kt` on a computer |

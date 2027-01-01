@@ -1,13 +1,6 @@
 # Finishing Glaud on a Mac
 
-**Glaud works on a Mac, but has not been in a real class or call yet.** Everything that a Mac can test without anybody speaking, listening or carrying it around was done with the version of 27 December, see [Results](#results). This page has what is left, in the order to do it. Tick things off as you go, and write down what you find.
-
-**New since then**, and not tried on a Mac yet. An AI assistant can do these without anybody:
-
-- [ ] `scripts/check-mac.sh` passes. Then update Glaud with `scripts/install-mac.sh`, but never while it records.
-- [ ] **Two recordings become one.** [How to try it without a second device](#testing-without-a-person)
-- [ ] **A recording that begins during a summary** stops the engine at once. `pgrep -f llama-server` finds nothing after that, and the summary goes on when the recording is over.
-- [ ] **A summary on the Mac only explains terms that came up**, also if the folder has a long list of them.
+**Glaud works on a Mac, but has not been in a real class or call yet.** On 1 January 2027, nearly all of this page was simulated, with computer voices and a pretend microphone, see [Results](#results). What a simulation cannot show is still open. This page has that, in the order to do it. Tick things off as you go, and write down what you find.
 
 | Step | What |
 |---|---|
@@ -30,7 +23,7 @@ Nobody there? [Most of it can be simulated](#if-nobody-is-at-the-mac).
 ```text
 Help me finish the Mac side of Glaud, a recorder app for classes and meetings. The code is in ~/glaud-code.
 
-Read AGENTS.md and all of docs/MAC.md. Do what is new first, without me.
+Read AGENTS.md and all of docs/MAC.md. First test what has changed since the newest results there, without me.
 The rest needs me: speaking, listening, calls, earbuds, closing the lid. Tell me what to do in one sitting at a time, then check the files afterwards and write the results down.
 If I say that I will not do anything by hand, follow "If nobody is at the Mac" instead.
 
@@ -50,13 +43,13 @@ If I say that I will not do anything by hand, follow "If nobody is at the Mac" i
 
 You need a Mac with an Apple chip and macOS 14.6 or later, and the tools from [CONTRIBUTING.md](../CONTRIBUTING.md#get-it-running).
 
-The first Mac has the version of 27 December and the speech model. For an update, and for another Mac, quit Glaud and run this. A new Mac also needs the speech model (704 MB), which is under **Settings** in Glaud.
+The first Mac has the version of 1 January and the speech model. For an update, and for another Mac, quit Glaud and run this. A new Mac also needs the speech model (704 MB), which is under **Settings** in Glaud.
 
 ```bash
 scripts/install-mac.sh
 ```
 
-- [ ] **Allow notifications.** macOS asks once, soon after the first start. On the first Mac they ended up switched off. The switch is under **System Settings**, **Notifications**, **Glaud**.
+- [ ] **Allow notifications.** macOS asks once, soon after the first start. On the first Mac they ended up switched off, and still were on 1 January. The switch is under **System Settings**, **Notifications**, **Glaud**.
 - [ ] Look around: sharp text, light and dark mode, a small window, and Cmd+C and Cmd+V in text fields. Cmd+W closes the window, and Cmd+comma opens the settings.
 - [ ] **The icon in the menu bar is visible**, with as many icons as you usually have. macOS hides those that do not fit next to the notch.
 
@@ -75,7 +68,7 @@ tccutil reset AudioCapture app.glaud
 
 - [ ] **Speak, then play it back.** Your voice has the right speed and pitch, without crackling. Java converts the microphone's rate itself, and nobody has listened to the result yet.
 - [ ] **Answer the question late.** Reset the permission as above, press **Record** and wait half a minute before you allow the microphone. The sound then starts by itself within 10 seconds, without stopping the recording.
-- [ ] **Refuse the permission.** Reset it, record and choose **Don't Allow**. After about 24 seconds Glaud says that no sound is coming in. Then turn it on in System Settings. macOS may want to quit and reopen Glaud, which is refused until you press Stop.
+- [ ] **Refuse the permission.** Reset it, record and choose **Don't Allow**. After a few seconds Glaud says that no sound is coming in, and after 24 that it may not be allowed to use the microphone. Then turn it on in System Settings. macOS may want to quit and reopen Glaud, which is refused until you press Stop.
 - [ ] **A quiet, distant voice.** Play a lecture on your phone at the far end of a room, quietly. Glaud says that the voice is very quiet, and the transcript is still mostly right.
 - [ ] **Buttons.** Mark, Pause, Resume and Stop work in the window and in the menu of the icon in the menu bar.
 
@@ -93,7 +86,7 @@ After each of these, everything up to that moment must be there. If a stretch is
 
 - [ ] **Force Quit** it with Option, Command and Esc. macOS asks the app to end first, so the recording is finished properly, and Glaud stays closed. That is what happened when a program did the same.
 - [ ] **Restart the Mac** while it records. macOS says that Glaud interrupted the restart. After you press Stop, the restart works.
-- [ ] **Lose power**, by holding down the power button. When you open Glaud within 15 minutes, it goes on by itself. Later, it says that a recording was cut short and lets you continue it.
+- [ ] **Lose power**, by holding down the power button. Up to five seconds before that are missing. When you open Glaud within 15 minutes, it goes on by itself. Later, it says that a recording was cut short and lets you continue it.
 - [ ] **Close the lid** for a minute. The recording goes on by itself afterwards, with sound, and notes the gap. Nothing can be recorded while the lid is closed.
 - [ ] **Close the lid with an external screen and power connected.** The Mac stays awake, but [Apple turns off a MacBook's own microphone](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web). Glaud has to warn that no sound is coming in.
 - [ ] **Put earbuds away.** Record a **Meeting** with them, then put them in their case. Glaud goes on with the Mac's own microphone within a few seconds.
@@ -101,14 +94,14 @@ After each of these, everything up to that moment must be there. If a stretch is
 - [ ] **A class with earbuds in your ears.** The card says "Recording with" and the Mac's own microphone.
 - [ ] **Unplug a USB microphone or headset** while it records, if you have one.
 - [ ] **Share the microphone.** Use dictation, Siri, Voice Memos and FaceTime while it records. Unlike on Android, both should get sound.
-- [ ] **Go on with another device**, which is [new](DROPS.md) and has not run on a Mac. Talk while the Mac records, press **Stop** as if it had died, and go on with the phone half a minute later. On the phone, open that recording, choose **Combine with another one** and **Send this one**, and get the file to the Mac. Open it with **Import audio**, which needs no ffmpeg. Its name has to stay as it is. Then open the first one on the Mac and choose **Combine with another one**. It should offer the one from the phone first, say how much is missing, and give you one recording with one transcript. Listen to the place where they meet.
+- [ ] **Go on with another device**, see [DROPS.md](DROPS.md). Talk while the Mac records, press **Stop** as if it had died, and go on with the phone half a minute later. On the phone, open that recording, choose **Combine with another one** and **Send this one**, and get the file to the Mac. Open it with **Import audio**, which needs no ffmpeg. Its name has to stay as it is. Then open the first one on the Mac and choose **Combine with another one**. It should offer the one from the phone first, say how much is missing, and give you one recording with one transcript. Listen to the place where they meet.
 - [ ] **The same with both running for a minute.** Nothing is missing then, and up to five seconds are there twice.
 
 ## 5. Check the warnings
 
 Nobody looks at the window during a class. When something is wrong, Glaud therefore also puts an orange dot on its icon in the menu bar, sends a notification, and lets its icon in the Dock jump until you open it.
 
-- [ ] **No sound.** Turn the input volume down to zero under **System Settings**, **Sound**, **Input**, and close the window. All three come after about 24 seconds.
+- [ ] **No sound.** Turn the input volume down to zero under **System Settings**, **Sound**, **Input**, and close the window. The dot comes after about 4 seconds, and the other two after 24.
 - [ ] **Paused.** After three minutes, Glaud reminds you that nothing is being recorded.
 - [ ] **A Focus, or sharing the screen** in a call, hides notifications. The orange dot and the jumping icon are still there.
 
@@ -122,7 +115,7 @@ Meetings also record what the Mac plays, and classes do not. The switch **Includ
   say "This is the other side of the call"
   ```
 
-- [ ] **Refuse the permission for the Mac's sound.** After a minute, Glaud says once that it only hears the microphone so far. Allow it again: does the sound start by itself, or only with the next recording?
+- [ ] **Refuse the permission for the Mac's sound.** After a minute, Glaud says once that it only hears the microphone so far. Allow it again. Now the sound should start by itself within half a minute.
 - [ ] **Zoom**, with a [test meeting](https://zoom.us/test) and then a real one, the longer the better. If you are alone, join from your phone in another room. Try it with each of these. You hear both sides, nothing is missing, and answers do not come before their questions.
   - [ ] The Mac's own speakers
   - [ ] Bluetooth earbuds
@@ -168,7 +161,7 @@ If the model does not start, run the engine by hand to see why:
 - [ ] Press **Show pairing code** and scan it with Glaud on the phone. Record something there. The transcript appears on the phone, and so do the folders and voices from the Mac, and the other way round. **Both need the same new version for that.**
 - [ ] Record on the phone and on a tablet, both paired with the Mac, then choose **Combine with another one** on the Mac. Neither of the two comes back from the phone or the tablet afterwards.
 - [ ] Connect both to another network, such as the phone's hotspot. They find each other again.
-- [ ] Let the Mac sleep. The recording waits on the phone and arrives later.
+- [ ] Let the Mac sleep. The recording waits on the phone, and arrives up to 15 minutes after the Mac is awake again, or at once when you open Glaud on the phone.
 - [ ] To keep the Mac ready, add Glaud under **System Settings**, **General**, **Login Items**.
 
 **Mac to PC**
@@ -198,7 +191,7 @@ Ask before you record. Laws and school rules vary.
 
 For an AI assistant, or anyone who changes the Mac app. Read [AGENTS.md](../AGENTS.md) for the rules first.
 
-**Automatic checks.** Quit Glaud, then run this after every change. It takes a little over a minute:
+**Automatic checks.** Quit Glaud, then run this after every change. It takes a minute and a half:
 
 ```bash
 scripts/check-mac.sh
@@ -211,8 +204,9 @@ It runs the tests, builds the app, and has it record while it is killed, asked t
 | tests pass | The reports in `*/build/reports/tests` |
 | may ask for the microphone | `desktopApp/mac.entitlements`. Without the entry for the microphone, macOS gives the app silence and never asks |
 | the summary engine runs | `localModels/llama/build.gradle.kts`, which picks the files from the official llama.cpp build |
-| this Mac's sound can be captured | `native/capture`. Run the helper by hand to see its message, see [below](#where-to-look). It needs speakers or headphones |
+| this Mac's sound can be captured | `native/capture`. Run the helper by hand to see its message, see [below](#where-to-look). It needs speakers or headphones. This check only shows that the helper starts. Whether it hears anything, only Glaud can tell, because the terminal usually lacks the permission |
 | continues a recording that was cut off | `recover` in `DesktopApp.kt` |
+| has everything on the disk after six seconds | `forceOntoStorage` in `Storage.kt`. It makes a copy of a disk while Glaud records on it, which has only what a power cut would leave |
 | starts again after being killed | `guardAgainstCrashes` in `DesktopAudio.kt`, and `guard` in `native/capture/src/main.rs` |
 | does not quit while recording | `setQuitHandler` in `Main.kt` |
 | opening it twice leaves only one | The lock file in `Main.kt` |
@@ -221,39 +215,25 @@ It runs the tests, builds the app, and has it record while it is killed, asked t
 
 It also draws every screen to `desktopApp/build/screens`. Look at the pictures when you change one.
 
-**Record without anyone clicking.** Glaud goes on with a recording that was cut off, so it starts by itself when it finds something that looks like one. This uses the real microphone, so tell the person each time before you start. The first command must print nothing, because the rest would end a real recording:
+**Press buttons and record.** [`scripts/drive/mac.py`](../scripts/drive/mac.py) starts a copy of the app with a folder of its own, presses buttons in it, and reads what its window and its icon say. Your recordings and your mouse are left alone. It needs Xcode's command line tools and the [Java](DEVELOPING.md) that also builds the app.
 
-```bash
-pgrep -f Glaud.app/Contents/MacOS/Glaud
+```python
+# python3 -i scripts/drive/mac.py
+glaud = Glaud("/tmp/try").start()
+glaud.press("Record")
+play({"BlackHole 2ch": "lecture.wav"}).wait()
+glaud.press("Stop")
+glaud.text() # the transcript, once it is there
+glaud.quit()
 ```
 
-Then, in the folder with the code:
+What is played into a virtual sound device, such as [BlackHole](https://github.com/ExistentialAudio/BlackHole), is the microphone of that copy. **Nobody is recorded that way, and no setting of the Mac changes.** To use the real microphone, tell the person first, and open Glaud by hand.
 
-```bash
-T=$(mktemp -d); ID=20260101-120000-test; mkdir -p "$T/recordings/$ID"
-cp -cR ~/Glaud/models "$T/models"
-sed -n '/^base64 --decode/,/^END/p' scripts/check-mac.sh | sed '1d;$d' | base64 --decode > "$T/recordings/$ID/audio.opus"
-echo "{\"id\": \"$ID\", \"title\": \"Test\", \"kind\": \"Meeting\", \"createdAtMs\": 0}" > "$T/recordings/$ID/recording.json"
-echo "$ID" > "$T/active"
+- `Glaud("/tmp/try", microphone="silence")` records nothing at all, and needs no virtual device.
+- `glaud.do("close")` closes the window, and [`Driver.java`](../scripts/drive/Driver.java) has more of these, such as dropping pictures and choosing from the menu of the icon.
+- Speech comes from `say -o lecture.wav --data-format=LEI16@48000 "..."`. Keep the text, and you can count what is missing afterwards.
 
-open --env "JAVA_TOOL_OPTIONS=-Dglaud.home=$T" /Applications/Glaud.app # records right away
-sleep 10; say "Photosynthesis takes place in the chloroplast"; sleep 3
-pkill -TERM -f Glaud.app/Contents/MacOS/Glaud; sleep 5 # ends the recording properly
-
-open --env "JAVA_TOOL_OPTIONS=-Dglaud.home=$T" /Applications/Glaud.app # transcribes it by itself
-```
-
-After a while, `transcript.json` in `$T/recordings/$ID` contains the sentence. `recording.json` next to it has the length and the gaps. A meeting records the Mac's sound too, even with the volume at zero, and `"kind": "Class"` leaves it out. Afterwards:
-
-```bash
-pkill -TERM -f Glaud.app/Contents/MacOS/Glaud; rm -r "$T"
-```
-
-Add `-Dglaud.fakeMicrophone=1` after the folder to record silence instead of the room.
-
-**Press buttons in the installed app.** A helper can do that from the inside, see [DEVELOPING.md](DEVELOPING.md#trying-the-installed-app-without-a-person). It can also close the window, and read what the icon in the menu bar says.
-
-**Combine two recordings without a second device.** Put two short ones into a folder of its own, as above, and give them times in `createdAtMs` that are five minutes apart. The helper then clicks the first one, **Combine with another one**, the second one and **Combine**, as `combines` in `scripts/check-windows.py` does on Windows. The new recording has the sound of both, the time between them in `gaps`, and one transcript. The two are in `trash`.
+**Combine two recordings without a second device.** Record the same lecture with two copies, one from the start and one from the middle. Stop both, close them, and copy the folder of one recording into `recordings` of the other copy. There, press the title of one, **Combine with another one**, the other one, and **Combine**. The new recording has the sound of both, what is missing between them in `gaps`, and one transcript. The two are in `trash`.
 
 **Copy and paste in a browser.** This takes the real clipboard, so ask first, and empty it afterwards. Start Chrome with a profile of its own and `--remote-debugging-pipe`. `Input.dispatchKeyEvent` with the command `paste` pastes into a page. With `copy`, on a page that is nothing but a picture, it does the same as **Copy image**. For Safari's engine, a few lines of Swift show a `WKWebView`. It takes the action `paste:`, and its menu has the item `WKMenuItemIdentifierCopyImage`.
 
@@ -272,11 +252,18 @@ top -l 2 -s 45 -pid "$(pgrep -f Glaud.app/Contents/MacOS/Glaud)" -stats command,
 
 - A check only proves something if it can fail. Break the code once and see it fail. One check here kept passing because it looked at old results.
 - While a second copy of Glaud runs with a folder of its own, opening Glaud can bring up that copy. Tell the person, and look for their recordings before you delete the folder.
+- The window names the microphone that is chosen in macOS, also when a pretend one is used. Which one is really on, `mac.py` asks macOS before each recording and right after it begins.
+- **Never let a virtual device go away during a recording.** Glaud then does what it should, and takes the Mac's real microphone.
+- **A real microphone is never completely silent.** When one sends nothing but zeros for ten seconds, Glaud takes it for dead and opens it again, which costs a tenth of a second each time. In the pretend call that made the recording 3.4 seconds shorter than the clock. Nothing was lost, because it only happened while the microphone was silent. To avoid it, add a little noise to what the pretend one plays.
+- **Two players at once** make a mixture of two sentences, and Glaud then writes nonsense. A whole pretend class had to be repeated because the player of a short try was still running. `mac.py` ends its players by itself. `pgrep -fl play` shows others.
+- BlackHole passes on exactly what is played. The virtual device that Microsoft Teams installs adds a hiss at times, and the one of Zoom passes nothing on.
+- To see what a power cut leaves, copy a whole disk image. A copy of the files has what macOS still keeps in its memory.
+- The Mac locks itself after a few minutes without anybody. Recording goes on, but a test that needs the screen does not. `caffeinate -dimsu -t 3600` prevents that for an hour.
 - `open` gives Glaud its own permissions. The program inside the app, `./gradlew :desktopApp:run` and the call recorder by itself use the permissions of whatever started them, which is you.
 - Whatever is set with `launchctl setenv` ends up in every app that is opened meanwhile, also your own. `open --env` only reaches the one.
 - jpackage signs again when it makes the installer, without the entitlements, and Gradle's copying takes away the right to run from the helper programs. `desktopApp/build.gradle.kts` puts both right.
 - Glaud does its work on threads that Java does not know about, so nothing that is set for a Java thread reaches all of it. `ps -M` lists every thread with its priority.
-- Many things can be tested without a sound: play into a virtual device such as BlackHole, make a pretend headset out of it, or play while the Mac is muted.
+- Many things can be tested without a sound: play into a virtual device such as BlackHole, or play while the Mac is muted.
 - Gradle can bring back a broken result from its cache, even after `clean`. Add `--rerun` to the task.
 - Early claims about how well things work turned out too good. Say what was measured, and on what.
 
@@ -284,26 +271,27 @@ top -l 2 -s 45 -pid "$(pgrep -f Glaud.app/Contents/MacOS/Glaud)" -stats command,
 
 Most steps above need a person. Without one, this comes closest. **Write "simulated" next to such a result, and leave the real step open**, because what is in the last column can still go wrong.
 
-Three things nobody could undo, so leave them out:
+Leave these out. Nobody could undo the first three, and nobody is there to agree to the last one:
 
 - **Do not reset a permission** with `tccutil`. Only a person can give it back, and the next class would be silent.
 - **Do not put the Mac to sleep, restart it or log out.** Nobody would wake it up again.
 - **Do not press Send** in a chat app, and save nothing in a calendar.
+- **Do not record with the Mac's own microphone.**
 
-Use the installed app with a folder of its own and the helper that presses buttons, both as [above](#testing-without-a-person). The voices come from `say`, or from a public lecture. A **Meeting** takes the microphone that is chosen in macOS, which can be a virtual one. A class takes the Mac's own instead of a virtual one, so play it through the speakers, and say so before you start. Afterwards, put back what you chose in macOS.
+[`scripts/drive/mac.py`](#testing-without-a-person) presses the buttons, and plays computer voices into a pretend microphone. Keep what was said, and when. Then you can count what is missing.
 
 | Step | Do this instead | What stays open |
 |---|---|---|
-| [2](#2-record-with-the-microphone) | Play a steady tone of 1,000 Hz and a few sentences, and then again as quietly as possible. In the recording, the tone has the same pitch and never jumps, and the sentences are in the transcript | How a real voice sounds |
-| [3](#3-use-the-mac-for-other-things-meanwhile) | Record for half an hour with the window closed, while other programs play videos and calculate. The length has to match the clock. If `pmset -g batt` says that the Mac runs on its battery, measure that too | Low Power Mode, and the battery while it is plugged in |
-| [4](#4-try-to-lose-a-recording), losing power | Copy Glaud's folder with `cp -cR` while it records, cut the last 20 KB off the copied sound, and open Glaud with the copy. Everything up to there is saved, and it goes on | What a disk does when it really loses power |
+| [2](#2-record-with-the-microphone) | Play a lecture, and then the same one 34 dB quieter with echo and noise. The length is right, and so are the words. For a late answer, begin half a minute after **Record** | How a real voice sounds, and the questions that macOS asks |
+| [3](#3-use-the-mac-for-other-things-meanwhile) | Record for half an hour with the window closed, while other programs calculate. The length has to match the clock. If `pmset -g batt` says that the Mac runs on its battery, measure that too | Low Power Mode, and the battery while it is plugged in |
+| [4](#4-try-to-lose-a-recording), losing power | `scripts/check-mac.sh` does it, with a copy of a disk | What a disk does when it really loses power |
 | 4, closing the lid | Freeze Glaud and its helpers for a minute with `kill -STOP`, then `kill -CONT`. It goes on with sound, and notes the gap | Sleep, which also switches the microphone off and on |
-| 4, earbuds | Choose a virtual headset, record a **Meeting**, and take the headset away | Bluetooth |
-| 4, another device, and [9](#9-phone-pc-and-other-networks) | A second Glaud with a folder of its own is the phone. Pair the two, stop a recording in one, go on in the other half a minute later, and combine them | A real phone, and Wi-Fi |
-| [5](#5-check-the-warnings) | Record silence for half a minute. Then press **Pause** and wait for three. The helper's `tray` says what the icon shows | Whether anybody notices |
+| 4, earbuds | Only with somebody who agrees, because Glaud then takes the Mac's own microphone: take away the pretend one during a recording | Bluetooth |
+| 4, another device, and [9](#9-phone-pc-and-other-networks) | A second copy is the phone. It sends its recording to the installed app through the address of the Mac on its Wi-Fi, and then the two are combined. The firewall may only know the app in Applications | A real phone, and Wi-Fi |
+| [5](#5-check-the-warnings) | Record silence for half a minute. Then press **Pause** and wait for three. `glaud.do("tray")` says what the icon shows, and `log show --predicate 'process == "usernoted"'` whether macOS showed a notification | Whether anybody notices |
 | [6](#6-record-calls) | [A pretend call](DEVELOPING.md#a-call-without-a-second-person) for half an hour, with two voices that answer each other, one on each side. Nothing is missing, and no answer comes before its question | Zoom and Google Meet themselves |
-| [7](#7-transcripts-and-chat-apps) | Give what `buildSummaryPrompt` makes for a chat app to a local model. The answer has every note and picture in the right place, and only dates that were confirmed | What the real chat apps answer, and whether they ask before they add a date |
-| [10](#10-record-a-real-class) | Play a public lecture of an hour while Glaud records, with notes, pictures and taps on names meanwhile. Compare the text with its captions | A real room |
+| [7](#7-transcripts-and-chat-apps) | Give what `buildSummaryPrompt` makes for a chat app to a model that does not know what was said. The answer has every note and picture in the right place, and only dates that were confirmed | What the real chat apps answer, and whether they ask before they add a date |
+| [10](#10-record-a-real-class) | Play a class of an hour with several voices to two copies at once, with notes, pictures and taps on names meanwhile. Kill one of them, freeze it, and let it die before the end. Then combine the two | A real room |
 
 ## Where to look
 
@@ -332,7 +320,33 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 
 ### This version
 
-27 December 2026, with [folders, notes and voices](FOLDERS.md). The dates for a calendar, which come from the chat app since 30 December, have not been tried on a Mac. Everything with made-up content, computer voices, and silence as the microphone.
+1 January 2027, with [one recording out of two](DROPS.md). **Everything was simulated**, with made-up content and computer voices that were played into a pretend microphone. Nobody spoke or listened, so the steps above stay open. What went wrong is fixed, and listed in [HANDOVER.md](HANDOVER.md#fixed-on-the-mac).
+
+| What | Result |
+|---|---|
+| **Speaking** | 65 seconds of a lecture have the right speed and no crackles, and every word is right. 34 dB quieter, with echo and noise, Glaud says that the voice is very quiet, and 1.0% of the words are wrong |
+| **Answering late** | Half a minute of nothing, and then the voice. Glaud warns after 3 seconds, and is content again 0.4 seconds after the voice begins. Nothing of it is missing |
+| **Refusing** | A copy that macOS does not let use the microphone records silence. The icon and the window warn after 3 seconds |
+| **The buttons** in the window and in the menu of the icon, also with the window closed | 29.9 seconds saved of 30.0 |
+| **Killed** | Recording again after 1.0 second, with 1.5 seconds missing |
+| **Killed for good**, together with the program that starts it again | Opened 25 seconds later, it went on by itself and noted the gap. Opened 16 minutes later, the recording was finished and had its transcript, and **Continue recording** worked |
+| **Losing power** | 2 to 5 seconds are missing, in six tries. Before, it was up to 23 seconds, and recordings of less than 20 seconds were lost completely, see [DROPS.md](DROPS.md) |
+| **Force Quit** | Finished properly, and Glaud stays closed |
+| **A restart of the Mac**, as macOS asks for it | Refused while it records, and the window says why. After **Stop**, Glaud closes |
+| **The lid**, as 20 seconds in which Glaud was frozen | Goes on at the right speed and notes the gap, 0.2 seconds off at most. **The Mac did not really sleep** |
+| **Earbuds**, as a pretend microphone that goes away | Goes on after 2.3 seconds with another one, and notes the gap |
+| **The Mac locked itself** for 24 minutes, with the screen off | All recordings of that time have the right length |
+| **Warnings** | The orange dot after 3 to 4 seconds of silence, and the notification after 22 to 24. After three minutes of a pause, "Recording is still paused". **Nobody would have seen the notifications**, because they are switched off for Glaud on this Mac |
+| **Combine two recordings** | With both running for a while, and with 31 seconds between them: no word is missing, the mark stayed, the gap and the note about it are in the right place, and both originals are in the bin. Where the first one broke off in the middle of a word, the transcript has a piece of nonsense |
+| **A call of half an hour**, in Chrome, with the page made for that. Two voices answered each other 258 times, one of them through WebRTC and the muted speakers | Every turn is in the transcript, with 2.2% of the words wrong, and 99.5% of the words went to the right one of the two. The other side was 0.1 to 0.3 seconds late from beginning to end, so no answer comes before its question. The transcript was there two minutes after **Stop** |
+| **The Mac's own sound** at the start of a meeting, 51 times, also with all processor cores busy or a language model at work | It was there within a second, except once. Then macOS said that all was well and sent nothing but silence. Glaud now starts to listen again after half a minute of that. In the app, it then heard a voice after 0.7 seconds |
+| **Another device, while the Mac is away.** Glaud was closed on the Mac when a second copy, as the phone, wanted to hand over a recording | It waits and says so. The Mac got it by itself 14 minutes after it was back, because the other device tries every 15 minutes, or at once when somebody opens Glaud there. The text was back 10 seconds later. When the other copy was closed right after sending, it had the text as soon as it was opened again |
+| **Recording while a summary is written** | The engine was gone 0.4 seconds after **Record**, and not there while it recorded. It came back 5 seconds after **Stop**, and the summary was finished a minute and a half later |
+| **A folder with 60 terms**, 8 of which were said | The summary has those 8, and none of the other 52 |
+
+### 27 December 2026
+
+With [folders, notes and voices](FOLDERS.md). Everything with made-up content, computer voices, and silence as the microphone.
 
 | What | Result |
 |---|---|

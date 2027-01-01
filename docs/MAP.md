@@ -310,6 +310,8 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `scripts/stress-recording.sh` | Records while the phone is used. Safe on a real one, but it makes noise |
 | `scripts/measure-load.sh` | How hard Glaud works on a phone. Only looks |
 | `scripts/drive/Driver.java` | Presses buttons in the installed app from the inside |
+| `scripts/drive/mac.py` | Tries the app on a Mac with nobody at it: starts a copy with a pretend microphone, and presses its buttons |
+| `scripts/drive/sound.swift` | The sound for that |
 | `scripts/drive/call.html` | A call with itself, for testing meetings |
 
 ## On the disk

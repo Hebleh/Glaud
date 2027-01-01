@@ -1,14 +1,14 @@
 # Where to pick up
 
-State on 1 January 2027, after two recordings could be made into one. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
+State on the evening of 1 January 2027, after nearly everything was simulated on the Mac. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
 
 ## In short
 
 - **Glaud works on the phone, on Windows and on a Mac.** It records, transcribes, takes pictures, and hands everything to Gemini, ChatGPT or Claude.
 - **New, and tried on all three with made-up classes:** a folder for each class, notes while it records, who is speaking, group discussions, and names and terms to listen for. [FOLDERS.md](FOLDERS.md) explains how it works and what does not.
-- **If a recording drops, another device can go on**, and **Combine with another one** makes one recording and one transcript out of both. Glaud notes what is missing in between, and asks what was missed there. [DROPS.md](DROPS.md) also says what happens after every kind of drop. None of this has run on a Mac.
+- **If a recording drops, another device can go on**, and **Combine with another one** makes one recording and one transcript out of both. Glaud notes what is missing in between, and asks what was missed there. [DROPS.md](DROPS.md) also says what happens after every kind of drop.
 - **Dates for a calendar come from the chat app.** Glaud looked for meetings itself until 30 December. Now it only asks the chat app to list what was confirmed. [More](FOLDERS.md#dates-for-your-calendar)
-- **No real class, no real call and no real voice** has been recorded yet, on any device. That is the most important thing to do next, and it takes a person.
+- **No real class, no real call and no real voice** has been recorded yet, on any device. That is the most important thing to do next, and it takes a person. On the Mac, all three were simulated with computer voices.
 - **Nothing has been sent to a chat app** so far, only filled in up to the Send button. So nobody knows yet how good its list of dates is.
 
 ## Where things are
@@ -27,17 +27,24 @@ State on 1 January 2027, after two recordings could be made into one. For whoeve
 | Device | What is on it |
 |---|---|
 | Phone | The branch `new-features` as of 1 January. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
-| Mac | The branch `new-features` as of 27 December, with the speech model and the larger summary model. No recordings |
+| Mac | The branch `new-features` as of the evening of 1 January, with the speech model and the larger summary model. No recordings. macOS hides the notifications of Glaud there, until the owner allows them |
 | PC | Nothing installed. The installer of 1 January is ready in `desktopApp/build/compose/binaries/main/msi`, and `.\gradlew.bat :desktopApp:packageMsi` makes a new one |
 
 The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so both can update the app on it. **Never remove Glaud from the phone and never install while it records.** How to do it safely is in [DEVELOPING.md](DEVELOPING.md#on-a-phone-with-real-recordings).
 
 ## Do this next
 
-Everything that needs nobody is done on the PC and on the phone, see [below](#this-version). **On the Mac, four things are new** since it was last tested. They need nobody either, and are at the top of [MAC.md](MAC.md). Most steps that need a person [can be simulated](MAC.md#if-nobody-is-at-the-mac).
+### Without anybody, on the PC
+
+The Mac changed a few things that Windows and the phone use as well:
+
+- [ ] **Run `scripts/check.sh` and `python scripts/check-windows.py recording`.** When Glaud and the program that starts it again are both gone, as after a power cut, and somebody opens Glaud, its window comes up now. Before, it went on recording without showing anything. `AFTER_CRASH` in `Main.kt` is the difference.
+- [ ] **Exam hints with the phone's summary model.** Summaries on the device always lost them, see [below](#fixed-on-the-mac). The question in `buildTasksPrompt` asks for them now, and the larger model finds most. Does the smaller one find them too, and still every task it found before? Compare the old and the new words as [the last time](../localModels/README.md#with-the-instructions-of-today), also with the talks in which a date is changed. If the smaller model gets worse, keep the old words for it.
+- [ ] **Update the phone**, and summarize one of the made-up classes on it. Also look at the level meter while it records: it should follow a voice, and the time should count every second. The recorder now tells the loudness apart from everything else, and no longer needs to know whether somebody is looking.
 
 ### With the owner
 
+- [ ] **Allow notifications on the Mac**, under **System Settings**, **Notifications**, **Glaud**. Without them, only the icon says that something is wrong with a recording.
 - [ ] **Two devices in one room.** Record with the phone, stop it as if it had died, and go on with the tablet or a computer. Then [combine the two](DROPS.md#going-on-with-another-device). Is the gap right, and is every sentence there where one takes over from the other?
 - [ ] **A Samsung Galaxy Tab S9.** It has to run Android 14 or newer. Turn on USB debugging, and turn **Auto Blocker** off for that if it is in the way (**Settings → Security and privacy**). Glaud should get the smaller summary model there. Does everything fit on the screen, does a recording go on with the screen off for half an hour, and do the pen and the split screen leave it alone? Samsung closes apps in the background more often than others, so set the battery to **Unrestricted** for Glaud.
 - [ ] **A long recording on the phone without the cable**, for the battery. On the cable, 75 minutes were complete. Tell the owner before anything that warms it up. OxygenOS warns about every app that works hard, also about a test.
@@ -48,7 +55,7 @@ Everything that needs nobody is done on the PC and on the phone, see [below](#th
 - [ ] **Paste several files into the chat websites**, in the browser that is used every day.
 - [ ] **A phone call that comes in** while the phone records, answered and not answered. `scripts/stress-recording.sh` can only do that on an emulator.
 - [ ] **Pair the phone with a computer over Wi-Fi**, then record with pictures. Windows asks whether Glaud may receive connections, and has to be allowed to on public networks too. Over a cable it works.
-- [ ] **Speak, listen, and try to lose a recording on the Mac**: earbuds, lid and restart. The steps are in [MAC.md](MAC.md#2-record-with-the-microphone).
+- [ ] **Speak, listen, and try to lose a recording on the Mac**: earbuds, lid and restart. All of it works as a simulation. The steps are in [MAC.md](MAC.md#2-record-with-the-microphone).
 
 ### For the owner to decide
 
@@ -63,6 +70,17 @@ Everything that needs nobody is done on the PC and on the phone, see [below](#th
 - Fewer pictures on a sheet. Chat apps make large pictures smaller, so nine photos of a board on one may be hard to read.
 - Names and terms in the search. It looks for similar spellings already, but does not know the list.
 - One gentle thread instead of two on a Mac. It would use less than half the power and hardly slow anything down, but take twice as long. The numbers are in [PLAN.md](PLAN.md#light-in-the-background).
+
+## Fixed on the Mac
+
+On 1 January, when everything in [MAC.md](MAC.md) was simulated:
+
+- **When a Mac lost its power, more than 20 seconds could be gone**, and a recording that had just begun was lost. Now it is 5 seconds at most, as on the other devices. The change is in `data/Storage.kt`, which all of them use, but it only does something new on a Mac.
+- When Glaud and the program that starts it again were both gone, and somebody opened Glaud, it went on recording, but its window stayed hidden.
+- **Once in 51 tries, the other side of a call was missing from the start.** macOS had sent nothing but silence, without an error. Glaud now starts to listen again when half a minute of that has passed. It does the same with the microphone already, after ten seconds.
+- **With the window open, recording took 32% of a processor core** instead of 3%, because an animation of the level meter drew everything again and again. Now it takes 12%. Whoever writes notes leaves the window open for the whole class. The phone uses the same screen.
+- **Exam hints were missing in every summary on the device**, such as "I always ask about that". Glaud asks the model for the tasks alone, because small ones overlook them, and puts the answer in place of that part. It never asked for the hints.
+- A term on the list of a folder counted as said when it was only a part of another word, such as "ion" in "reaction". The summary could then explain it although nobody had mentioned it.
 
 ## Fixed on the PC and the phone
 
@@ -151,7 +169,8 @@ From 27 December to 1 January, with made-up content and computer voices, except 
 | | Two recordings into one, with a file from another device, a note on what was missed, and a screen of the size of a Tab S9 | The gap and the note are in the text, both originals are under **Recently deleted**, and everything fits |
 | | This version over the one of 28 December, with a class in it | The class is unchanged, and the question about its meeting is gone. The file for a chat app asks for the dates |
 | | Two minutes of recording, half of them locked with a PIN | 123 seconds went by and 123 are saved |
-| **Mac** | The same buttons, classes and summaries, on 27 December | All good, see [MAC.md](MAC.md#this-version) |
+| **Mac** | Nearly every step of [MAC.md](MAC.md), on 1 January, with computer voices and a pretend microphone: speaking, all kinds of drops, warnings, a call of half an hour, recordings from another device, and summaries | Nothing was lost once the [fixes](#fixed-on-the-mac) were in. [The results](MAC.md#this-version) |
+| | The same buttons, classes and summaries, on 27 December | All good, see [MAC.md](MAC.md#27-december-2026) |
 | | This version together with older ones, as two programs on one computer | Every recording, picture and transcript arrives in every combination, and nothing is left waiting |
 
 ### The version before, on 26 December
@@ -197,7 +216,7 @@ They used recordings of a made-up lecture, computer voices, noise or an empty ro
 - **Real voices, a real class and a real call**, on any device. So nobody knows how well Glaud tells the owner, the professor and the group apart.
 - **A whole class on a real phone with the screen off all the time.** The longest stretch was probably about 40 minutes.
 - **This version on a real phone that is in use** for longer than a few minutes while it records. An earlier one did that for 25.
-- **Two real devices in one room** that become one recording, and anything of that on a Mac.
+- **Two real devices in one room** that become one recording.
 - **How long the battery of a phone lasts.**
 - **Sending** in a chat app, and what the answer looks like.
 - **Real Wi-Fi, Tailscale and the relay with Google** itself.

@@ -38,6 +38,7 @@ class SummarizerTest {
         assertEquals("## Overview\nDone", Summarizer(model).summarize(recording, lecture(30)))
         assertEquals(2, model.prompts.size) // the tasks, then the summary
         assertContains(model.prompts.last(), "exam hints")
+        assertContains(model.prompts.first(), "every hint about what will be in an exam") // whose answer replaces that part
         // The same start lets the second prompt reuse what the model read for the first.
         val shared = model.prompts[0].commonPrefixWith(model.prompts[1])
         assertContains(shared, "Sentence number 89.")

@@ -23,6 +23,8 @@
 | [10](#10-record-a-real-class) | Record a real class |
 | [11](#11-finish-up) | Finish up |
 
+Nobody there? [Most of it can be simulated](#if-nobody-is-at-the-mac).
+
 **Working with an AI assistant?** Paste this to start it:
 
 ```text
@@ -30,6 +32,7 @@ Help me finish the Mac side of Glaud, a recorder app for classes and meetings. T
 
 Read AGENTS.md and all of docs/MAC.md. Do what is new first, without me.
 The rest needs me: speaking, listening, calls, earbuds, closing the lid. Tell me what to do in one sitting at a time, then check the files afterwards and write the results down.
+If I say that I will not do anything by hand, follow "If nobody is at the Mac" instead.
 
 - Losing a recording is not acceptable. Recording and the raw transcript come before everything else.
 - Say plainly what was tested and what was not.
@@ -276,6 +279,31 @@ top -l 2 -s 45 -pid "$(pgrep -f Glaud.app/Contents/MacOS/Glaud)" -stats command,
 - Many things can be tested without a sound: play into a virtual device such as BlackHole, make a pretend headset out of it, or play while the Mac is muted.
 - Gradle can bring back a broken result from its cache, even after `clean`. Add `--rerun` to the task.
 - Early claims about how well things work turned out too good. Say what was measured, and on what.
+
+## If nobody is at the Mac
+
+Most steps above need a person. Without one, this comes closest. **Write "simulated" next to such a result, and leave the real step open**, because what is in the last column can still go wrong.
+
+Three things nobody could undo, so leave them out:
+
+- **Do not reset a permission** with `tccutil`. Only a person can give it back, and the next class would be silent.
+- **Do not put the Mac to sleep, restart it or log out.** Nobody would wake it up again.
+- **Do not press Send** in a chat app, and save nothing in a calendar.
+
+Use the installed app with a folder of its own and the helper that presses buttons, both as [above](#testing-without-a-person). The voices come from `say`, or from a public lecture. A **Meeting** takes the microphone that is chosen in macOS, which can be a virtual one. A class takes the Mac's own instead of a virtual one, so play it through the speakers, and say so before you start. Afterwards, put back what you chose in macOS.
+
+| Step | Do this instead | What stays open |
+|---|---|---|
+| [2](#2-record-with-the-microphone) | Play a steady tone of 1,000 Hz and a few sentences, and then again as quietly as possible. In the recording, the tone has the same pitch and never jumps, and the sentences are in the transcript | How a real voice sounds |
+| [3](#3-use-the-mac-for-other-things-meanwhile) | Record for half an hour with the window closed, while other programs play videos and calculate. The length has to match the clock. If `pmset -g batt` says that the Mac runs on its battery, measure that too | Low Power Mode, and the battery while it is plugged in |
+| [4](#4-try-to-lose-a-recording), losing power | Copy Glaud's folder with `cp -cR` while it records, cut the last 20 KB off the copied sound, and open Glaud with the copy. Everything up to there is saved, and it goes on | What a disk does when it really loses power |
+| 4, closing the lid | Freeze Glaud and its helpers for a minute with `kill -STOP`, then `kill -CONT`. It goes on with sound, and notes the gap | Sleep, which also switches the microphone off and on |
+| 4, earbuds | Choose a virtual headset, record a **Meeting**, and take the headset away | Bluetooth |
+| 4, another device, and [9](#9-phone-pc-and-other-networks) | A second Glaud with a folder of its own is the phone. Pair the two, stop a recording in one, go on in the other half a minute later, and combine them | A real phone, and Wi-Fi |
+| [5](#5-check-the-warnings) | Record silence for half a minute. Then press **Pause** and wait for three. The helper's `tray` says what the icon shows | Whether anybody notices |
+| [6](#6-record-calls) | [A pretend call](DEVELOPING.md#a-call-without-a-second-person) for half an hour, with two voices that answer each other, one on each side. Nothing is missing, and no answer comes before its question | Zoom and Google Meet themselves |
+| [7](#7-transcripts-and-chat-apps) | Give what `buildSummaryPrompt` makes for a chat app to a local model. The answer has every note and picture in the right place, and only dates that were confirmed | What the real chat apps answer, and whether they ask before they add a date |
+| [10](#10-record-a-real-class) | Play a public lecture of an hour while Glaud records, with notes, pictures and taps on names meanwhile. Compare the text with its captions | A real room |
 
 ## Where to look
 

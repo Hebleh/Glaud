@@ -34,13 +34,13 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 ## Do this next
 
-Everything that needs nobody is done on the PC and on the phone, see [below](#this-version). **On the Mac, four things are new** since it was last tested. They need nobody either, and are at the top of [MAC.md](MAC.md).
+Everything that needs nobody is done on the PC and on the phone, see [below](#this-version). **On the Mac, four things are new** since it was last tested. They need nobody either, and are at the top of [MAC.md](MAC.md). Most steps that need a person [can be simulated](MAC.md#if-nobody-is-at-the-mac).
 
 ### With the owner
 
 - [ ] **Two devices in one room.** Record with the phone, stop it as if it had died, and go on with the tablet or a computer. Then [combine the two](DROPS.md#going-on-with-another-device). Is the gap right, and is every sentence there where one takes over from the other?
 - [ ] **A Samsung Galaxy Tab S9.** It has to run Android 14 or newer. Turn on USB debugging, and turn **Auto Blocker** off for that if it is in the way (**Settings → Security and privacy**). Glaud should get the smaller summary model there. Does everything fit on the screen, does a recording go on with the screen off for half an hour, and do the pen and the split screen leave it alone? Samsung closes apps in the background more often than others, so set the battery to **Unrestricted** for Glaud.
-- [ ] **A long recording on the phone without the cable**, with the screen off, for the battery. So far, this version has recorded for two minutes at a time there. Tell the owner before anything that warms it up. OxygenOS warns about every app that works hard, also about a test.
+- [ ] **A long recording on the phone without the cable**, for the battery. On the cable, 75 minutes were complete. Tell the owner before anything that warms it up. OxygenOS warns about every app that works hard, also about a test.
 - [ ] **A real class**, in its folder, on the phone and a computer at the same time. With a few photos of the board, a few notes, and a tap on the name of the professor and of each person in the group, once, while they talk. Afterwards: is every sentence with the right person, and does the next class know them by itself?
 - [ ] **Dates for the calendar.** Connect the calendar once, [in the chat app](FOLDERS.md#dates-for-your-calendar). Then send it a class in which a group agrees on a meeting, and one in which it does not. Is everything there with the right date, is nothing there that was left open, and does it ask before it adds anything? If not, `outlineWithCalendar` in `SummaryPrompt.kt` is the place to change.
 - [ ] **A real call** in Zoom or Google Meet, on the PC and on the Mac. [A pretend one](DEVELOPING.md#a-call-without-a-second-person) works on the Mac.
@@ -144,7 +144,8 @@ From 27 December to 1 January, with made-up content and computer voices, except 
 | | Two classes of a minute or two, in the second app | The text comes by itself, with the voices apart. After a tap on three names in one class, Glaud knew the same three people in the other one |
 | | The text of a lecture of 49 minutes, in the background with the screen off | Four and a half minutes with 1.8 processor cores, at 33 °C |
 | | The speakers and 81 terms of that lecture, and then its summary, on 1 January | 7 minutes, and then just under 4, in which the phone went from 34 to 39 °C. The summary has 16 of the 20 points on a checklist, and nothing in it is wrong |
-| | Recording while it was locked with the screen off, for two and a half minutes at a time, on 1 January | 6% of one processor core, and Android never muted it. After a crash it went on by itself, with a second missing. **Continue recording** works on the lock screen |
+| | 75 minutes in one go, on 1 January, while Android believed that there was no charger. The screen was off, except for three minutes in the middle | 4,501 seconds went by and 4,501 are saved. Never muted, also in the deepest power saving. 6% of one processor core, and the phone cooled down from 37 to 32 °C |
+| | A crash while it was locked with the screen off, on 1 January | It went on by itself, with a second missing. **Continue recording** works on the lock screen |
 | | Folders, people, voices, terms and notes to the PC and back, over a cable. New names, and a deletion while the PC was off | All of it arrives, and nothing comes back. The text of a class of two minutes was there after 15 seconds |
 | **Emulated phone** | `scripts/torture-recording.sh`, which now also cuts the power, and all tests of recording, on 1 January | All good |
 | | Two recordings into one, with a file from another device, a note on what was missed, and a screen of the size of a Tab S9 | The gap and the note are in the text, both originals are under **Recently deleted**, and everything fits |
@@ -194,7 +195,7 @@ They used recordings of a made-up lecture, computer voices, noise or an empty ro
 
 - **The dates for the calendar in a real chat app**, on any device.
 - **Real voices, a real class and a real call**, on any device. So nobody knows how well Glaud tells the owner, the professor and the group apart.
-- **A whole class recorded on a real phone** with the screen off. The longest stretch was half an hour, with an earlier version.
+- **This version on a real phone that is in use** while it records, for longer than three minutes. An earlier one did that for 25.
 - **Two real devices in one room** that become one recording, and anything of that on a Mac.
 - **How long the battery of a phone lasts.**
 - **Sending** in a chat app, and what the answer looks like.

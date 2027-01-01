@@ -8,8 +8,16 @@ import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
-/** What the computer is playing. Runs the helper and restarts it when the output device changes. */
-class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.start("system") }) : AutoCloseable {
+/**
+ * What the computer is playing. Runs the helper and restarts it when the output device changes.
+ *
+ * A Mac sends silence while Glaud may not listen, and on rare occasions also when it may, without an error. So if nothing
+ * else has come after [deadAfterMs], the helper is started again, in case only that brings the sound.
+ */
+class ComputerAudio(
+    private val deadAfterMs: Long = if (CaptureHelper.isMac) 30_000 else Long.MAX_VALUE,
+    private val startHelper: () -> Process? = { CaptureHelper.start("system") },
+) : AutoCloseable {
     private val queue = FloatArray(SAMPLE_RATE * 20)
     private var head = 0
     private var size = 0
@@ -19,7 +27,7 @@ class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.st
     @Volatile private var closed = false
     @Volatile private var process: Process? = null
 
-    /** False until something other than silence arrives. A Mac without the permission sends silence instead of an error. */
+    /** False until something other than silence arrives. */
     @Volatile var heard = false
         private set
 
@@ -37,29 +45,33 @@ class ComputerAudio(private val startHelper: () -> Process? = { CaptureHelper.st
             }
             process = current
             if (closed) current.destroy()
-            try {
+            val dead = try {
                 BufferedInputStream(current.inputStream, 1 shl 16).use(::receive)
             } catch (_: IOException) {
-                // The helper stopped mid-read. Its exit code says why.
+                false // The helper stopped mid-read. Its exit code says why.
             }
-            // Keeps trying whatever went wrong, but right away only when the output device changed.
-            if (!closed) Thread.sleep(if (current.waitFor() == DEVICE_CHANGED) 300 else 5_000)
+            if (dead) current.destroy()
+            // Keeps trying whatever went wrong, but right away only when there may be something new to hear.
+            if (!closed) Thread.sleep(if (current.waitFor() == DEVICE_CHANGED || dead) 300 else 5_000)
         }
     }
 
-    private fun receive(input: InputStream) {
+    /** Until the helper ends. Returns true if it only ever sent silence. */
+    private fun receive(input: InputStream): Boolean {
         val header = generateSequence { input.read().takeIf { it >= 0 && it != '\n'.code } }.joinToString("") { it.toChar().toString() }
-        val (_, rate, channels) = header.trim().split(" ").takeIf { it.size == 3 } ?: return
+        val (_, rate, channels) = header.trim().split(" ").takeIf { it.size == 3 } ?: return false
         val resampler = Resampler(rate.toInt(), channels.toInt())
         val frame = channels.toInt() * 4
         val bytes = ByteArray(frame * rate.toInt() / 50)
-        while (true) {
+        var received = 0L
+        while (heard || received * 1000 / SAMPLE_RATE < deadAfterMs) {
             val n = input.readNBytes(bytes, 0, bytes.size)
-            if (n < frame) return
+            if (n < frame) return false
             val floats = FloatArray(n / frame * channels.toInt())
             ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(floats)
-            add(resampler.process(floats))
+            received += resampler.process(floats).also(::add).size
         }
+        return true
     }
 
     @Synchronized

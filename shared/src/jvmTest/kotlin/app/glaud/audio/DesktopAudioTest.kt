@@ -159,6 +159,19 @@ class DesktopAudioTest {
         }
     }
 
+    /** A Mac sends silence until it gets the permission, and sometimes for no reason. Only a new start brings the sound then. */
+    @Test
+    fun startsAgainWhenTheComputerOnlyEverSendsSilence() {
+        val starts = AtomicInteger()
+        ComputerAudio(deadAfterMs = 2_000) { FakeHelper(code = 0, (if (starts.incrementAndGet() < 3) 0f else 0.5f) to 3.0, staysOpen = true) }.use { computer ->
+            val until = System.nanoTime() + 30_000_000_000
+            while (!computer.heard && System.nanoTime() < until) Thread.sleep(20)
+            Thread.sleep(500)
+            assertTrue(computer.heard)
+        }
+        assertEquals(3, starts.get(), "whatever has sound in it is kept")
+    }
+
     /** A microphone with [seconds] of sound, after which it is as good as unplugged. */
     private fun fakeMicrophone(seconds: Double, value: Byte = 1, onClose: () -> Unit = {}): TargetDataLine {
         var left = (SAMPLE_RATE * 2 * seconds).toInt()

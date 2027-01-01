@@ -17,7 +17,7 @@ class Summarizer(private val model: LanguageModel) {
     suspend fun summarize(whole: Recording, transcript: Transcript, onProgress: (Float) -> Unit = {}): String {
         val lines = transcriptLines(transcript, whole)
         // Small models write about every term on the list, also about those that nobody mentioned.
-        val recording = whole.copy(folder = whole.folder?.let { folder -> folder.copy(terms = folder.terms.filter { term -> lines.any { it.contains(term, ignoreCase = true) } }) })
+        val recording = whole.copy(folder = whole.folder?.let { folder -> folder.copy(terms = folder.terms.filter { isSaid(it, lines) }) })
         val room = model.contextTokens - PROMPT_TOKENS - ANSWER_TOKENS - mostTokens(recording.terms.joinToString())
         var pieces = pieces(lines, room)
         if (transcript.segments.isEmpty() || pieces.isEmpty()) return "" // models make something up from pictures alone
@@ -65,6 +65,12 @@ class Summarizer(private val model: LanguageModel) {
         const val PART_TOKENS = 900
         const val TASK_TOKENS = 500
         const val QUOTE_LENGTH = 160
+
+        /** Whether [lines] have the word [term] or its plural. A "reaction" is no ion, and "based on" is no base. */
+        private fun isSaid(term: String, lines: List<String>): Boolean {
+            val word = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(term) + "(?:e?s)?(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+            return lines.any(word::containsMatchIn)
+        }
 
         /** The list items in an answer to [buildTasksPrompt], filtered and deduplicated. */
         fun tasksIn(answer: String): List<String> = answer.lines().map { it.trim() }

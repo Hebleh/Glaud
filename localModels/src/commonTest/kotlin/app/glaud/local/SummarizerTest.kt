@@ -196,6 +196,15 @@ class SummarizerTest {
         for (prompt in model.prompts) assertContains(prompt, "Names and terms: Cell\n")
     }
 
+    /** Otherwise every "reaction" explains what an ion is. */
+    @Test
+    fun aTermInsideAnotherWordDidNotComeUp() = runBlocking {
+        val model = FakeModel()
+        val said = Transcript(listOf(Segment(0, 9_000, "The reaction is based on two Protons, says O'Brien.")))
+        Summarizer(model).summarize(recording.copy(folder = Folder("Chemistry", terms = listOf("ion", "base", "proton", "Brien"))), said)
+        for (prompt in model.prompts) assertContains(prompt, "Names and terms: proton, Brien\n")
+    }
+
     @Test
     fun thereIsRoomForEveryLanguage() {
         val maltese = "Ftakru li l-bidla totali fl-enerġija ħielsa tibqa' eżattament l-istess. ".repeat(50) // 2.1 characters per token

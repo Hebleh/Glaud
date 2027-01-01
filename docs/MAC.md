@@ -66,7 +66,7 @@ tccutil reset AudioCapture app.glaud
 
 ## 2. Record with the microphone
 
-- [ ] **Speak, then play it back.** Your voice has the right speed and pitch, without crackling. Java converts the microphone's rate itself, and nobody has listened to the result yet.
+- [ ] **Speak, then play it back.** Your voice has the right speed and pitch, without crackling. Java converts the microphone's rate itself. That went well with a computer voice from the Mac's own speakers, see [Results](#this-version), but nobody has listened to a recording yet.
 - [ ] **Answer the question late.** Reset the permission as above, press **Record** and wait half a minute before you allow the microphone. The sound then starts by itself within 10 seconds, without stopping the recording.
 - [ ] **Refuse the permission.** Reset it, record and choose **Don't Allow**. After a few seconds Glaud says that no sound is coming in, and after 24 that it may not be allowed to use the microphone. Then turn it on in System Settings. macOS may want to quit and reopen Glaud, which is refused until you press Stop.
 - [ ] **A quiet, distant voice.** Play a lecture on your phone at the far end of a room, quietly. Glaud says that the voice is very quiet, and the transcript is still mostly right.
@@ -320,11 +320,12 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 
 ### This version
 
-1 January 2027, with [one recording out of two](DROPS.md). **Everything was simulated**, with made-up content and computer voices that were played into a pretend microphone. Nobody spoke or listened, so the steps above stay open. What went wrong is fixed, and listed in [HANDOVER.md](HANDOVER.md#fixed-on-the-mac).
+1 January 2027, with [one recording out of two](DROPS.md). **Everything was simulated**, with made-up content and computer voices. They were played into a pretend microphone, and only once into the real one. Nobody spoke or listened, so the steps above stay open. What went wrong is fixed, and listed in [HANDOVER.md](HANDOVER.md#fixed-on-the-mac).
 
 | What | Result |
 |---|---|
 | **Speaking** | 65 seconds of a lecture have the right speed and no crackles, and every word is right. 34 dB quieter, with echo and noise, Glaud says that the voice is very quiet, and 1.0% of the words are wrong |
+| **The Mac's own microphone**, with the same lecture from the Mac's own speakers, once | 73.2 seconds went by and 73.2 are saved. The speed is right, there are no crackles, and one of 207 words is missing. The microphone was off again after **Stop** |
 | **Answering late** | Half a minute of nothing, and then the voice. Glaud warns after 3 seconds, and is content again 0.4 seconds after the voice begins. Nothing of it is missing |
 | **Refusing** | A copy that macOS does not let use the microphone records silence. The icon and the window warn after 3 seconds |
 | **The buttons** in the window and in the menu of the icon, also with the window closed | 29.9 seconds saved of 30.0 |

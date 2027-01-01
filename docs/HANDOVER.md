@@ -173,7 +173,7 @@ From 27 December to 1 January, with made-up content and computer voices, except 
 | | Two recordings into one, with a file from another device, a note on what was missed, and a screen of the size of a Tab S9 | The gap and the note are in the text, both originals are under **Recently deleted**, and everything fits |
 | | This version over the one of 28 December, with a class in it | The class is unchanged, and the question about its meeting is gone. The file for a chat app asks for the dates |
 | | Two minutes of recording, half of them locked with a PIN | 123 seconds went by and 123 are saved |
-| **Mac** | Nearly every step of [MAC.md](MAC.md), on 1 January, with computer voices and a pretend microphone: speaking, all kinds of drops, warnings, a call of half an hour, recordings from another device, and summaries | Nothing was lost once the [fixes](#fixed-on-the-mac) were in. [The results](MAC.md#this-version) |
+| **Mac** | Nearly every step of [MAC.md](MAC.md), on 1 January, with computer voices and a pretend microphone, and for a minute with the real one: speaking, all kinds of drops, warnings, a call of half an hour, recordings from another device, and summaries | Nothing was lost once the [fixes](#fixed-on-the-mac) were in. [The results](MAC.md#this-version) |
 | | The same buttons, classes and summaries, on 27 December | All good, see [MAC.md](MAC.md#27-december-2026) |
 | | This version together with older ones, as two programs on one computer | Every recording, picture and transcript arrives in every combination, and nothing is left waiting |
 

@@ -21,7 +21,7 @@ import javax.swing.SwingUtilities;
  * It reads the file "commands" in Glaud's folder, one per line, and writes what happened to "driver.log" next to it:
  *
  *   says           everything that a screen reader finds in the window
- *   click <text>   on the first thing with this text in it
+ *   click <text>   on the first thing with this text in it. Scrolls down to it if it has to
  *   last <text>    on the last one, such as in the recording next to the list
  *   type <text>    into the field that has the focus
  *   key V          together with Cmd on a Mac, and Ctrl elsewhere
@@ -78,14 +78,20 @@ public class Driver {
                 names.forEach(name -> log.println("  " + name.replace("\n", " ")));
             }
             case "click", "last" -> {
-                List<Point> places = new ArrayList<>();
-                onScreen(all, found -> {
-                    if (!found.getAccessibleName().contains(text) || found.getAccessibleComponent() == null) return;
-                    Rectangle place = found.getAccessibleComponent().getBounds();
-                    places.add(new Point((int) place.getCenterX(), (int) place.getCenterY()));
-                });
-                if (places.isEmpty()) throw new IllegalStateException("Nothing says " + text);
-                click(first(all, c -> c.getMouseListeners().length > 0), places.get(command.equals("last") ? places.size() - 1 : 0));
+                Component window = first(all, c -> c.getMouseListeners().length > 0), wheel = first(all, c -> c.getMouseWheelListeners().length > 0);
+                Point at = place(all, command, text);
+                for (int i = 0; i < 100 && at == null; i++) {
+                    SwingUtilities.invokeAndWait(() -> {
+                        MouseWheelEvent down = new MouseWheelEvent(wheel, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0, window.getWidth() * 3 / 4, window.getHeight() / 2, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 3);
+                        for (MouseWheelListener listener : wheel.getMouseWheelListeners()) listener.mouseWheelMoved(down);
+                    });
+                    pause();
+                    if (place(all, command, text) == null) continue;
+                    for (int still = 0; still < 5; still++) pause();
+                    at = place(all, command, text);
+                }
+                if (at == null) throw new IllegalStateException("Out of sight: " + text);
+                click(window, at);
             }
             case "type" -> {
                 Component into = first(all, c -> c.getKeyListeners().length > 0);
@@ -151,6 +157,19 @@ public class Driver {
 
     private static Component first(List<Component> all, java.util.function.Predicate<Component> fits) {
         return all.stream().filter(fits).findFirst().orElseThrow();
+    }
+
+    /** The middle of it, or null if one would have to scroll to see it. */
+    private static Point place(List<Component> all, String command, String text) throws Exception {
+        List<Rectangle> places = new ArrayList<>();
+        onScreen(all, found -> {
+            if (found.getAccessibleName().contains(text) && found.getAccessibleComponent() != null) places.add(found.getAccessibleComponent().getBounds());
+        });
+        if (places.isEmpty()) throw new IllegalStateException("Nothing says " + text);
+        places.removeIf(Rectangle::isEmpty);
+        if (places.isEmpty()) return null;
+        Rectangle place = places.get(command.equals("last") ? places.size() - 1 : 0);
+        return new Point((int) place.getCenterX(), (int) place.getCenterY());
     }
 
     /** Goes through everything that has a name for screen readers. */

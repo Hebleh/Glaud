@@ -1,6 +1,7 @@
 package app.glaud
 
 import app.glaud.audio.OggOpusWriter
+import app.glaud.audio.PcmSource
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.Folder
 import app.glaud.data.Gap
@@ -18,6 +19,7 @@ import java.awt.datatransfer.DataFlavor
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -51,6 +53,26 @@ class ClassScreensTest : DrawnScreens() {
         app.model.onceNamed(id) { app.glaud.rename(id, "asked again") }
         assertEquals("asked again", app.glaud.library.get(id)?.title)
         assertNull(app.model.naming)
+    }
+
+    /** It is how people see that sound arrives. Nothing else on the screen listens to the loudness. */
+    @Test
+    fun theLevelMeterFollowsTheVoice() {
+        val voice = object : PcmSource {
+            override fun read(buffer: ShortArray): Int {
+                Thread.sleep(20)
+                return buffer.apply { fill(3_000) }.size // 65% on the meter
+            }
+            override fun close() = Unit
+        }
+        app.glaud.recorder.start(RecordingKind.Class) { voice }
+        runBlocking { withTimeout(30_000) { app.glaud.recorder.level.first { it > 0 } } }
+        draw("computer-running-voice", 1680, 1110)
+        app.glaud.recorder.stop()
+        val picture = ImageIO.read(File("build/screens/computer-running-voice.png"))
+        val colors = setOf(0x93CDB8, 0x2C5F50) // at night and by day
+        val longest = (0 until picture.height).maxOf { y -> (0 until 570).count { x -> picture.getRGB(x, y) and 0xFFFFFF in colors } }
+        assertEquals(0.65, longest / 474.0, 0.02, "the meter is 474 wide")
     }
 
     @Test

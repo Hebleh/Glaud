@@ -64,7 +64,7 @@ class RelayTest {
     }
 
     /** The transcript says how long the audio was, to tell versions of a recording apart. */
-    private val processor = Processor(computer, MutableStateFlow(false), scope, { audio, _, _, _, _, _ ->
+    private val processor = Processor(computer, MutableStateFlow(false), scope, { audio, _, _, _, _, _, _ ->
         val seconds = OggOpusReader.durationMs(audio) / 1_000
         Transcript(listOf(Segment(0, 1_000, "$seconds seconds", speaker = 0)), listOf(Speaker(0, voiceprint = listOf(1f, 0f))))
     }) { models }

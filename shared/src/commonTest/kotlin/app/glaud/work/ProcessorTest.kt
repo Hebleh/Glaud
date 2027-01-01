@@ -47,7 +47,7 @@ class ProcessorTest {
     private val transcript = Transcript(listOf(Segment(0, 1_000, "The cell makes energy.")))
 
     /** What the speech model does. Finishes at once unless a test needs it to do something else. */
-    private var writer = TranscriptWriter { _, _, _, _, _, onProgress -> onProgress(0.5f); transcript }
+    private var writer = TranscriptWriter { _, _, _, _, _, _, onProgress -> onProgress(0.5f); transcript }
 
     @AfterTest
     fun cleanUp() {
@@ -57,9 +57,9 @@ class ProcessorTest {
 
     private fun processor(models: LocalModels? = null) = Processor(
         library, isRecording, scope,
-        { audio, labelSpeakers, checkpoint, terms, onText, onProgress ->
+        { audio, labelSpeakers, checkpoint, terms, gaps, onText, onProgress ->
             transcriptions.incrementAndGet()
-            writer.write(audio, labelSpeakers, checkpoint, terms, onText, onProgress)
+            writer.write(audio, labelSpeakers, checkpoint, terms, gaps, onText, onProgress)
         },
         patience = 200.milliseconds,
     ) { models }
@@ -179,7 +179,7 @@ class ProcessorTest {
     @Test
     fun recordingInterruptsATranscriptWhichStartsOverAfterwards() = runBlocking {
         val started = CompletableDeferred<Unit>()
-        writer = TranscriptWriter { _, _, _, _, _, onProgress ->
+        writer = TranscriptWriter { _, _, _, _, _, _, onProgress ->
             started.complete(Unit)
             repeat(100) { Thread.sleep(5); onProgress(it / 100f) }
             transcript
@@ -250,7 +250,7 @@ class ProcessorTest {
         val processor = processor()
         val first = newRecording()
         val good = writer
-        writer = TranscriptWriter { _, _, _, _, _, _ -> throw OutOfMemoryError("too big") }
+        writer = TranscriptWriter { _, _, _, _, _, _, _ -> throw OutOfMemoryError("too big") }
         processor.enqueue(first, Step.Transcribe)
         processor.finishAll()
         assertEquals("too big", library.get(first)?.error)
@@ -280,7 +280,7 @@ class ProcessorTest {
     @Test
     fun rawTextIsSavedEvenIfTheRestFails() = runBlocking {
         val id = newRecording()
-        writer = TranscriptWriter { _, _, _, _, onText, _ ->
+        writer = TranscriptWriter { _, _, _, _, _, onText, _ ->
             onText(transcript)
             throw IOException("the phone ran out of memory")
         }
@@ -299,7 +299,7 @@ class ProcessorTest {
         library.saveTranscript(id, old)
         library.update(id) { it.copy(folder = Folder("Biology 101", terms = listOf("Cima"))) }
         var meanwhile: Transcript? = null
-        writer = TranscriptWriter { _, _, _, terms, onText, _ ->
+        writer = TranscriptWriter { _, _, _, terms, _, onText, _ ->
             onText(transcript)
             meanwhile = library.transcript(id)
             Transcript(listOf(Segment(0, 1_000, "Ask ${terms.single()}.", 0)), listOf(lee.copy(name = null)))
@@ -314,7 +314,7 @@ class ProcessorTest {
     @Test
     fun theLastAttemptGoesWithoutTerms() = runBlocking {
         val asked = ArrayList<List<String>>()
-        writer = TranscriptWriter { _, _, _, terms, _, _ -> asked += terms; transcript }
+        writer = TranscriptWriter { _, _, _, terms, _, _, _ -> asked += terms; transcript }
         val processor = processor()
         for (crashes in 0 until Processor.MAX_ATTEMPTS) {
             val id = newRecording()

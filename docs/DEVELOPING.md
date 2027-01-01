@@ -34,7 +34,7 @@ Android only replaces an app with one that has the same key. Every computer make
 | `node --test relay/test/*.test.mjs` | The relay script, against a stand-in for Google | 1 s |
 | `gradlew modelTest` | Real speech and language models. Set `GLAUD_LONG=1` to add a 13-minute class | 2 min, or 6 with the long class |
 | `gradlew :androidApp:connectedDebugAndroidTest` | Recording with the screen off, and how summaries look, on an emulator | 1 min |
-| `scripts/torture-recording.sh emulator-5554` | Kills, crashes, restarts and fills up an emulator while it records | 3 min |
+| `scripts/torture-recording.sh emulator-5554` | Kills, crashes and fills up an emulator while it records, and cuts its power | 3 min |
 | `scripts/stress-recording.sh <serial> 10` | Records while the phone browses, plays videos, rotates, goes offline and more, then checks that nothing is missing. **Safe on a real phone** | 10 min, or what you ask for |
 | `scripts/stress-recording.sh <serial> 0 75` | The same for a phone that lies there for 75 minutes with the screen off, which is when phones stop apps | 75 min |
 | `scripts/measure-load.sh <serial> 20` | Shows how much of the processor Glaud uses on a phone, thread by thread. Only looks, so it is **safe on a real phone** | as long as you ask for |
@@ -76,6 +76,15 @@ To run the automatic tests on such a phone, install both APKs over the existing 
 adb install -r -t androidApp/build/outputs/apk/debug/androidApp-debug.apk
 adb install -r -t androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk
 adb shell am instrument -w app.glaud.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+**A class that begins during a summary** can be tried on a phone with Glaud Trial, once the model for summaries is in it. The sound is made up, so this needs no microphone. It takes half a minute, and warms up the phone a little:
+
+```powershell
+.\gradlew.bat :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest -Ptrial
+adb install -r -t androidApp/build/outputs/apk/debug/androidApp-debug.apk
+adb install -r -t androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk
+adb shell am instrument -w -e class app.glaud.RealPhoneTest#aSummaryMakesRoomForARecording app.glaud.trial.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 ### Trying the installed app without a person

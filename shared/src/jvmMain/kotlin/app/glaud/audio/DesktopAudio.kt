@@ -46,10 +46,11 @@ class SpeakerSink : PcmSink {
 }
 
 /**
- * Converts an existing audio file into [target]. WAV and AIFF work out of the box, and a Mac reads M4A and MP3 as well.
- * Everything else needs ffmpeg.
+ * Converts an existing audio file into [target]. WAV, AIFF and recordings of Glaud itself work out of the box, and a Mac
+ * reads M4A and MP3 as well. Everything else needs ffmpeg.
  */
 fun importAudioFile(source: File, target: File) {
+    if (OggOpusWriter.import(source::inputStream, target)) return
     if (importWithJava(source, target) || (CaptureHelper.isMac && importWithMac(source, target))) return
     // Apps that are not opened from a terminal do not look where Homebrew keeps its programs.
     val ffmpeg = listOf("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg").firstOrNull { CaptureHelper.isMac && File(it).canExecute() } ?: "ffmpeg"

@@ -1,8 +1,12 @@
 package app.glaud
 
+import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.PcmSink
+import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.SilentSource
 import app.glaud.data.Folder
+import app.glaud.data.Gap
+import app.glaud.data.Mark
 import app.glaud.data.Pairing
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
@@ -12,6 +16,7 @@ import app.glaud.work.Device
 import app.glaud.work.Step
 import java.io.File
 import java.nio.file.Files
+import java.time.Instant
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -103,6 +108,31 @@ class GlaudTest {
         assertEquals(id, glaud.endInterrupted()?.id)
         assertNull(glaud.library.interrupted)
         assertFalse(glaud.library.get(id)!!.sendToComputer)
+    }
+
+    /** The phone gave up, the tablet went on, and its sound arrives as a file. The computer is away, and there is no speech model. */
+    @Test
+    fun aRecordingGoesOnFromAnotherDevice() {
+        val nine = Instant.parse("2026-09-01T09:00:00Z")
+        fun Library.record(at: Instant, seconds: Int): String = create(RecordingKind.Class, at).id.also { id ->
+            OggOpusWriter(audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * seconds)) }
+            update(id) { it.copy(durationMs = seconds * 1_000L) }
+        }
+        val tablet = Library(File(root, "tablet"))
+        val there = tablet.record(nine.plusSeconds(60), seconds = 5)
+        val glaud = Glaud(File(root, "phone"), Device(false, 2, 0, root), scope) { NoSpeaker }
+        val here = glaud.library.get(glaud.library.record(nine, seconds = 7))!!
+        glaud.library.updateSettings { it.copy(computer = away) }
+        glaud.import("$there (1)") { target -> assertTrue(OggOpusWriter.import(tablet.audioFile(there)::inputStream, target)) }
+        val arrived = glaud.library.items.value.first().recording
+        assertEquals(nine.plusSeconds(60) to false, arrived.createdAt to arrived.imported, "its name says when it was made")
+        assertTrue(arrived.isUnnamed)
+
+        // The end of the first one never got to the disk.
+        val both = glaud.combine(here.copy(durationMs = 20_000), arrived, missed = "The exam")
+        assertEquals(listOf(Gap(7_000, 53_000)) to listOf(Mark(7_000, "The exam")), both.gaps to both.notes)
+        assertTrue(glaud.library.get(both.id)!!.sendToComputer, "one transcript for everything")
+        assertEquals(here, glaud.library.get(here.id))
     }
 
     private object NoSpeaker : PcmSink {

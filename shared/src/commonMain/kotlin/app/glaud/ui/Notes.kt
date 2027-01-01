@@ -60,8 +60,12 @@ internal fun NoteRow(note: Mark, onClick: () -> Unit) = Row(
     }
 }
 
+/** Changes a [note], or adds one where something is missing. That one has no text yet. */
 @Composable
-internal fun NoteDialog(model: AppModel, recording: Recording, note: Mark, onDismiss: () -> Unit) =
-    TextDialog("Your note at ${formatTimestamp(note.atMs)}", note.note, "Note", onDismiss, note = "Without any text, it is removed.", singleLine = false) { text ->
-        model.change { model.glaud.writeNote(recording.id, note.atMs, text, instead = note) }
+internal fun NoteDialog(model: AppModel, recording: Recording, note: Mark, onDismiss: () -> Unit) {
+    val old = note.takeIf { it.note.isNotBlank() }
+    val title = if (old == null) "What was missed at ${formatTimestamp(note.atMs)}?" else "Your note at ${formatTimestamp(note.atMs)}"
+    TextDialog(title, note.note, "Note", onDismiss, note = old?.let { "Without any text, it is removed." }, singleLine = false) { text ->
+        model.change { model.glaud.writeNote(recording.id, note.atMs, text, instead = old) }
     }
+}

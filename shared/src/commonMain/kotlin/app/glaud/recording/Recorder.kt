@@ -71,7 +71,7 @@ class Recorder(
             throw e
         }
         val id = recording.id
-        val noteGap = { atMs: Long, lostMs: Long -> library.update(id) { it.copy(gaps = it.gaps + Gap(atMs, lostMs)) } }
+        val noteGap = { gap: Gap -> library.update(id) { it.copy(gaps = it.gaps + gap) } }
         val noteClock = { atMs: Long, timeMs: Long -> library.update(id) { it.copy(clock = it.clock + ClockPoint(atMs, timeMs)) } }
         val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, append = continuing != null, onGap = noteGap, onClock = noteClock, watched = { watched }) { duration, error ->
             finished(id, duration, continuing, error)
@@ -81,8 +81,11 @@ class Recorder(
         _live.value = engine.state.value.copy(markCount = marked)
         _isRecording.value = true
         updates = scope.launch { engine.state.collect { if (_isRecording.value) _live.value = it.copy(markCount = marked + it.markCount) } }
+        val cutShort = library.interrupted?.takeIf { it != id }?.let(library::get)
         attempt { library.setActive(id) }
         engine.start()
+        // One that died earlier, and that nobody continued, is complete now.
+        if (cutShort?.durationMs != null) scope.launch { attempt { onSaved(cutShort) } }
     }
 
     /** Stops and waits until everything is saved, normally a fraction of a second. */

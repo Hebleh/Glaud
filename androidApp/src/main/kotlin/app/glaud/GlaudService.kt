@@ -142,7 +142,7 @@ class GlaudService : Service() {
         blocked.value = live != null && foregroundServiceType == 0
         watch.check(
             live,
-            blocked = if (blocked.value) "This phone is set to stop Glaud in the background. Nothing more is recorded once you leave the app. Tap to fix." else null,
+            blocked = if (blocked.value) "Android is set to stop Glaud in the background. Nothing more is recorded once you leave the app. Tap to fix." else null,
             onCall = live != null && getSystemService(AudioManager::class.java).mode >= AudioManager.MODE_IN_CALL,
         )
         val now = SystemClock.elapsedRealtime()

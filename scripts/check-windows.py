@@ -554,12 +554,16 @@ def files(glaud: Glaud):
         out.setframerate(44_100)
         out.writeframes(bytes(4 * 441_000))
 
-    def imports(file):
+    def new_one(act) -> dict:
         known = set(os.listdir(glaud.home / "recordings"))
-        glaud.answer("Import audio", "Import audio", file)
+        act()
         new = until(lambda: set(os.listdir(glaud.home / "recordings")) - known, "the recording").pop()
-        length = until(lambda: glaud.details(new).get("durationMs"), "its length")
-        return abs(length - 10_000) < 100 and glaud.details(new)["title"] == file.stem
+        until(lambda: glaud.details(new).get("durationMs"), "its length")
+        return glaud.details(new)
+
+    def imports(file):
+        new = new_one(lambda: glaud.answer("Import audio", "Import audio", file))
+        return abs(new["durationMs"] - 10_000) < 100 and new["title"] == file.stem
 
     check("imports a WAV file", lambda: imports(sound))
     if shutil.which("ffmpeg"):
@@ -579,6 +583,21 @@ def files(glaud: Glaud):
         return len(links) == 2 and all((text.parent / it).exists() for it in links)
 
     check("saves notes as a folder with the text and its pictures", saves)
+
+    def combines():
+        """A minute after the lecture, a tablet goes on. The name of its file says when that was."""
+        tablet = glaud.folder / "20260101-101100-tabl.ogg"
+        tablet.write_bytes(SILENCE)
+        new_one(lambda: glaud.answer("Import audio", "Import audio", tablet))
+        glaud.do("click Combine with another one")
+        glaud.do("click 01:00 after this one")
+        glaud.says("01:00 between them was not recorded.")
+        both = new_one(lambda: glaud.do("last Combine"))
+        until(lambda: len(os.listdir(glaud.home / "trash")) == 2, "both in the bin")
+        # The lecture says that it is ten minutes long, but has one second of sound. In the end, only the sound counts.
+        return [it["lostMs"] for it in both["gaps"]] == [659_000] and len(both["pictures"]) == 2 and both["title"].startswith("Physics")
+
+    check("makes one recording out of two, one of them from another device", combines)
 
 
 COPIED_FILES = "Get-Clipboard -Format FileDropList | % { $_.FullName }"

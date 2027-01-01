@@ -3,6 +3,7 @@ package app.glaud.audio
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
@@ -37,16 +38,17 @@ class SpeechLeveler {
         // The noise floor drops at once and climbs slowly, so it settles on the quiet gaps between words.
         noise = if (noise == 0f) rms else min(rms, noise * 1.02f)
         if (rms > noise * 2f) {
-            val rate = if (rms > speech) 0.3f else 0.03f
-            speech = if (speech == 0f) rms else speech + (rms - speech) * rate
+            // Counted in decibels. Otherwise a single bump against the table would hide a quiet voice for the next ten seconds.
+            val rate = if (rms > speech) 0.3f else 0.05f
+            speech = if (speech == 0f) rms else speech * (rms / speech).pow(rate)
         }
     }
 
-    /** Levels [samples] in place. */
-    fun process(samples: FloatArray): FloatArray {
-        var from = 0
-        while (from < samples.size) {
-            val to = min(from + BLOCK, samples.size)
+    /** Levels [samples] in place, from [start] to [end]. */
+    fun process(samples: FloatArray, start: Int = 0, end: Int = samples.size): FloatArray {
+        var from = start
+        while (from < end) {
+            val to = min(from + BLOCK, end)
             observe(samples, from, to)
             val wanted = if (speech > 0f) (TARGET / speech).coerceIn(1f, MAX_GAIN) else gain
             val step = (wanted - gain) * 0.5f / (to - from)

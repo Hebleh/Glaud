@@ -1,6 +1,8 @@
 package app.glaud.store
 
 import app.glaud.audio.OggOpusReader
+import app.glaud.audio.OggOpusWriter
+import app.glaud.data.Combination
 import app.glaud.data.Folder
 import app.glaud.data.KnownVoice
 import app.glaud.data.LibraryItem
@@ -38,6 +40,8 @@ import kotlinx.serialization.json.Json
 class Library(val root: File) {
     private val recordingsDir = File(root, "recordings").apply { mkdirs() }
     private val trashDir = File(root, "trash")
+    /** For a recording that is still being put together out of two others. */
+    private val draftDir = File(root, "draft").apply { deleteRecursively() }
     /** Exists while a recording is running. */
     val activeFile = File(root, "active")
     private val reserveFile = File(root, "reserve.bin")
@@ -125,6 +129,34 @@ class Library(val root: File) {
         return Recording(newId(now), title, kind, now.toEpochMilli(), folder = folder).also(::add)
     }
 
+    /**
+     * Makes the new recording of a [combination]. It only appears once it is complete, so if anything fails, or the app dies
+     * halfway, it is as if nobody had asked. The two that it is made of stay as they are.
+     */
+    fun create(combination: Combination): Recording = synchronized(draftDir) { // not this library, because a recording may be running
+        try {
+            draftDir.mkdirs()
+            val audio = File(draftDir, "audio.opus")
+            OggOpusWriter(audio).use { all -> for (part in combination.stretches) all.copy(audioFile(part.id), part.fromMs, part.toMs) }
+            val length = OggOpusReader.durationMs(audio)
+            if (length < combination.recording.durationMs!! - 1_000) throw IOException("Some of the sound is missing")
+            audio.setLastModified(combination.stretches.last().endTimeMs) // for whoever continues it, see Recorder
+            val pictures = combination.recording.pictures.filter { picture ->
+                val file = combination.parts.map { pictureFile(it, picture.file) }.find { it.exists() }
+                file?.copyTo(File(draftDir, "pictures/${picture.file}")) != null
+            }
+            val new = combination.recording.run { copy(id = newId(createdAt), durationMs = length, pictures = pictures) }
+            File(draftDir, "recording.json").writeJson(Recording.serializer(), new)
+            synchronized(this) {
+                Files.move(draftDir.toPath(), dir(new.id).toPath())
+                show(new)
+            }
+            new
+        } finally {
+            draftDir.deleteRecursively()
+        }
+    }
+
     private fun newId(at: Instant): String =
         "${STAMP.withZone(ZoneId.systemDefault()).format(at)}-${(0 until 4).map { ID_CHARS.random() }.joinToString("")}"
 
@@ -194,13 +226,24 @@ class Library(val root: File) {
         Files.move(dir(id).toPath(), target.toPath())
         // Without the date it is never deleted by itself, which is the safe way to fail.
         attempt { File(target, "recording.json").writeJson(Recording.serializer(), recording.copy(deletedAtMs = System.currentTimeMillis(), sendToComputer = false)) }
+        if (interrupted == id) attempt { setActive(null) } // nobody wants to continue it any more
         refresh()
     }
 
-    fun restore(id: String) {
+    /** How much sound a recording in the bin has, or 0 if it is not there. */
+    fun deletedBytes(id: String): Long = File(deletedDir(id), "audio.opus").length()
+
+    /** The transcript of a recording in the bin, if it has one. */
+    fun deletedTranscript(id: String): Transcript? = File(deletedDir(id), "transcript.json").readJson(Transcript.serializer())
+
+    private fun deletedDir(id: String): File {
         require(ID_PATTERN.matches(id)) { "Invalid recording id" }
+        return File(trashDir, id)
+    }
+
+    fun restore(id: String) {
         synchronized(this) {
-            Files.move(File(trashDir, id).toPath(), dir(id).toPath())
+            Files.move(deletedDir(id).toPath(), dir(id).toPath())
             refresh()
             update(id) { it.copy(deletedAtMs = null) }
         }
@@ -209,8 +252,7 @@ class Library(val root: File) {
 
     @Synchronized
     fun deleteForever(id: String) {
-        require(ID_PATTERN.matches(id)) { "Invalid recording id" }
-        File(trashDir, id).deleteRecursively()
+        deletedDir(id).deleteRecursively()
         refresh()
         onDeletedForever(id)
     }
@@ -319,6 +361,9 @@ class Library(val root: File) {
     /** The time that the name of a recording or picture starts with. */
     private fun timeIn(name: String): Instant? =
         runCatching { LocalDateTime.parse(name.take(15), STAMP).atZone(ZoneId.systemDefault()).toInstant() }.getOrNull()
+
+    /** When a recording was made that Glaud gave this file [name], maybe on another device. Null for any other file. */
+    fun madeAt(name: String): Instant? = ID_PATTERN.find(name)?.let { timeIn(it.value) }
 
     /** Leaves out folders that someone has copied or renamed. Two recordings with the same id would crash the list, on every start. */
     private fun readAll(folder: File) = folder.listFiles().orEmpty().filter { ID_PATTERN.matches(it.name) }.mapNotNull {

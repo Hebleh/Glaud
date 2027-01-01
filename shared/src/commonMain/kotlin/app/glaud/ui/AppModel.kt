@@ -72,21 +72,38 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
         }
     }
 
-    /** Moves a recording to the bin. Windows refuses for a moment if it was just being played. */
+    /** Moves a recording to the bin. */
     fun delete(id: String) {
         if (isRunning(id)) return
         openRecording = null
+        glaud.scope.launch(Dispatchers.IO) { moveToBin(id) }
+    }
+
+    /** Windows refuses for a moment if the recording was just being played or transcribed. */
+    private suspend fun moveToBin(id: String) {
         glaud.player.stop()
         glaud.processor.cancel(id)
-        glaud.scope.launch(Dispatchers.IO) {
-            for (attempt in 1..10) {
-                try {
-                    return@launch glaud.library.delete(id)
-                } catch (e: IOException) {
-                    if (attempt == 10) message = "Could not delete it: ${e.message}"
-                }
-                delay(300)
+        for (attempt in 1..10) {
+            try {
+                return glaud.library.delete(id)
+            } catch (e: IOException) {
+                if (attempt == 10) message = "Could not delete it: ${e.message}"
             }
+            delay(300)
+        }
+    }
+
+    /** Makes one recording out of two, see [Glaud.combine]. The two only go to the bin once it is complete. */
+    fun combine(main: Recording, other: Recording, otherFirst: Boolean, missed: String) {
+        glaud.scope.launch(Dispatchers.IO) {
+            val new = try {
+                glaud.combine(main, other, otherFirst, missed)
+            } catch (e: Exception) {
+                message = "Could not combine them, so both are as they were: ${e.message}"
+                return@launch
+            }
+            open(new.id)
+            for (part in listOf(main, other)) moveToBin(part.id)
         }
     }
 

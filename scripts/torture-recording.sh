@@ -99,11 +99,15 @@ phone input keyevent KEYCODE_WAKEUP; phone wm dismiss-keyguard
 phone am start -n app.glaud/.MainActivity >/dev/null
 grows "carries on" 10
 
-echo "Phone restarted"
-"$ADB" -s "$SERIAL" reboot; sleep 8
-for _ in $(seq 60); do [ "$(phone getprop sys.boot_completed 2>/dev/null)" = 1 ] && break; sleep 1; done
+echo "Power lost, then on again"
+saved=$(size); sleep 6 # every 5 seconds, everything has to arrive on the storage
+timeout 3 "$ADB" -s "$SERIAL" shell 'echo b > /proc/sysrq-trigger' # starts again at once, without writing anything first
+sleep 8
+for _ in $(seq 90); do [ "$(phone getprop sys.boot_completed 2>/dev/null)" = 1 ] && break; sleep 1; done
 "$ADB" -s "$SERIAL" root >/dev/null; sleep 2; "$ADB" -s "$SERIAL" wait-for-device
 alerted "Tap to continue" 40
+[ "$(size)" -ge "$saved" ] && pass "at most the last seconds are gone" || fail "$(size) bytes are left, and there were $saved"
+phone dumpsys alarm | grep -q "app.glaud/.RecoveryReceiver" && pass "asks again if nobody taps" || fail "asks only once"
 phone input keyevent KEYCODE_WAKEUP; phone wm dismiss-keyguard
 phone am start -n app.glaud/.StartRecordingActivity -a fix --es continue "$ID" >/dev/null # what tapping it does
 grows "carries on after the tap" 10

@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
         try {
             openCamera.launch(state.phone.newPhoto())
         } catch (_: ActivityNotFoundException) {
-            state.model.message = "This phone has no camera app"
+            state.model.message = "There is no camera app on this device"
         }
     }
 

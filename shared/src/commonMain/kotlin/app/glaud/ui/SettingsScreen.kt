@@ -30,7 +30,7 @@ fun SettingsScreen(model: AppModel) = Column(
     if (model.platform.isPhone) {
         SendingSection(model, settings, change, divider = false)
         Section("Safety copy")
-        Toggle("Keep copies in the phone's Recordings folder and gallery", settings.keepSecondCopy) { on -> change { it.copy(keepSecondCopy = on) } }
+        Toggle("Keep copies in the Recordings folder and the gallery", settings.keepSecondCopy) { on -> change { it.copy(keepSecondCopy = on) } }
         Hint("The recordings, and photos taken in Glaud. Survives uninstalling it. Other apps you allow to read audio or photos can see them.")
     }
 

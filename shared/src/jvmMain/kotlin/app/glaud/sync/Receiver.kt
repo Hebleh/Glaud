@@ -34,6 +34,7 @@ class Receiver(private val library: Library, private val processor: Processor) {
         require(size in 1..MAX_AUDIO)
         val here = library.audioFile(id).length() // refuses ids that are not ids
         library.learn(Known(upload.folders + listOfNotNull(upload.recording.folder), upload.voices))
+        if (library.deletedBytes(id) >= size) return size // it stays in the bin, unless it has been continued since
         if (here >= size) {
             // Already here, for example when the sender missed the last reply, or wants it checked for other terms. Make sure
             // it gets processed. A recording only ever grows, so a longer one is not for the sender to replace.
@@ -123,10 +124,13 @@ class Receiver(private val library: Library, private val processor: Processor) {
         processor.enqueue(id, Step.Transcribe)
     }
 
-    /** Null if this computer does not have the recording. The transcript does not wait for the summary. */
+    /** Null if this computer does not have the recording, not even in its bin. The transcript does not wait for the summary. */
     fun result(id: String): RemoteResult? {
         val job = processor.jobs.value.find { it.recordingId == id }
-        val recording = library.get(id) ?: return null
+        val recording = library.get(id) ?: return if (library.deletedBytes(id) == 0L) null else {
+            val transcript = library.deletedTranscript(id)
+            RemoteResult(done = true, transcript, error = if (transcript == null) "The recording was deleted there, or combined with another one" else null)
+        }
         if (recording.durationMs == null) return RemoteResult(done = false)
         val transcript = library.writtenTranscript(id)
         val recognized = library.transcript(id)?.speakers.orEmpty().map { it.name }

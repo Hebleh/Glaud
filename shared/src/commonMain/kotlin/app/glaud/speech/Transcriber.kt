@@ -13,9 +13,10 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Turns a recording into a transcript. Audio is streamed, so memory use does not grow with its length,
- * and each model is closed before the next one opens.
+ * and each model is closed before the next one opens. At each of the [breaks], something may be missing, or another device
+ * went on. So a new paragraph begins there.
  */
-class Transcriber(private val models: SpeechModels, private val knownVoices: List<KnownVoice> = emptyList()) {
+class Transcriber(private val models: SpeechModels, private val knownVoices: List<KnownVoice> = emptyList(), private val breaks: List<Long> = emptyList()) {
 
     /**
      * [onText] gets the plain text as soon as it is complete. Everything after that only improves it: the [terms] are
@@ -31,10 +32,10 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
         fun progressIn(step: Int) = { sample: Long -> onProgress((shares.take(step).sum() + shares[step] * sample / totalSamples) / shares.sum()) }
 
         val heard = recognizeWords(file, totalSamples, checkpoint, progressIn(0))
-        onText(Transcript(buildSegments(heard.map { it to null })))
+        onText(Transcript(buildSegments(heard.map { it to null }, breaks)))
         val words = if (terms.isEmpty()) heard else ifPossible { correctTerms(file, heard, terms, progressIn(1)) } ?: heard
         val labelled = if (labelSpeakers && words.isNotEmpty()) ifPossible { labelSpeakers(file, words, progressIn(2)) } else null
-        return labelled ?: Transcript(buildSegments(words.map { it to null }))
+        return labelled ?: Transcript(buildSegments(words.map { it to null }, breaks))
     }
 
     private fun <T> ifPossible(step: () -> T): T? = try {
@@ -102,7 +103,7 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
 
     private fun labelSpeakers(file: File, words: List<Word>, onSamples: (Long) -> Unit): Transcript {
         val (labelled, speakers) = findSpeakers(file, words, onSamples)
-        return numberByFirstAppearance(Transcript(buildSegments(finishSentences(smooth(labelled))), speakers))
+        return numberByFirstAppearance(Transcript(buildSegments(finishSentences(smooth(labelled)), breaks), speakers))
     }
 
     /** Takes a voiceprint of every few seconds of speech. Those that are alike belong to the same person. */
@@ -145,8 +146,20 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
         }
     }
 
+    /** Brings everything to the same volume. After a break, that begins anew, because another device can be much farther away. */
     private fun levelledBlocks(file: File, blockSize: Int, startMs: Long = 0, onBlock: (FloatArray) -> Unit) {
-        val leveler = SpeechLeveler()
+        var leveler = SpeechLeveler()
+        var position = startMs * SAMPLE_RATE / 1000
+        fun level(samples: FloatArray): FloatArray {
+            var from = 0
+            for (to in breaks.map { (it * SAMPLE_RATE / 1000 - position).toInt() }.filter { it in samples.indices }.sorted()) {
+                leveler.process(samples, from, to)
+                leveler = SpeechLeveler()
+                from = to
+            }
+            position += samples.size
+            return leveler.process(samples, from)
+        }
         val block = FloatArray(blockSize)
         var filled = 0
         OggOpusReader(file, startMs).use { reader ->
@@ -159,13 +172,13 @@ class Transcriber(private val models: SpeechModels, private val knownVoices: Lis
                     filled += n
                     offset += n
                     if (filled == blockSize) {
-                        onBlock(leveler.process(block.copyOf()))
+                        onBlock(level(block.copyOf()))
                         filled = 0
                     }
                 }
             }
         }
-        if (filled > 0) onBlock(leveler.process(block.copyOf(filled)))
+        if (filled > 0) onBlock(level(block.copyOf(filled)))
     }
 
     private companion object {
@@ -246,8 +259,8 @@ internal fun finishSentences(words: List<Pair<Word, Int?>>): List<Pair<Word, Int
 
 private val Word.endsSentence get() = text.last() in ".?!。？！"
 
-/** Groups words into readable paragraphs that break on speaker changes, long pauses and finished sentences. */
-internal fun buildSegments(words: List<Pair<Word, Int?>>): List<Segment> {
+/** Groups words into readable paragraphs that break on speaker changes, long pauses, [breaks] and finished sentences. */
+internal fun buildSegments(words: List<Pair<Word, Int?>>, breaks: List<Long> = emptyList()): List<Segment> {
     val segments = ArrayList<Segment>()
     val current = ArrayList<Word>()
     var speaker: Int? = null
@@ -263,7 +276,8 @@ internal fun buildSegments(words: List<Pair<Word, Int?>>): List<Segment> {
             val sentenceEnded = last.endsSentence
             val changed = by != null && speaker != null && by != speaker
             val pause = word.startMs - last.endMs
-            if (changed || pause >= 3_000 || (sentenceEnded && length >= 20_000) || length >= 60_000) flush()
+            val broken = breaks.any { it > last.startMs && it <= word.startMs }
+            if (changed || broken || pause >= 3_000 || (sentenceEnded && length >= 20_000) || length >= 60_000) flush()
         }
         if (current.isEmpty()) speaker = by else if (speaker == null) speaker = by
         current += word

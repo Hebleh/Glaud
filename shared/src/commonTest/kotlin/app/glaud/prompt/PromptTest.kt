@@ -113,6 +113,17 @@ class PromptTest {
         val prompt = buildAudioPrompt(recording.copy(gaps = listOf(Gap(6_000, 120_000), Gap(20_000, 400), Gap(65_000, 7_000))))
         assertContains(prompt, "Some of it could not be recorded: 02:00 at 00:06, 00:07 at 01:05.")
         assertFalse("could not be recorded" in buildAudioPrompt(recording))
+
+        // Between two recordings, with what the listener remembers of it.
+        val both = recording.copy(gaps = listOf(Gap(60_000, Gap.UNKNOWN)), marks = listOf(Mark(60_000, "She explained the exam")))
+        assertEquals(
+            listOf("[00:00] Before", "[01:00] (Something may be missing here)", "[01:00] (My note: She explained the exam)", "[01:00] After"),
+            transcriptLines(transcript, both),
+        )
+        assertContains(buildAudioPrompt(both), "Some of it could not be recorded: an unknown time at 01:00.")
+        for ((prompt, missed) in listOf(both to true, both.copy(gaps = emptyList()) to false, both.copy(marks = listOf(Mark(1_000, "Room 4B"))) to false)) {
+            assertEquals(missed, "the note says what I missed there" in buildSummaryPrompt(prompt, transcriptLines(transcript, prompt).joinToString("\n")))
+        }
     }
 
     @Test

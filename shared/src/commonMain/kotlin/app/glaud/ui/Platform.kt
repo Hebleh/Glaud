@@ -49,6 +49,9 @@ interface Platform {
     /** False if [app] would keep the pictures and drop the sound. */
     fun takesPicturesWithAudio(app: ChatApp) = true
 
+    /** Phone only: hands over the sound of a recording under a name that tells Glaud on another device when it was made. */
+    fun sendRecording(id: String, audio: File) = Unit
+
     /** Adds to a recording that was interrupted, or stopped by accident. */
     fun continueRecording(id: String)
 

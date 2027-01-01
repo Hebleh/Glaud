@@ -1,6 +1,9 @@
 package app.glaud
 
+import app.glaud.audio.OggOpusWriter
+import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.Folder
+import app.glaud.data.Gap
 import app.glaud.data.ME
 import app.glaud.data.Mark
 import app.glaud.data.Person
@@ -73,6 +76,49 @@ class ClassScreensTest : DrawnScreens() {
         draw("phone-recording-notes", 630, 1290)
         File(root, "recordings/$lecture/summary.md").delete()
         draw("phone-transcript-notes", 630, 1290)
+    }
+
+    /** The phone gave up after 40 minutes, and five minutes later the tablet went on. */
+    @Test
+    fun oneRecordingIsMadeOutOfTwo() {
+        val library = app.glaud.library
+        fun record(at: String, seconds: Int, title: String? = null): String {
+            val id = library.create(RecordingKind.Class, Instant.parse("2026-09-01T$at:00Z")).id
+            OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * seconds)) }
+            library.update(id) { it.copy(durationMs = seconds * 1_000L, title = title ?: it.title) }
+            return id
+        }
+        val (phone, tablet) = record("09:00", 2_400, "Mitosis") to record("09:45", 1_200)
+        record("15:00", 60, "Study group")
+        library.saveTranscript(phone, Transcript(listOf(Segment(0, 2_399_000, "And now we come to the exam."))))
+        app.model.open(phone)
+        draw("phone-combine", 630, 1290, AppModel(app.glaud, object : Platform by app { override val isPhone = true }).apply { open(phone) }) { click("Combine with another one") }
+        draw("computer-combine", 1680, 1110) {
+            click("Combine with another one")
+            assertTrue(shows("05:00 after this one"))
+            click("05:00 after this one")
+            assertTrue(shows("05:00 between them was not recorded."))
+            type("She said what is in the exam")
+            save("computer-combine-note")
+            click("Combine")
+        }
+        runBlocking { withTimeout(30_000) { library.trash.first { it.size == 2 } } }
+        assertEquals(setOf(phone, tablet), library.trash.value.map { it.id }.toSet())
+        val both = library.get(app.model.openRecording!!)!!
+        assertEquals("Mitosis" to listOf(Mark(2_400_000, "She said what is in the exam")), both.title to both.marks)
+        assertNull(app.model.message)
+
+        // Anywhere else that something is missing, a tap asks for the same.
+        library.update(both.id) { it.copy(gaps = it.gaps + Gap(3_000_000, 120_000)) }
+        library.saveTranscript(both.id, Transcript(listOf(Segment(0, 2_399_000, "And now we come to the exam."), Segment(2_400_000, 3_500_000, "Any questions about that?"))))
+        draw("computer-combined", 1680, 1110) {
+            assertTrue(shows("(05:00 not recorded here)") && shows("She said what is in the exam"))
+            click("What was missed?")
+            type("Homework")
+            click("Save")
+        }
+        assertEquals(listOf(2_400_000L, 3_000_000L), library.get(both.id)!!.notes.map { it.atMs })
+        draw("phone-combined", 630, 1290)
     }
 
     @Test

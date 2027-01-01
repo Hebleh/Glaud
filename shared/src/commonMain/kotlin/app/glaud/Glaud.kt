@@ -11,6 +11,7 @@ import app.glaud.data.Person
 import app.glaud.data.Recording
 import app.glaud.data.Talking
 import app.glaud.data.attempt
+import app.glaud.data.combinationOf
 import app.glaud.picture.PicturePlacer
 import app.glaud.prompt.buildAudioPrompt
 import app.glaud.prompt.buildSummaryPrompt
@@ -49,10 +50,10 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
     /** Null if the app was built without them. Looked up late, so that they cannot get in the way of a recording. */
     val localModels: LocalModels? by lazy { LocalModels.find(root, device, scope) }
 
-    val processor = Processor(library, recorder.isRecording, scope, { audio, labelSpeakers, checkpoint, terms, onText, onProgress ->
+    val processor = Processor(library, recorder.isRecording, scope, { audio, labelSpeakers, checkpoint, terms, breaks, onText, onProgress ->
         check(speechModel.isReady) { "Download the speech model in Settings first" }
         quietly {
-            Transcriber(sherpaModels(speechModel.dir, SPEECH_THREADS), library.voices.all.value).transcribe(audio, labelSpeakers, checkpoint, terms, onText, onProgress)
+            Transcriber(sherpaModels(speechModel.dir, SPEECH_THREADS), library.voices.all.value, breaks).transcribe(audio, labelSpeakers, checkpoint, terms, onText, onProgress)
         }
     }, isPhone = device.isPhone) { localModels }
 
@@ -104,17 +105,28 @@ class Glaud(root: File, device: Device, val scope: CoroutineScope, openSpeaker: 
         }
     }
 
-    /** Adds existing audio. [convert] writes the given file as Ogg Opus, and may take a while. */
+    /**
+     * Adds existing audio. [convert] writes the given file as Ogg Opus, and may take a while. A recording of another device
+     * with Glaud says in its [name] when it was made.
+     */
     fun import(name: String, folder: Folder? = null, convert: (File) -> Unit) {
-        val recording = library.create(library.settings.value.defaultKind, folder = folder, title = name)
+        val kind = library.settings.value.defaultKind
+        val madeAt = library.madeAt(name)
+        val recording = if (madeAt != null) library.create(kind, madeAt, folder) else library.create(kind, folder = folder, title = name)
         try {
             convert(library.audioFile(recording.id))
-            library.update(recording.id) { it.copy(durationMs = OggOpusReader.durationMs(library.audioFile(recording.id)), imported = true) }
+            library.update(recording.id) { it.copy(durationMs = OggOpusReader.durationMs(library.audioFile(recording.id)), imported = madeAt == null) }
         } catch (e: Throwable) {
             library.discard(recording.id)
             throw e
         }
         library.get(recording.id)?.let(::processNew)
+    }
+
+    /** Makes one recording out of two, see [combinationOf], and then one transcript. The two can go to the bin afterwards. */
+    fun combine(main: Recording, other: Recording, otherFirst: Boolean = false, missed: String = ""): Recording {
+        fun Recording.asSaved() = copy(durationMs = OggOpusReader.durationMs(library.audioFile(id))) // if its end got lost, the other one may have it
+        return library.create(combinationOf(main.asSaved(), other.asSaved(), otherFirst, missed)).also(::processNew)
     }
 
     private val fromComputer = MutableSharedFlow<Finished>(extraBufferCapacity = 64)

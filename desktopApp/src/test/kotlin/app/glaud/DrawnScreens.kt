@@ -3,9 +3,11 @@ package app.glaud
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import app.glaud.audio.OggOpusWriter
@@ -109,6 +111,13 @@ abstract class DrawnScreens {
         suspend fun click(text: String) {
             val at = parts(text).lastOrNull()?.boundsInRoot?.center ?: fail("Nothing says $text")
             for (event in listOf(PointerEventType.Move, PointerEventType.Press, PointerEventType.Release)) scene.sendPointerEvent(event, at)
+            settle()
+        }
+
+        /** Into the last field on the screen. */
+        suspend fun type(text: String) {
+            val field = scene.semanticsOwners.flatMap { it.rootSemanticsNode.withInside() }.last { SemanticsActions.SetText in it.config }
+            assertTrue(field.config[SemanticsActions.SetText].action!!(AnnotatedString(text)))
             settle()
         }
 

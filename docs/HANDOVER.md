@@ -1,11 +1,12 @@
 # Where to pick up
 
-State on 30 December 2026, after folders, notes and voices were tried on the PC and the phone, and calendars were left to the chat apps. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
+State on 1 January 2027, after two recordings could be made into one. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
 
 ## In short
 
 - **Glaud works on the phone, on Windows and on a Mac.** It records, transcribes, takes pictures, and hands everything to Gemini, ChatGPT or Claude.
 - **New, and tried on all three with made-up classes:** a folder for each class, notes while it records, who is speaking, group discussions, and names and terms to listen for. [FOLDERS.md](FOLDERS.md) explains how it works and what does not.
+- **If a recording drops, another device can go on**, and **Combine with another one** makes one recording and one transcript out of both. Glaud notes what is missing in between, and asks what was missed there. [DROPS.md](DROPS.md) also says what happens after every kind of drop. None of this has run on a Mac.
 - **Dates for a calendar come from the chat app.** Glaud looked for meetings itself until 30 December. Now it only asks the chat app to list what was confirmed. [More](FOLDERS.md#dates-for-your-calendar)
 - **No real class, no real call and no real voice** has been recorded yet, on any device. That is the most important thing to do next, and it takes a person.
 - **Nothing has been sent to a chat app** so far, only filled in up to the Send button. So nobody knows yet how good its list of dates is.
@@ -25,7 +26,7 @@ State on 30 December 2026, after folders, notes and voices were tried on the PC 
 
 | Device | What is on it |
 |---|---|
-| Phone | The branch `new-features` as of 28 December, which still looks for meetings itself. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
+| Phone | The branch `new-features` as of 1 January. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
 | Mac | The branch `new-features` as of 27 December, with the speech model and the larger summary model. No recordings |
 | PC | Nothing installed. `.\gradlew.bat :desktopApp:packageMsi` makes the installer |
 
@@ -33,18 +34,12 @@ The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so
 
 ## Do this next
 
-### Without anybody, on the PC
-
-Everything that was listed here for the PC is done, see [below](#this-version). What is left needs the phone on a cable. **Tell the owner before the second and the third**, because they warm it up.
-
-- [ ] **Put the newest version on the phone**, when it is not recording. The one from 28 December still looks for meetings itself.
-- [ ] **A whole class on the phone, to the end.** The text of 49 minutes is done, but the test was stopped while Glaud looked for the speakers. How long do they and the names and terms take, and how warm does the phone get? Use the second app, with `-Ptrial`, so that the real one stays out of it.
-- [ ] **A whole class summarized on the phone.** So far, the engine has only answered one short question there. `:localModels:modelTest` and [the test app](../localModels/README.md#measuring-on-a-phone) leave the real Glaud alone. How long does it take, how warm does the phone get, and does it stop at once when a recording starts?
-- [ ] **How much a recording with the screen off costs**, with `scripts/measure-load.sh`. Since 27 December, a screen that nobody sees rests. That works on an emulated phone, but has not been measured on the real one.
-- [ ] **Continue recording** from the notification, on the lock screen. It works on an emulated phone with a PIN.
+Everything that needs nobody is done on the PC and on the phone, see [below](#this-version). On the Mac, the steps for two recordings in one are still open, see [MAC.md](MAC.md#4-try-to-lose-a-recording).
 
 ### With the owner
 
+- [ ] **Two devices in one room.** Record with the phone, stop it as if it had died, and go on with the tablet or a computer. Then [combine the two](DROPS.md#going-on-with-another-device). Is the gap right, and is every sentence there where one takes over from the other?
+- [ ] **A Samsung Galaxy Tab S9.** It has to run Android 14 or newer. Turn on USB debugging, and turn **Auto Blocker** off for that if it is in the way (**Settings → Security and privacy**). Glaud should get the smaller summary model there. Does everything fit on the screen, does a recording go on with the screen off for half an hour, and do the pen and the split screen leave it alone? Samsung closes apps in the background more often than others, so set the battery to **Unrestricted** for Glaud.
 - [ ] **A long recording on the phone without the cable**, with the screen off, for the battery. So far, this version has recorded for two minutes at a time there. Tell the owner before anything that warms it up. OxygenOS warns about every app that works hard, also about a test.
 - [ ] **A real class**, in its folder, on the phone and a computer at the same time. With a few photos of the board, a few notes, and a tap on the name of the professor and of each person in the group, once, while they talk. Afterwards: is every sentence with the right person, and does the next class know them by itself?
 - [ ] **Dates for the calendar.** Connect the calendar once, [in the chat app](FOLDERS.md#dates-for-your-calendar). Then send it a class in which a group agrees on a meeting, and one in which it does not. Is everything there with the right date, is nothing there that was left open, and does it ask before it adds anything? If not, `outlineWithCalendar` in `SummaryPrompt.kt` is the place to change.
@@ -119,15 +114,28 @@ And these when pull request 6 was tried on the PC and the phone:
 - The button in the phone's Quick Settings is gone. That place belongs to the owner.
 - The second copies on a phone could fill its storage. When Android no longer knew that the earlier ones were Glaud's, as after a move to another phone, every start added two more of each recording.
 
+And these when every way was looked at in which a recording can drop:
+
+- When Android did not let Glaud go on, it asked for a tap only once. If nobody saw that, the recording got no transcript and no second copy until somebody opened it. Now Glaud asks every few minutes, and finishes the recording after 15.
+- If a recording had died and somebody pressed **Record** instead of **Continue**, the old one was never finished either.
+- When the storage stayed full until the end, a recording said that it was longer than what had really been saved.
+- A phone that is paired with a computer writes the text itself if the computer does not answer for half an hour. Without any network, it never did.
+- A recording that was deleted on the computer came back if the phone was still waiting for its text.
+- A computer without ffmpeg could not import a recording that Glaud itself had made on another device.
+- A summary on the device explained every term on the list of a folder, also those that nobody had said. Now it only gets the ones that came up.
+- After something loud, such as a bump against the table or a device that was nearer, a quiet voice was not heard for up to ten seconds. The warning that it is too quiet did not come either.
+- When a class began while the phone wrote a summary, Glaud stopped the engine, but one time in ten a copy of it stayed behind and kept 3.3 GB of the memory. Android closes apps when its memory runs out. Now nothing stays behind, see [localModels](../localModels/README.md#speed--memory).
+
 ## What was tested
 
 ### This version
 
-From 27 to 30 December, with made-up content and computer voices, except where it says something else.
+From 27 December to 1 January, with made-up content and computer voices, except where it says something else.
 
 | Where | What | Result |
 |---|---|---|
-| **PC** | `scripts/check.sh` and `scripts/check-windows.py`, on 30 December | All good |
+| **PC** | `scripts/check.sh` and `scripts/check-windows.py`, which now also combines two recordings, on 1 January | All good |
+| | One transcript out of two devices, with a public lecture and two real meetings that were cut up for it | Every sentence is there where one takes over from the other. 7.8% of the words are wrong, and 6.9% with the better device alone. See [DROPS.md](DROPS.md#measured) |
 | | Everything in [FOLDERS.md](FOLDERS.md) once in the app: a folder with a professor and a group, a recording in it, a note, names, a new name for the folder, and **Transcribe again** | Everything ends up where it belongs |
 | | The speakers of three real meetings, and names and terms with real voices | 79% of the words with the right person, as good as ever. A list helps a little with real voices. See [the measurements](PLAN.md#measurements) |
 | | The summaries of three public recordings, with both local models | Nothing wrong in any of them, see [localModels](../localModels/README.md#with-the-instructions-of-today) |
@@ -135,8 +143,11 @@ From 27 to 30 December, with made-up content and computer voices, except where i
 | **Phone** | The microphone in a folder, for 48 and 105 seconds, 75 of them with the screen off. The second one was moved into the folder while it ran | Nothing is missing, and Android never muted it |
 | | Two classes of a minute or two, in the second app | The text comes by itself, with the voices apart. After a tap on three names in one class, Glaud knew the same three people in the other one |
 | | The text of a lecture of 49 minutes, in the background with the screen off | Four and a half minutes with 1.8 processor cores, at 33 °C |
+| | The speakers and 81 terms of that lecture, and then its summary, on 1 January | 7 minutes, and then just under 4, in which the phone went from 34 to 39 °C. The summary has 16 of the 20 points on a checklist, and nothing in it is wrong |
+| | Recording while it was locked with the screen off, for two and a half minutes at a time, on 1 January | 6% of one processor core, and Android never muted it. After a crash it went on by itself, with a second missing. **Continue recording** works on the lock screen |
 | | Folders, people, voices, terms and notes to the PC and back, over a cable. New names, and a deletion while the PC was off | All of it arrives, and nothing comes back. The text of a class of two minutes was there after 15 seconds |
-| **Emulated phone** | `scripts/torture-recording.sh` and all tests of recording, on 30 December | All good |
+| **Emulated phone** | `scripts/torture-recording.sh`, which now also cuts the power, and all tests of recording, on 1 January | All good |
+| | Two recordings into one, with a file from another device, a note on what was missed, and a screen of the size of a Tab S9 | The gap and the note are in the text, both originals are under **Recently deleted**, and everything fits |
 | | This version over the one of 28 December, with a class in it | The class is unchanged, and the question about its meeting is gone. The file for a chat app asks for the dates |
 | | Two minutes of recording, half of them locked with a PIN | 123 seconds went by and 123 are saved |
 | **Mac** | The same buttons, classes and summaries, on 27 December | All good, see [MAC.md](MAC.md#this-version) |
@@ -183,10 +194,11 @@ They used recordings of a made-up lecture, computer voices, noise or an empty ro
 
 - **The dates for the calendar in a real chat app**, on any device.
 - **Real voices, a real class and a real call**, on any device. So nobody knows how well Glaud tells the owner, the professor and the group apart.
-- **A whole class on a real phone**: recorded with the screen off, where the longest stretch was half an hour, and then with its speakers, its terms and a summary.
+- **A whole class recorded on a real phone** with the screen off. The longest stretch was half an hour, with an earlier version.
+- **Two real devices in one room** that become one recording, and anything of that on a Mac.
 - **How long the battery of a phone lasts.**
 - **Sending** in a chat app, and what the answer looks like.
 - **Real Wi-Fi, Tailscale and the relay with Google** itself.
 - **An incoming phone call** during a recording on a real phone.
 - **The Mac with a person at it.**
-- **Phones other than the OnePlus**, and other camera apps than its own.
+- **Phones other than the OnePlus**, any tablet, and other camera apps than its own.

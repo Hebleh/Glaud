@@ -63,7 +63,7 @@ What runs where:
 - **Desktop:** uses the default GPU, falling back to `--device none` if it fails or crashes. A graphics chip inside the processor reports the memory of the whole computer, so by that number it would get the large model, which is far too slow there. With `-v`, the engine also says `uma: 1` for such a chip, and Glaud then takes the small model.
 - **Own server:** LM Studio, Ollama, llama.cpp or vLLM on ports `1234`, `11434`, `8080`, `8000` (or any OpenAI-compatible API address).
 
-`Summarizer.kt` keeps `buildSummaryPrompt` for the summary call (preserving the shared transcript prefix so call #2 reuses the KV cache), promotes stray H1 headings (`# `) to H2 (`## `) outside code blocks, leaves out tasks that were done during the meeting, removes duplicates, and converts LaTeX math to plain symbols via `Formulas.kt`. When in doubt it keeps a task, because losing one is the worst mistake a summary can make.
+`Summarizer.kt` keeps `buildSummaryPrompt` for the summary call (preserving the shared transcript prefix so call #2 reuses the KV cache), promotes stray H1 headings (`# `) to H2 (`## `) outside code blocks, leaves out tasks that were done during the meeting, removes duplicates, passes on only those terms of the folder that came up, and converts LaTeX math to plain symbols via `Formulas.kt`. When in doubt it keeps a task, because losing one is the worst mistake a summary can make.
 
 **How much text fits** is counted by the engine itself, because languages differ a lot. With Qwen3.5, transcript lines have 3.5 characters per token in English, 3.3 in German, 2.4 in Czech and 2.1 in Maltese. A fixed estimate for English made the engine refuse an hour of Czech. Servers of your own cannot count, so there the estimate for English still applies, and other languages may need a longer context than the text suggests.
 
@@ -191,6 +191,18 @@ End-to-end `llama-server` on OnePlus 15 via `adb shell` (`ctx = 16,384`, 1,853-t
 
 Inside Android's `untrusted_app` sandbox (`PhoneTest`, `app.glaud.local.test`, `Qwen3.5 9B Q4_0`), `fastrpc_apps_user` automatically routed through the `dsp-manager` HAL (`domain 3`): `probeHardware` reported `hasHtp=true, hasOpenCl=true`, the default chain loaded in `9,320 ms` and answered in `848 ms`, and explicit `HTP0` loaded in `7,194 ms` and answered in `839 ms`.
 
+**A whole class in Glaud itself**, on the same phone with Qwen3.5 9B on 1 January 2027: the 49-minute biology lecture, with the text that the phone had written, while it lay on a charger.
+
+- Both questions together took 3 minutes and 47 seconds, with 0.6 of one processor core. The battery went from 33.8 to 38.7 °C, and 1.6 GB of the memory stayed free. An earlier try that began at 36.4 °C was stopped after three and a half minutes, at 40.9 °C.
+- 16 of the 20 points on the checklist are in it, and nothing on it is wrong. The two tasks of the class became one: "Have a preview of the DNA reading material by Monday at 3".
+- **It explained terms that nobody had said.** The folder had a list of 81, and the summary went through all of them, although the instructions say to leave out those that never come up. So now the model only gets the ones that are in the text. On the PC, with the same model and text, 63 of 63 such terms were in the summary before, and none after that. It also became a third shorter, so the phone should be done sooner.
+
+**When a class begins during a summary**, the engine has to be gone with all of its memory. On Android, that went wrong one time in ten:
+
+- Java's `destroyForcibly` only asks a program to end there, and closes its input. The engine then closes the connection to the NPU while that is still at work, which `ggml-hexagon` takes for an error.
+- To report an error, ggml copies its own process and looks for a debugger in the copy. That copy sometimes waited forever, most likely for a lock that another thread held when it was made. With Qwen3.5 4B, it kept 3.3 GB.
+- With `GGML_NO_BACKTRACE=1` there is no such copy. Before, 3 of 30 stops left one behind. Since then, none of 60 did, and the engine was gone after 75 milliseconds at the latest.
+
 **MacBook Air M3 (16 GB, macOS 26.6.2, `llama.cpp` `b13712`, Metal `MTL0`):**
 
 `llama-server --list-devices` reports `MTL0: Apple M3 (12124 MiB, 12123 MiB free)` and `BLAS: Accelerate (0 MiB, 0 MiB free)`. `LlamaServer.parseDevices` detects `hasMetal=true` and `LocalModel.choose` selects **Qwen3.5 9B**.
@@ -262,6 +274,12 @@ adb install -r -t localModels/build/outputs/apk/androidTest/localModels-androidT
 adb push model.gguf /data/local/tmp/model.gguf
 adb shell am instrument -w -e model /data/local/tmp/model.gguf app.glaud.local.test/androidx.test.runner.AndroidJUnitRunner
 adb logcat -d -s GlaudTest
+```
+
+**Does the engine leave anything behind** when a recording stops it in the middle of its work? This stops it 30 times, takes about two minutes, and warms up the phone by a degree or two. Run it after every new version of llama.cpp, with a model of 2 GB or more, because a tiny one is gone too quickly for anything to go wrong:
+
+```powershell
+adb shell am instrument -w -e class app.glaud.local.PhoneTest#leavesNothingBehind -e model /data/local/tmp/model.gguf -e rounds 30 app.glaud.local.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 To compare the processor with the phone's other chips, unpack `llama-b13712-bin-android-arm64-snapdragon.tar.gz` from the [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b13712), then:

@@ -91,6 +91,8 @@ After each of these, everything up to that moment must be there. If a stretch is
 - [ ] **A class with earbuds in your ears.** The card says "Recording with" and the Mac's own microphone.
 - [ ] **Unplug a USB microphone or headset** while it records, if you have one.
 - [ ] **Share the microphone.** Use dictation, Siri, Voice Memos and FaceTime while it records. Unlike on Android, both should get sound.
+- [ ] **Go on with another device**, which is [new](DROPS.md) and has not run on a Mac. Talk while the Mac records, press **Stop** as if it had died, and go on with the phone half a minute later. On the phone, open that recording, choose **Combine with another one** and **Send this one**, and get the file to the Mac. Open it with **Import audio**, which needs no ffmpeg. Its name has to stay as it is. Then open the first one on the Mac and choose **Combine with another one**. It should offer the one from the phone first, say how much is missing, and give you one recording with one transcript. Listen to the place where they meet.
+- [ ] **The same with both running for a minute.** Nothing is missing then, and up to five seconds are there twice.
 
 ## 5. Check the warnings
 
@@ -154,6 +156,7 @@ If the model does not start, run the engine by hand to see why:
 
 - [ ] On the Mac, turn on **Transcribe recordings from my other devices**. macOS may ask about the local network, and its firewall about incoming connections. Allow both.
 - [ ] Press **Show pairing code** and scan it with Glaud on the phone. Record something there. The transcript appears on the phone, and so do the folders and voices from the Mac, and the other way round. **Both need the same new version for that.**
+- [ ] Record on the phone and on a tablet, both paired with the Mac, then choose **Combine with another one** on the Mac. Neither of the two comes back from the phone or the tablet afterwards.
 - [ ] Connect both to another network, such as the phone's hotspot. They find each other again.
 - [ ] Let the Mac sleep. The recording waits on the phone and arrives later.
 - [ ] To keep the Mac ready, add Glaud under **System Settings**, **General**, **Login Items**.

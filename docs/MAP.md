@@ -24,6 +24,7 @@
 | How do I build, test and try it? | [DEVELOPING.md](DEVELOPING.md) |
 | How do folders, notes and voices work, also between two devices? How do dates get into my calendar? | [FOLDERS.md](FOLDERS.md) |
 | How do pictures and chat apps work? | [PICTURES.md](PICTURES.md) |
+| What happens when a recording drops, and how do two recordings become one? | [DROPS.md](DROPS.md) |
 | What is different on a Mac, and what was measured there? | [MAC.md](MAC.md) |
 | How do devices reach each other from anywhere? | [RELAY.md](RELAY.md) |
 | Which local models were tried, and how did they do? | [localModels](../localModels/README.md) |
@@ -78,6 +79,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | Plain things | |
 |---|---|
 | `data/Recording.kt` | A recording and all that is known about it: kind, folder, notes, marks, who was talking, gaps, pictures. What files made from it are called, and which changes other devices hear about (`details`) |
+| `data/Combination.kt` | How two recordings of the same class become one: what comes from which, and what is missing in between |
 | `data/Transcript.kt` | The text with its times and speakers, and how times are written |
 | `data/Picture.kt` | A picture, and which moment of a recording belongs to a time on the clock |
 | `data/Folder.kt` | A folder: what it is called, the people in it, its names and terms, and how two versions of it become one |
@@ -88,7 +90,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | Sound | |
 |---|---|
 | `audio/PcmSource.kt` | What every microphone looks like to the rest: 16 kHz, one channel |
-| `audio/OggOpusWriter.kt` | Writes a recording so that dying costs a second at most |
+| `audio/OggOpusWriter.kt` | Writes a recording so that dying costs a second at most. Also takes over the sound of other recordings as it is |
 | `audio/OggOpusReader.kt` | Reads one, also when it is cut off or damaged |
 | `audio/OggPages.kt` | The pages that such a file is made of |
 | `audio/Player.kt` | The Play button |
@@ -104,7 +106,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 
 | Files | |
 |---|---|
-| `store/Library.kt` | Everything on the disk: recordings, transcripts, summaries, pictures, the bin, and going on after a crash |
+| `store/Library.kt` | Everything on the disk: recordings, transcripts, summaries, pictures, the bin, going on after a crash, and making one recording out of two |
 | `store/Settings.kt` | Every setting with its default. One that nobody has touched follows the default |
 | `store/StoredValue.kt` | Saves files so that they are never half written |
 | `store/ModelDownload.kt` | Downloads models, goes on after an interruption, and checks them |
@@ -174,6 +176,7 @@ All of them are below `kotlin/app/glaud` in their module. Two that only differ i
 | `ui/People.kt` | Who speaks: in a folder, during a recording, and in a transcript |
 | `ui/Naming.kt` | The pencil next to a name, and the question for a name before sharing |
 | `ui/Pictures.kt` | The pictures of a recording, and moving one |
+| `ui/Combine.kt` | **Combine with another one**: which one, and what was missed in between |
 | `ui/Notes.kt` | The field **Write a note**, and notes in a transcript |
 | `ui/Markdown.kt` | How a summary is drawn |
 | `ui/AskScreen.kt` | The tab **Ask** |
@@ -190,12 +193,12 @@ In `androidApp`. What the phone may do is in its `AndroidManifest.xml`.
 |---|---|
 | `GlaudApp.kt` | Starts everything, and keeps recording if something else crashes |
 | `GlaudService.kt` | Keeps recording and transcribing in the background, with the notification that has Mark, Pause and Stop |
-| `Recovery.kt` | Goes on with a recording after Android has ended the app |
+| `Recovery.kt` | Goes on with a recording after Android has ended the app, or asks for a tap |
 | `SecondCopy.kt` | The copies in the phone's own Recordings folder and gallery |
 | `PhoneAudio.kt` | The microphone, playing, and other audio formats |
 | `StartRecordingActivity.kt` | What a tap on a warning opens, to go on with a recording |
 | `Alerts.kt` | Notifications and warnings |
-| `SyncWorker.kt` | Sends to a computer when there is a connection |
+| `SyncWorker.kt` | Sends to a computer when there is a connection. Sees to it that the phone writes the text itself if that takes too long |
 | `MainActivity.kt` | The window, permissions, and what other apps share with Glaud |
 | `Phone.kt` | What the screens can ask the phone to do, such as opening a chat app or the camera |
 | `OneFile.kt` | The PDF with text and pictures |
@@ -244,6 +247,7 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `GlaudTest.kt` | A recording is made and kept while everything else is broken. **Add whatever new can fail** |
 | `StructureTest.kt` | The parts only use what is above them, and these pages only mention what exists |
 | `data/PicturePositionTest.kt` | A time on the clock leads to the right moment, also around pauses. Names of files |
+| `data/CombinationTest.kt` | Two recordings become one with nothing lost or made up, also with pauses, gaps and clocks that differ |
 | `data/TranscriptTest.kt` | How times and speakers are written |
 | `audio/AudioTest.kt` | Opus files keep every second, also when they are cut off or damaged. Level and loudness |
 | `audio/DesktopAudioTest.kt` | Microphones that fail or change, calls, importing, going on after a crash |
@@ -280,7 +284,7 @@ They are in the same folders as what they test. `scripts/check.sh` runs all that
 | `EmulatorReceiver.kt` | Not a test: a computer for an emulated phone to send to |
 | `RecordingTest.kt` | On an emulator: recording in the background |
 | `ScreenTest.kt` | On an emulator: text and summaries |
-| `RealPhoneTest.kt` | On an emulator: real models and a real computer |
+| `RealPhoneTest.kt` | On an emulator: real models and a real computer. On a phone: a class that begins during a summary |
 | `local/SummarizerTest.kt` | Summaries in parts, tasks, headings, formulas |
 | `local/ChatServerTest.kt` | What different servers answer |
 | `local/LlamaServerTest.kt` | The packaged llama.cpp, with a tiny model |

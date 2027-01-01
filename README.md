@@ -16,6 +16,7 @@ A Plaud-style recorder for hardware you already own. Record a class or meeting o
 
 - **It runs in the background**, with the phone locked or the computer's window closed.
 - **It is built not to lose a recording.** It survives crashes, a full storage and restarts, and the phone keeps a second copy. If sound stops coming in, it warns you, and the phone vibrates even on silent.
+- **If a device drops out, go on with another one.** Afterwards, Glaud makes one recording and one transcript out of both, notes what is missing in between, and asks what you missed there. [How it works](docs/DROPS.md)
 - **Quiet voices get louder**, such as a professor at the far end of the room, and Glaud tells you when to move closer.
 - **Both sides of a call** are recorded on a Mac or PC, with no bot in the meeting.
 - **Write notes and mark moments.** The summary covers every one of them.
@@ -93,6 +94,7 @@ Audio and text stay on your devices unless you send them somewhere. There are no
 - [docs/HANDOVER.md](docs/HANDOVER.md): what has just been done and tested, and where to pick up
 - [docs/DEVELOPING.md](docs/DEVELOPING.md): setup and tests
 - [docs/FOLDERS.md](docs/FOLDERS.md): folders, notes, who is speaking, and dates for your calendar
+- [docs/DROPS.md](docs/DROPS.md): what happens when a recording drops, and how two become one
 - [docs/PICTURES.md](docs/PICTURES.md): how pictures find their place, and what each chat app gets
 - [docs/MAC.md](docs/MAC.md): installing and testing on a Mac, and what is left to do there
 - [localModels](localModels/README.md): which models were tested, and how they did

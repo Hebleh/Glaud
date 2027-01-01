@@ -37,6 +37,7 @@ class GlaudApp : Application() {
         glaud.onSendToComputer = { SyncWorker.start(this) }
         glaud.onRecorded = { recording ->
             notifySaved(this, recording)
+            if (glaud.library.settings.value.computer != null) LateWorker.plan(this)
             scope.launch(Dispatchers.IO) {
                 secondCopy.update()
                 glaud.library.reserveSpace()

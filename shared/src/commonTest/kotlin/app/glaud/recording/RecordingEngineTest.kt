@@ -5,6 +5,7 @@ import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.PcmSource
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.Signal
+import app.glaud.data.Gap
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
 import app.glaud.store.Library
@@ -20,6 +21,7 @@ import kotlin.math.sin
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -90,7 +92,7 @@ class RecordingEngineTest {
 
     private fun engine(
         outcome: Outcome, vararg sources: PcmSource, freeSpace: () -> Unit = {}, append: Boolean = false, writer: ((File) -> OggOpusWriter)? = null,
-        onGap: (Long, Long) -> Unit = { _, _ -> },
+        onGap: (Gap) -> Unit = {},
     ): RecordingEngine {
         val rest = ArrayDeque(sources.drop(1))
         return RecordingEngine(
@@ -177,6 +179,7 @@ class RecordingEngineTest {
         outcome.await()
         assertNotNull(outcome.error)
         assertTrue(OggOpusReader.durationMs(file) in 9_000..10_000)
+        assertEquals(OggOpusReader.durationMs(file), outcome.durationMs, "another recording can fill in the rest")
     }
 
     @Test
@@ -238,7 +241,7 @@ class RecordingEngineTest {
     @Test
     fun notesHowMuchIsMissing() {
         val outcome = Outcome()
-        val gaps = ArrayList<Pair<Long, Long>>()
+        val gaps = ArrayList<Gap>()
         val asleep = object : PcmSource { // like a laptop whose lid was closed for a moment
             val before = Tone(10, Tone.Then.Wait)
             var served = 0
@@ -249,21 +252,22 @@ class RecordingEngineTest {
             override fun close() = before.close()
         }
         val slow = RecordingEngine.Timing(stalledMs = 60_000)
-        RecordingEngine("test", file, asleep, { throw IOException() }, timing = slow, onGap = { at, lost -> gaps += at to lost }) { ms, _ ->
+        RecordingEngine("test", file, asleep, { throw IOException() }, timing = slow, onGap = { gaps += it }) { ms, _ ->
             outcome.durationMs = ms
             outcome.done.countDown()
         }.start()
         outcome.await()
         assertEquals(2_000, outcome.durationMs)
-        assertEquals(1_000, gaps.single().first)
-        assertTrue(gaps.single().second in 3_000..6_000)
+        assertEquals(1_000, gaps.single().atMs)
+        assertTrue(gaps.single().lostMs in 3_000..6_000)
+        assertFalse(gaps.single().silent)
     }
 
     @Test
     fun notesWhenSomethingElseHadTheMicrophone() {
         for (callEnds in listOf(true, false)) {
             val outcome = Outcome()
-            val gaps = ArrayList<Pair<Long, Long>>()
+            val gaps = ArrayList<Gap>()
             var served = 0
             // Two seconds of a lecture, a moment without the microphone that is not worth a note, and then a phone call.
             val source = object : PcmSource {
@@ -275,14 +279,14 @@ class RecordingEngineTest {
                 }
                 override fun close() = Unit
             }
-            val engine = RecordingEngine("test", file, source, { throw IOException() }, timing = quick, onGap = { at, lost -> gaps += at to lost }) { ms, _ ->
+            val engine = RecordingEngine("test", file, source, { throw IOException() }, timing = quick, onGap = { gaps += it }) { ms, _ ->
                 outcome.durationMs = ms
                 outcome.done.countDown()
             }
             engine.start()
             outcome.await()
             assertEquals(8_000, outcome.durationMs)
-            assertEquals(listOf(2_000L to if (callEnds) 4_000L else 6_000L), gaps)
+            assertEquals(listOf(Gap(2_000, if (callEnds) 4_000 else 6_000, silent = true)), gaps.toList())
             assertEquals(if (callEnds) Signal.Good else Signal.Silent, engine.state.value.signal)
         }
     }

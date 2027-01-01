@@ -1,21 +1,28 @@
 package app.glaud.store
 
+import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.Gap
 import app.glaud.data.Mark
+import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
 import app.glaud.data.Speaker
 import app.glaud.data.Transcript
+import app.glaud.data.combinationOf
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.nio.file.Files
+import java.time.Instant
+import java.util.concurrent.CompletableFuture
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -176,6 +183,49 @@ class LibraryTest {
         library.delete(id)
         assertTrue(library.items.value.isEmpty())
         assertEquals("Physics", Library(root).apply { emptyOldTrash() }.trash.value.single().title)
+    }
+
+    @Test
+    fun makesOneRecordingOutOfTwo() {
+        File(root, "draft/pictures").mkdirs() // the app died while it did this before
+        val library = Library(root)
+        fun record(minute: Int, seconds: Int): Recording {
+            val id = library.create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z").plusSeconds(60L * minute)).id
+            OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * seconds)) }
+            library.addPicture(id, byteArrayOf(minute.toByte()), "jpg", atMs = 1_000, takenAtMs = null)
+            library.update(id) { it.copy(durationMs = seconds * 1_000L) }
+            return library.get(id)!!
+        }
+        val two = listOf(record(0, 7), record(1, 5))
+        val combination = combinationOf(two[0], two[1], missed = "The exam")
+        val both = library.create(combination)
+        assertEquals(both, Library(root).get(both.id))
+        assertEquals(both.durationMs, OggOpusReader.durationMs(library.audioFile(both.id)))
+        assertTrue(both.durationMs!! in 12_000..12_040)
+        assertEquals(listOf(Gap(7_000, 53_000)) to listOf(Mark(7_000, "The exam")), both.gaps to both.notes)
+        assertEquals(listOf<Byte>(0, 1), both.pictures.map { library.pictureFile(both.id, it.file).readBytes().single() })
+        assertEquals(two.toSet(), library.items.value.map { it.recording }.toSet() - both, "the two are as they were")
+
+        // Several at once do not get in each other's way.
+        val others = (1..4).map { CompletableFuture.supplyAsync { library.create(combination) } }.map { it.get() }
+        assertEquals(List(4) { both.durationMs }, others.map { OggOpusReader.durationMs(library.audioFile(it.id)) })
+
+        // If one of the two cannot be read, nothing happens.
+        val before = library.items.value
+        library.audioFile(two[1].id).delete()
+        assertFailsWith<IOException> { library.create(combination) }
+        assertEquals(before, library.items.value)
+        assertFalse(File(root, "draft").exists())
+    }
+
+    @Test
+    fun aDeletedRecordingIsNotContinued() {
+        val id = Library(root).run { create(RecordingKind.Class).id.also(::setActive) }
+        val library = Library(root)
+        assertEquals(id, library.interrupted)
+        library.delete(id)
+        assertNull(library.interrupted)
+        assertFalse(library.activeFile.exists())
     }
 
     @Test

@@ -10,6 +10,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -70,6 +71,13 @@ class TranscriberTest {
         val segments = buildSegments(listOf(w[0] to 0, w[1] to 0, w[2] to 1, w[3] to 1))
         assertEquals(listOf("Any questions?", "Yes.", "Later."), segments.map { it.text })
         assertEquals(listOf(0, 1, 1), segments.map { it.speaker })
+    }
+
+    @Test
+    fun aBreakBeginsANewParagraph() {
+        val w = words(Triple("the", 0, 200), Triple("mitochon", 300, 1_000), Triple("so", 1_000, 1_200), Triple("remember", 1_300, 1_700)).map { it to null }
+        assertEquals(listOf("the mitochon so remember"), buildSegments(w).map { it.text })
+        for (at in listOf(990L, 1_000L)) assertEquals(listOf("the mitochon", "so remember"), buildSegments(w, breaks = listOf(0, at, 5_000)).map { it.text })
     }
 
     @Test
@@ -266,6 +274,31 @@ class TranscriberTest {
             override fun close() = Unit
         }
         override fun voiceprintReader(): VoiceprintReader = if (speakersFail) throw OutOfMemoryError("too big") else FakeModels().voiceprintReader()
+    }
+
+    /** Another device went on, and it was much farther away. */
+    @Test
+    fun aQuietDeviceIsHeardAtOnceAfterALoudOne() {
+        val file = File.createTempFile("glaud-quiet", ".opus")
+        try {
+            fun talk(seconds: Int, loudness: Int) = ShortArray(seconds * SAMPLE_RATE) {
+                val word = if (it / (SAMPLE_RATE / 2) % 2 == 0) loudness * sin(2 * PI * 300 * it / SAMPLE_RATE) else 0.0
+                (word + Random.nextInt(-4, 5)).toInt().toShort()
+            }
+            OggOpusWriter(file).use { it.write(talk(20, 12_000)); it.write(talk(20, 150)) }
+            val loudness = ArrayList<Float>()
+            val models = object : SpeechModels by FakeModels() {
+                override fun speechDetector() = object : SpeechDetector {
+                    override fun speechProbability(window: FloatArray) = 0f.also { loudness += window.max() }
+                    override fun close() = Unit
+                }
+            }
+            Transcriber(models, breaks = listOf(20_000)).transcribe(file, labelSpeakers = false)
+            val afterwards = loudness.drop(21 * SAMPLE_RATE / SpeechChunker.WINDOW).take(SAMPLE_RATE / SpeechChunker.WINDOW)
+            assertTrue(afterwards.max() > 0.05f, "a second later it is at ${afterwards.max()}")
+        } finally {
+            file.delete()
+        }
     }
 
     @Test

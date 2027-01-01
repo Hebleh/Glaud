@@ -62,7 +62,7 @@ class SyncTest {
     private val models = object : FakeLocalModels() {
         override suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit) = "A summary".also { maySummarize.await() }
     }
-    private val processor = Processor(computer, MutableStateFlow(false), scope, { _, _, _, _, _, _ -> Transcript(listOf(Segment(0, 1_000, "Hello from the computer", speakers.firstOrNull()?.id)), speakers) }) { models }
+    private val processor = Processor(computer, MutableStateFlow(false), scope, { _, _, _, _, _, _, _ -> Transcript(listOf(Segment(0, 1_000, "Hello from the computer", speakers.firstOrNull()?.id)), speakers) }) { models }
     private val identity = ReceiverIdentity(computer.root)
     private val server = SyncServer(Receiver(computer, processor), identity, bind = loopback, port = 0, announce = false)
     private val pairing = server.pairing().copy(hosts = listOf("127.0.0.1"))
@@ -165,7 +165,7 @@ class SyncTest {
         computer.update(id) { it.copy(durationMs = 1_000) }
         val text = Transcript(listOf(Segment(0, 1_000, "Words so far")))
         computer.saveTranscript(id, text)
-        val paused = Processor(computer, MutableStateFlow(true), scope, { _, _, _, _, _, _ -> text }) { models }
+        val paused = Processor(computer, MutableStateFlow(true), scope, { _, _, _, _, _, _, _ -> text }) { models }
         paused.enqueue(id, Step.Transcribe)
         val result = Receiver(computer, paused).result(id)
         assertFalse(result!!.done)
@@ -211,6 +211,34 @@ class SyncTest {
         assertTrue(sender().run())
         assertNull(computer.get(id))
         assertNull(phone.get(id)!!.sentDetails)
+    }
+
+    /** Such as one that became part of another one there, while the phone was still waiting for its text. */
+    @Test
+    fun aRecordingInTheBinOfTheComputerStaysThere() = runBlocking {
+        phone.updateSettings { it.copy(computer = pairing) }
+        val refused = ArrayList<String>()
+        fun arrive(seconds: Int): String {
+            val id = recordOnPhone(seconds)
+            phone.update(id) { it.copy(sendToComputer = true) }
+            SyncClient(pairing).send("127.0.0.1", phone.get(id)!!, phone.audioFile(id), emptyList())
+            runBlocking { withTimeout(30.seconds) { processor.jobs.first { it.isEmpty() } } }
+            return id
+        }
+        val (finished, unfinished) = arrive(2) to arrive(3)
+        File(computer.audioFile(unfinished).parentFile, "transcript.json").delete()
+        for (id in listOf(finished, unfinished)) computer.delete(id)
+        assertTrue(sender(onRefused = { refused += it.id }).run())
+        assertTrue(computer.items.value.isEmpty())
+        assertEquals("Hello from the computer", phone.transcript(finished)?.segments?.single()?.text)
+        assertTrue("combined" in phone.get(unfinished)?.error.orEmpty())
+        assertEquals(listOf(unfinished), refused, "so the phone writes it")
+
+        // It went on after that, so there is something new.
+        OggOpusWriter.append(phone.audioFile(finished)).use { it.write(ShortArray(SAMPLE_RATE * 3)) }
+        phone.update(finished) { it.copy(durationMs = 5_000, sendToComputer = true) }
+        assertTrue(sender().run())
+        assertTrue(computer.get(finished)?.durationMs in 5_000L..5_040L)
     }
 
     @Test

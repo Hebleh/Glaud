@@ -47,7 +47,10 @@ class Answer(val text: String, val sources: List<Passage>)
 
 /** Writes a transcript, see [app.glaud.speech.Transcriber.transcribe]. Tests of the queue use one that needs no models. */
 fun interface TranscriptWriter {
-    fun write(audio: File, labelSpeakers: Boolean, checkpoint: Checkpoint, terms: List<String>, onText: (Transcript) -> Unit, onProgress: (Float) -> Unit): Transcript
+    fun write(
+        audio: File, labelSpeakers: Boolean, checkpoint: Checkpoint, terms: List<String>, breaks: List<Long>,
+        onText: (Transcript) -> Unit, onProgress: (Float) -> Unit,
+    ): Transcript
 }
 
 /**
@@ -205,7 +208,7 @@ class Processor(
         val file = library.checkpointFile(id)
         var savedBytes = file.length()
         val transcript = writer.write(
-            library.audioFile(id), library.settings.value.labelSpeakers, Checkpoint(file), terms,
+            library.audioFile(id), library.settings.value.labelSpeakers, Checkpoint(file), terms, recording.breaks,
             // If it is only written again because of other terms, the old one stays until everything is done.
             onText = { if (old == null || !recording.hasTermsAfter(old)) library.saveTranscript(id, it) },
         ) { done ->

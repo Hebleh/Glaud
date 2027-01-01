@@ -18,7 +18,17 @@ data class Talking(val atMs: Long, val name: String)
 
 /** A stretch that was not recorded: the app was killed, something else had the microphone, or the recording was stopped and then continued. */
 @Serializable
-data class Gap(val atMs: Long, val lostMs: Long)
+data class Gap(
+    val atMs: Long,
+    /** [UNKNOWN] between two recordings if nobody knows when one of them was made. */
+    val lostMs: Long,
+    /** The recording went on meanwhile, but with nothing but silence, because a call or another app had the microphone. */
+    val silent: Boolean = false,
+) {
+    companion object {
+        const val UNKNOWN = -1L
+    }
+}
 
 @Serializable
 data class Recording(
@@ -57,7 +67,10 @@ data class Recording(
     val sentDetails: Int? = null,
 ) {
     /** The [gaps] that are long enough to mention. */
-    val missing: List<Gap> get() = gaps.filter { it.lostMs >= 1_000 }
+    val missing: List<Gap> get() = gaps.filter { it.lostMs >= 1_000 || it.lostMs == Gap.UNKNOWN }
+
+    /** Where the sound does not follow from what was before: after a pause or a gap, and where another recording goes on. */
+    val breaks: List<Long> get() = (gaps.map { it.atMs } + clock.map { it.atMs }).distinct()
 
     /** What the user wrote, each with its moment. All other [marks] are stars. */
     val notes: List<Mark> get() = marks.filter { it.note.isNotBlank() }

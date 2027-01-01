@@ -18,8 +18,8 @@ data class Picture(
 @Serializable
 data class ClockPoint(val atMs: Long, val timeMs: Long)
 
-/** Recordings from before Glaud kept these only know when they started and what is missing. */
-private val Recording.clockPoints: List<ClockPoint>
+/** Recordings from before Glaud kept these only know when they started and what is missing. Empty if nobody knows when it was made. */
+internal val Recording.clockPoints: List<ClockPoint>
     get() {
         if (imported) return clock
         val known = clock.firstOrNull()?.atMs ?: Long.MAX_VALUE

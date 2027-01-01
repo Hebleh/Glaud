@@ -5,7 +5,9 @@ import io.github.jaredmdobson.concentus.OpusEncoder
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
+import kotlin.math.ceil
 
 /**
  * Writes a standard `.opus` file, about 14 MB per hour. Each second is a self-contained page that is
@@ -42,7 +44,7 @@ class OggOpusWriter private constructor(private val output: RandomAccessFile, re
         if (resume == null) {
             val head = OPUS_HEAD.encodeToByteArray() + byteArrayOf(1, 1) + le16(preSkip) + le32(SAMPLE_RATE) + le16(0) + 0
             unsaved += buildPage(listOf(head), granule = 0, flags = FLAG_FIRST, serial, sequence++)
-            val vendor = "Glaud".encodeToByteArray()
+            val vendor = VENDOR.encodeToByteArray()
             unsaved += buildPage(listOf("OpusTags".encodeToByteArray() + le32(vendor.size) + vendor + le32(0)), granule = 0, flags = 0, serial, sequence++)
         }
         try {
@@ -75,13 +77,45 @@ class OggOpusWriter private constructor(private val output: RandomAccessFile, re
             encoder = newEncoder()
             SILENT_PACKET
         }
+        frameFill = 0
+        add(packet)
+    }
+
+    private fun add(packet: ByteArray) {
         val lacing = packet.size / 255 + 1
         if (lacingBytes + lacing > 255) queuePage(flags = 0)
         packets += packet
         lacingBytes += lacing
-        frameFill = 0
         encodedSamples += FRAME_SAMPLES
         if (packets.size == FRAMES_PER_PAGE) queuePage(flags = 0)
+    }
+
+    /**
+     * Adds a part of another recording. It is taken over as it is and not encoded again, so it loses nothing and takes next
+     * to no time. Like when playing, damaged places become silence, so that everything after them keeps its time.
+     */
+    fun copy(file: File, fromMs: Long, toMs: Long) = file.inputStream().use { copy(it, fromMs, toMs) }
+
+    private fun copy(input: InputStream, fromMs: Long, toMs: Long) {
+        check(frameFill == 0) { "There is half a frame waiting" }
+        fun frameAt(ms: Long) = (ms * SAMPLE_RATE / 1000 + preSkip / GRANULE_PER_SAMPLE).toDouble() / FRAME_SAMPLES
+        var next = frameAt(fromMs).toLong()
+        val end = ceil(frameAt(toMs)).toLong()
+        val pages = PageReader(input)
+        while (next < end) {
+            val page = pages.next() ?: break
+            if (page.granule == 0L) continue // what the file says about itself
+            val first = ceil(page.granule.toDouble() / GRANULE_PER_SAMPLE / FRAME_SAMPLES).toLong() - page.packets.size
+            for ((index, packet) in page.packets.withIndex()) {
+                if (first + index !in next until end) continue
+                while (next <= first + index) {
+                    add(if (next == first + index) packet else SILENT_PACKET)
+                    samplesWritten += FRAME_SAMPLES
+                    next++
+                }
+            }
+            save()
+        }
     }
 
     private fun queuePage(flags: Int, granule: Long = encodedSamples * GRANULE_PER_SAMPLE) {
@@ -128,6 +162,21 @@ class OggOpusWriter private constructor(private val output: RandomAccessFile, re
     companion object {
         /** For tests that make the storage fail. */
         internal fun over(output: RandomAccessFile) = OggOpusWriter(output, null)
+
+        /** Who made the file, and where that is in it. */
+        private const val VENDOR = "Glaud"
+        private const val VENDOR_OFFSET = 87
+
+        /**
+         * Takes over a recording that Glaud made on another device, as it is, and without the help of any other program.
+         * Returns false for any other file.
+         */
+        fun import(open: () -> InputStream, target: File): Boolean {
+            val start = open().use { it.readNBytes(VENDOR_OFFSET + VENDOR.length) }.decodeToString()
+            if (!start.startsWith("OggS") || !start.endsWith(VENDOR)) return false
+            open().use { input -> OggOpusWriter(target).use { it.copy(input, 0, 1_000 * 3_600_000L) } }
+            return true
+        }
 
         /** An Opus packet that decodes to 20 ms of silence. */
         private val SILENT_PACKET = byteArrayOf(0xB8.toByte(), 0xFF.toByte(), 0xFE.toByte())

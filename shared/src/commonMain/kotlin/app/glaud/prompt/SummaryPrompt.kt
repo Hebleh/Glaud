@@ -86,11 +86,11 @@ private fun outlineWithCalendar(recording: Recording): String {
 private val DAY = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
 private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
-fun missingNote(gap: Gap) = "(${formatTimestamp(gap.lostMs)} not recorded here)"
+fun missingNote(gap: Gap) = if (gap.lostMs == Gap.UNKNOWN) "(Something may be missing here)" else "(${formatTimestamp(gap.lostMs)} not recorded here)"
 
 /** Where a recording has holes, or null if it is complete. */
 fun missingFrom(recording: Recording): String? = recording.missing.ifEmpty { null }
-    ?.joinToString { "${formatTimestamp(it.lostMs)} at ${formatTimestamp(it.atMs)}" }
+    ?.joinToString { "${if (it.lostMs == Gap.UNKNOWN) "an unknown time" else formatTimestamp(it.lostMs)} at ${formatTimestamp(it.atMs)}" }
 
 /** How a picture is called everywhere, so that a chat app knows which file belongs where. Counted from one. */
 fun pictureLabel(number: Int) = "Picture $number"
@@ -116,7 +116,8 @@ fun transcriptLines(transcript: Transcript, recording: Recording): List<String> 
     val notes = recording.notes.map { it.atMs to lineOf(it) }
     val pictures = recording.pictures.mapIndexed { index, picture -> picture.atMs to line(picture.atMs, "(${pictureLabel(index + 1)})") }
     val missing = recording.missing.map { it.atMs to line(it.atMs, missingNote(it)) }
-    return (lines + notes + pictures + missing).sortedBy { it.first }.map { it.second }
+    // What is missing comes before a note about it, and both before the words that follow.
+    return (missing + notes + pictures + lines).sortedBy { it.first }.map { it.second }
 }
 
 /**
@@ -187,7 +188,11 @@ fun buildPrompt(recording: Recording, intro: String, text: String?, task: String
         }
         if (people.isNotEmpty() || recording.terms.isNotEmpty()) appendLine("- The names and terms above are spelled correctly. Write them like that, even where the transcript has them wrong, and leave out those that never come up.")
         val withNotes = NOTE in intro || text != null && NOTE in text
-        if (withNotes) appendLine("- $NOTE ...) is what I typed myself at that moment. Use every one of these notes, also where nobody said the same, and do what they ask for.")
+        if (withNotes) {
+            val missed = recording.missing.any { gap -> recording.notes.any { it.atMs == gap.atMs } }
+            val aboutMissed = if (missed) " Where something was not recorded, the note says what I missed there." else ""
+            appendLine("- $NOTE ...) is what I typed myself at that moment. Use every one of these notes, also where nobody said the same, and do what they ask for.$aboutMissed")
+        }
         if (text != null && STAR in text) appendLine("- $STAR marks moments I flagged as important. Cover every one of them and keep the $STAR next to it.")
         if (aboutPictures != null) {
             appendLine("- $aboutPictures Explain what each one shows together with what was said at that moment, and name it there, like this: (${pictureLabel(1)}).")

@@ -1,10 +1,12 @@
 package app.glaud.recording
 
+import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.PcmSource
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.Signal
 import app.glaud.audio.SignalMeter
+import app.glaud.data.Gap
 import app.glaud.data.attempt
 import java.io.File
 import java.io.IOException
@@ -58,7 +60,7 @@ class RecordingEngine(
     private val append: Boolean = false,
     private val openWriter: (File) -> OggOpusWriter = { if (append) OggOpusWriter.append(it) else OggOpusWriter(it) },
     private val timing: Timing = Timing(),
-    private val onGap: (atMs: Long, lostMs: Long) -> Unit = { _, _ -> },
+    private val onGap: (Gap) -> Unit = {},
     private val onClock: (atMs: Long, timeMs: Long) -> Unit = { _, _ -> },
     /** Whether someone is looking, so that the level has to move with the voice. */
     private val watched: () -> Boolean = { true },
@@ -185,7 +187,9 @@ class RecordingEngine(
             } catch (e: Throwable) {
                 error = error ?: e
             }
-            onFinished(writer?.lengthMs ?: 0, error)
+            // What never got out of memory is not in the recording.
+            val saved = if (error == null) null else runCatching { OggOpusReader.durationMs(file) }.getOrNull()
+            onFinished(saved ?: writer?.lengthMs ?: 0, error)
         }
     }
 
@@ -245,7 +249,7 @@ class RecordingEngine(
                 attempt(freeSpace)
             }
         }
-        if (block.lostMs > GAP_MS) attempt { onGap(at, block.lostMs) }
+        if (block.lostMs > GAP_MS) attempt { onGap(Gap(at, block.lostMs)) }
         noteClock(at, block.timeMs)
         noteMuted(block.muted, at)
         savedMs = writer.lengthMs
@@ -271,7 +275,7 @@ class RecordingEngine(
     private fun noteMuted(muted: Boolean, atMs: Long) {
         val from = mutedFromMs ?: atMs
         mutedFromMs = if (muted) from else null
-        if (!muted && atMs - from > GAP_MS) attempt { onGap(from, atMs - from) }
+        if (!muted && atMs - from > GAP_MS) attempt { onGap(Gap(from, atMs - from, silent = true)) }
     }
 
     /**

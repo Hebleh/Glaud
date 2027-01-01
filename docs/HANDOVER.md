@@ -28,13 +28,13 @@ State on 1 January 2027, after two recordings could be made into one. For whoeve
 |---|---|
 | Phone | The branch `new-features` as of 1 January. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
 | Mac | The branch `new-features` as of 27 December, with the speech model and the larger summary model. No recordings |
-| PC | Nothing installed. `.\gradlew.bat :desktopApp:packageMsi` makes the installer |
+| PC | Nothing installed. The installer of 1 January is ready in `desktopApp/build/compose/binaries/main/msi`, and `.\gradlew.bat :desktopApp:packageMsi` makes a new one |
 
 The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so both can update the app on it. **Never remove Glaud from the phone and never install while it records.** How to do it safely is in [DEVELOPING.md](DEVELOPING.md#on-a-phone-with-real-recordings).
 
 ## Do this next
 
-Everything that needs nobody is done on the PC and on the phone, see [below](#this-version). On the Mac, the steps for two recordings in one are still open, see [MAC.md](MAC.md#4-try-to-lose-a-recording).
+Everything that needs nobody is done on the PC and on the phone, see [below](#this-version). **On the Mac, four things are new** since it was last tested. They need nobody either, and are at the top of [MAC.md](MAC.md).
 
 ### With the owner
 

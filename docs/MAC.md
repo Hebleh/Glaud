@@ -1,6 +1,13 @@
 # Finishing Glaud on a Mac
 
-**Glaud works on a Mac, but has not been in a real class or call yet.** Everything that a Mac can test without anybody speaking, listening or carrying it around is done, see [Results](#results). This page has what is left, in the order to do it. Tick things off as you go, and write down what you find.
+**Glaud works on a Mac, but has not been in a real class or call yet.** Everything that a Mac can test without anybody speaking, listening or carrying it around was done with the version of 27 December, see [Results](#results). This page has what is left, in the order to do it. Tick things off as you go, and write down what you find.
+
+**New since then**, and not tried on a Mac yet. An AI assistant can do these without anybody:
+
+- [ ] `scripts/check-mac.sh` passes. Then update Glaud with `scripts/install-mac.sh`, but never while it records.
+- [ ] **Two recordings become one.** [How to try it without a second device](#testing-without-a-person)
+- [ ] **A recording that begins during a summary** stops the engine at once. `pgrep -f llama-server` finds nothing after that, and the summary goes on when the recording is over.
+- [ ] **A summary on the Mac only explains terms that came up**, also if the folder has a long list of them.
 
 | Step | What |
 |---|---|
@@ -21,8 +28,8 @@
 ```text
 Help me finish the Mac side of Glaud, a recorder app for classes and meetings. The code is in ~/glaud-code.
 
-Read AGENTS.md and all of docs/MAC.md. What is left there needs me: speaking, listening, calls, earbuds, closing the lid.
-Tell me what to do in one sitting at a time, then check the files afterwards and write the results down.
+Read AGENTS.md and all of docs/MAC.md. Do what is new first, without me.
+The rest needs me: speaking, listening, calls, earbuds, closing the lid. Tell me what to do in one sitting at a time, then check the files afterwards and write the results down.
 
 - Losing a recording is not acceptable. Recording and the raw transcript come before everything else.
 - Say plainly what was tested and what was not.
@@ -40,7 +47,7 @@ Tell me what to do in one sitting at a time, then check the files afterwards and
 
 You need a Mac with an Apple chip and macOS 14.6 or later, and the tools from [CONTRIBUTING.md](../CONTRIBUTING.md#get-it-running).
 
-The first Mac has the newest version and the speech model. For another Mac, and for every update, quit Glaud and run this. A new Mac also needs the speech model (704 MB), which is under **Settings** in Glaud.
+The first Mac has the version of 27 December and the speech model. For an update, and for another Mac, quit Glaud and run this. A new Mac also needs the speech model (704 MB), which is under **Settings** in Glaud.
 
 ```bash
 scripts/install-mac.sh
@@ -242,6 +249,8 @@ pkill -TERM -f Glaud.app/Contents/MacOS/Glaud; rm -r "$T"
 Add `-Dglaud.fakeMicrophone=1` after the folder to record silence instead of the room.
 
 **Press buttons in the installed app.** A helper can do that from the inside, see [DEVELOPING.md](DEVELOPING.md#trying-the-installed-app-without-a-person). It can also close the window, and read what the icon in the menu bar says.
+
+**Combine two recordings without a second device.** Put two short ones into a folder of its own, as above, and give them times in `createdAtMs` that are five minutes apart. The helper then clicks the first one, **Combine with another one**, the second one and **Combine**, as `combines` in `scripts/check-windows.py` does on Windows. The new recording has the sound of both, the time between them in `gaps`, and one transcript. The two are in `trash`.
 
 **Copy and paste in a browser.** This takes the real clipboard, so ask first, and empty it afterwards. Start Chrome with a profile of its own and `--remote-debugging-pipe`. `Input.dispatchKeyEvent` with the command `paste` pastes into a page. With `copy`, on a page that is nothing but a picture, it does the same as **Copy image**. For Safari's engine, a few lines of Swift show a `WKWebView`. It takes the action `paste:`, and its menu has the item `WKMenuItemIdentifierCopyImage`.
 

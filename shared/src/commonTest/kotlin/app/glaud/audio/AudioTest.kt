@@ -88,6 +88,19 @@ class AudioTest {
         assertTrue(abs(rms(levelled) - rms(normal)) < 0.02f)
     }
 
+    /** At the start of a recording, and where another device goes on. Otherwise the recognizer misses the first sentence. */
+    @Test
+    fun theFirstWordsOfAQuietVoiceAreRaisedToo() {
+        val voice = bursts(6.5, 0.004f, noise = 0.0001f).let { it.copyOfRange(SAMPLE_RATE / 2, it.size) } // begins in the middle of a word
+        for (silence in listOf(0, SAMPLE_RATE * 5 / 2)) {
+            val samples = bursts(2.5, 0f, noise = 0.0001f).copyOf(silence) + voice
+            val leveler = SpeechLeveler()
+            for (second in samples.indices step SAMPLE_RATE) leveler.process(samples, second, minOf(second + SAMPLE_RATE, samples.size))
+            fun loudness(seconds: Double) = (silence + seconds * SAMPLE_RATE).toInt().let { rms(samples.copyOfRange(it, it + SAMPLE_RATE / 5)) }
+            assertTrue(loudness(0.0) > 0.7f * loudness(4.2), "begins at ${loudness(0.0)}, and is at ${loudness(4.2)} later")
+        }
+    }
+
     /** Someone bumps against the table, or another device goes on and is farther away. */
     @Test
     fun aQuietVoiceIsHeardSoonAfterSomethingLoud() {

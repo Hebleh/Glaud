@@ -24,6 +24,8 @@ class SpeechLeveler {
     /** Estimated level of the person talking, in dBFS, or null until speech has been heard. */
     val speechLevelDb: Float? get() = if (speech > 0f) toDb(speech) else null
 
+    private val wanted get() = if (speech > 0f) (TARGET / speech).coerceIn(1f, MAX_GAIN) else 1f
+
     /** Updates the level estimate without changing the audio. */
     fun observe(samples: FloatArray, from: Int = 0, to: Int = samples.size) {
         if (to <= from) return
@@ -46,11 +48,16 @@ class SpeechLeveler {
 
     /** Levels [samples] in place, from [start] to [end]. */
     fun process(samples: FloatArray, start: Int = 0, end: Int = samples.size): FloatArray {
+        // Until somebody has spoken, this listens ahead: for the background, and then for a voice that is louder.
+        // Otherwise the first words of a quiet voice stay quiet, and the recognizer misses them.
+        if (speech == 0f) {
+            repeat(2) { for (from in start until end step BLOCK) observe(samples, from, min(from + BLOCK, end)) }
+            gain = wanted
+        }
         var from = start
         while (from < end) {
             val to = min(from + BLOCK, end)
             observe(samples, from, to)
-            val wanted = if (speech > 0f) (TARGET / speech).coerceIn(1f, MAX_GAIN) else gain
             val step = (wanted - gain) * 0.5f / (to - from)
             for (i in from until to) {
                 gain += step

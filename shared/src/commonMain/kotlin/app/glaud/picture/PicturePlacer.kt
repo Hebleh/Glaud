@@ -66,18 +66,17 @@ class PicturePlacer(private val library: Library, private val recorder: Recorder
      * two, or into one that only just missed it.
      */
     internal fun placeFor(timeMs: Long?, open: String?): Place? {
-        val live = recorder.live.value
-        val running = live?.let { library.get(it.id) }
+        val running = recorder.live.value?.let { library.get(it.id) }
         val shown = open?.let(library::get)?.takeIf { it.id != running?.id }
         val others = listOfNotNull(shown) + library.items.value.map { it.recording }.filter { it.id != running?.id && it.durationMs != null }
         val nearest = if (timeMs == null) null else others.minWithOrNull(compareBy({ it.distanceTo(timeMs) }, { !it.wasRunningAt(timeMs) }))
         if (running != null && timeMs != null && running.distanceTo(timeMs, Long.MAX_VALUE) == 0L && (running.wasRunningAt(timeMs) || nearest?.wasRunningAt(timeMs) != true)) {
-            return Place(running, running.positionOf(timeMs, live.elapsedMs), fits = true)
+            return Place(running, running.positionOf(timeMs, recorder.positionMs), fits = true)
         }
         fun Recording.at(timeMs: Long) = Place(this, positionOf(timeMs), fits = distanceTo(timeMs) == 0L)
         return when {
             nearest != null && nearest.distanceTo(timeMs!!) == 0L -> nearest.at(timeMs)
-            running != null -> Place(running, live.elapsedMs, fits = timeMs == null) // nothing better to go by than now
+            running != null -> Place(running, recorder.positionMs, fits = timeMs == null) // nothing better to go by than now
             shown != null -> if (timeMs != null) shown.at(timeMs) else Place(shown, playingAt(shown) ?: 0, fits = playingAt(shown) != null)
             nearest != null && nearest.distanceTo(timeMs!!) < JUST_MISSED_MS -> nearest.at(timeMs)
             else -> null

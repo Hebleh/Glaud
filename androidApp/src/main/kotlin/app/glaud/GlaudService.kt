@@ -195,7 +195,6 @@ class GlaudService : Service() {
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         val live = status.live
         if (live != null) {
-            val elapsed = glaud.recorder.live.value?.elapsedMs ?: 0
             val silent = live.signal == Signal.Silent || live.problem == Problem.Microphone
             val running = !live.paused && !status.blocked && !silent
             builder.setContentTitle(
@@ -217,7 +216,7 @@ class GlaudService : Service() {
                         else -> "Tap Mark when something matters"
                     },
                 )
-                .setUsesChronometer(running).setShowWhen(running).setWhen(System.currentTimeMillis() - elapsed)
+                .setUsesChronometer(running).setShowWhen(running).setWhen(System.currentTimeMillis() - glaud.recorder.positionMs)
                 .addAction(action("Mark", MARK)).addAction(action(if (live.paused) "Resume" else "Pause", PAUSE)).addAction(action("Stop", STOP))
         } else {
             val title = status.job?.let { glaud.library.get(it.recordingId)?.title }

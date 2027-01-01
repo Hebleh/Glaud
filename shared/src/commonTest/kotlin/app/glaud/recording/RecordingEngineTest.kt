@@ -156,7 +156,7 @@ class RecordingEngineTest {
         val engine = engine(outcome, source, freeSpace = { asked++ }, writer = { OggOpusWriter.over(disk) })
         disk.full = true
         engine.start()
-        waitUntil("all the audio") { engine.state.value.elapsedMs == 30_000L }
+        waitUntil("all the audio") { engine.savedMs == 30_000L }
         assertEquals(Problem.Storage, engine.state.value.problem)
         assertTrue(disk.refused.get() > 0 && asked > 0)
         disk.full = false
@@ -173,7 +173,7 @@ class RecordingEngineTest {
         val disk = FullDisk(file)
         val engine = engine(outcome, Tone(100, Tone.Then.Wait), writer = { OggOpusWriter.over(disk) })
         engine.start()
-        waitUntil("some audio") { engine.state.value.elapsedMs == 10_000L }
+        waitUntil("some audio") { engine.savedMs == 10_000L }
         disk.full = true
         engine.stop()
         outcome.await()
@@ -204,7 +204,7 @@ class RecordingEngineTest {
         var attempts = 0
         val engine = engine(outcome, Tone(50, Tone.Then.Wait), writer = { if (attempts++ < 3) throw IOException("busy") else OggOpusWriter(it) })
         engine.start()
-        waitUntil("the audio from before the file existed") { engine.state.value.elapsedMs == 5_000L }
+        waitUntil("the audio from before the file existed") { engine.savedMs == 5_000L }
         engine.stop()
         outcome.await()
         assertEquals(5_000, OggOpusReader.durationMs(file))
@@ -222,20 +222,19 @@ class RecordingEngineTest {
         assertEquals(outcome.durationMs, if (outcome.durationMs == 0L) 0 else OggOpusReader.durationMs(file))
     }
 
-    /** Each change wakes up the app, which adds up during a class. */
+    /** Each change wakes up everything that shows it, which adds up during a class. Only the level meter hears more often. */
     @Test
-    fun saysLittleWhileNobodyIsLooking() {
-        for (looking in listOf(false, true)) {
-            val changes = AtomicInteger()
-            val engine = RecordingEngine("test", file, Tone(105, Tone.Then.Wait), { throw IOException() }, timing = quick, watched = { looking }) { _, _ -> }
-            scope.launch(Dispatchers.Unconfined) { engine.state.collect { changes.incrementAndGet() } }
-            engine.start()
-            waitUntil("the sound") { engine.state.value.elapsedMs >= 10_000 && file.length() > 0 }
-            Thread.sleep(50)
-            if (looking) assertTrue(changes.get() > 100) else assertTrue(changes.get() <= 12, "$changes changes in ten seconds")
-            assertEquals(10_500, engine.mark(), "a mark is exact all the same")
-            engine.stop()
-        }
+    fun saysLittleWhileAllIsWell() {
+        val changes = AtomicInteger()
+        val levels = AtomicInteger()
+        val engine = RecordingEngine("test", file, Tone(105, Tone.Then.Wait), { throw IOException() }, timing = quick, onLevel = { levels.incrementAndGet() }) { _, _ -> }
+        scope.launch(Dispatchers.Unconfined) { engine.state.collect { changes.incrementAndGet() } }
+        engine.start()
+        waitUntil("the sound") { engine.savedMs >= 10_500 && file.length() > 0 }
+        assertTrue(changes.get() <= 12, "$changes changes in ten seconds")
+        assertEquals(105, levels.get())
+        assertEquals(10_500, engine.mark(), "a mark is exact all the same")
+        engine.stop()
     }
 
     @Test
@@ -304,7 +303,7 @@ class RecordingEngineTest {
             override fun read(buffer: ShortArray): Int {
                 when (served++) {
                     300 -> {
-                        waitUntil("the first part") { engine.state.value.elapsedMs == 30_000L }
+                        waitUntil("the first part") { engine.savedMs == 30_000L }
                         engine.setPaused(true)
                     }
                     3_300 -> engine.setPaused(false)

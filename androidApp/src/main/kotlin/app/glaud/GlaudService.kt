@@ -50,7 +50,7 @@ class GlaudService : Service() {
     private val blocked = MutableStateFlow(false)
 
     private fun status(live: LiveRecording? = glaud.recorder.live.value, jobs: List<Job> = glaud.processor.jobs.value) = Status(
-        live?.copy(level = 0f, elapsedMs = if (live.paused) live.elapsedMs else 0),
+        live?.copy(elapsedMs = if (live.paused) live.elapsedMs else 0),
         // The one being worked on, or else the next.
         jobs.find { it.progress != null } ?: jobs.firstOrNull(),
         blocked.value,

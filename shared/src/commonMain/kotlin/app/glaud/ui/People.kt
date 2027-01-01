@@ -121,9 +121,9 @@ internal fun TalkingChips(model: AppModel, live: LiveRecording, recording: Recor
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (person in people) {
             val justNow = recording.talking.lastOrNull()?.takeIf { live.elapsedMs - it.atMs < 5_000 }?.name == person.name
-            FilterChip(justNow, onClick = { model.change { model.glaud.noteTalking(live.id, live.elapsedMs, person) } }, label = { Text(person.name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+            FilterChip(justNow, onClick = { model.change { model.glaud.noteTalking(live.id, model.glaud.recorder.positionMs, person) } }, label = { Text(person.name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
         }
-        AddChip("Someone else") { adding = live.elapsedMs }
+        AddChip("Someone else") { adding = model.glaud.recorder.positionMs }
     }
     adding?.let { atMs ->
         PersonDialog("Who is talking?", Person("", Role.Member), onDismiss = { adding = null }, asksRole = recording.folder != null) { model.change { model.glaud.noteTalking(live.id, atMs, it) } }

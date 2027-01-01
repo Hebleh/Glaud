@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -155,7 +154,6 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
             app.glaud.recorder.live.map { it != null && (it.paused || it.problem != null || it.signal == Signal.Silent) }.distinctUntilChanged()
         }.collectAsState(false)
         val status = if (trouble) troubleIcon else if (recording) recordingIcon else icon
-        SideEffect { app.glaud.recorder.watched = visible }
         LaunchedEffect(visible) { if (visible) app.glaud.contactComputer() }
 
         LaunchedEffect(Unit) {

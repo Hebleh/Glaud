@@ -76,16 +76,6 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    override fun onStart() {
-        super.onStart()
-        glaud.recorder.watched = true
-    }
-
-    override fun onStop() {
-        super.onStop()
-        glaud.recorder.watched = false
-    }
-
     override fun onResume() {
         super.onResume()
         state.phone.onScreen(this)

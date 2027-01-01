@@ -54,7 +54,7 @@ class StructureTest {
     /** Whoever looks for something can search one page instead of all the code. */
     @Test
     fun theMapHasEveryFile() {
-        fun files(folder: String) = File(root, folder).walk().filter { it.isFile && it.extension in setOf("kt", "sh", "py", "java", "html", "gs", "mjs", "rs") }
+        fun files(folder: String) = File(root, folder).walk().filter { it.isFile && it.extension in setOf("kt", "sh", "py", "java", "swift", "html", "gs", "mjs", "rs") }
         val code = listOf("shared", "androidApp", "desktopApp", "localModels").flatMap { files("$it/src") }.map { it.invariantSeparatorsPath.substringAfter("/kotlin/app/glaud/") }
         val others = listOf("scripts", "relay", "native/capture/src").flatMap(::files).map { it.relativeTo(root).invariantSeparatorsPath }
         val listed = Regex("""^\| `([\w./-]+\.\w+)` \|""", RegexOption.MULTILINE).findAll(page.substringAfter("## Every file")).map { it.groupValues[1] }.toList()

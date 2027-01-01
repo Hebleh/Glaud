@@ -1,6 +1,5 @@
 package app.glaud.ui
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +66,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @Composable
@@ -203,6 +203,16 @@ private fun StartPanel(model: AppModel, folder: Folder?) = Panel {
     }
 }
 
+/** Moves ten times a second for as long as a class takes. So it has no animation, and only draws itself again. */
+@Composable
+private fun LevelMeter(loudness: StateFlow<Float>, color: Color) {
+    val level = loudness.collectAsStateWithLifecycle()
+    Box(
+        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+            .drawBehind { drawRect(color, size = size.copy(width = size.width * level.value)) },
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LivePanel(model: AppModel, live: LiveRecording, recording: Recording?) = Panel {
@@ -223,10 +233,7 @@ private fun LivePanel(model: AppModel, live: LiveRecording, recording: Recording
             Text(" ${recording.pictures.size}")
         }
     }
-    val level by animateFloatAsState(live.level)
-    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-        Box(Modifier.fillMaxWidth(level).fillMaxHeight().background(if (live.signal == Signal.Good) MaterialTheme.colorScheme.primary else MarkAmber))
-    }
+    LevelMeter(recorder.level, if (live.signal == Signal.Good) MaterialTheme.colorScheme.primary else MarkAmber)
     Text(
         when {
             live.problem != null -> live.problem.message

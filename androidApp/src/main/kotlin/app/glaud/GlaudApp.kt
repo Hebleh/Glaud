@@ -32,7 +32,6 @@ class GlaudApp : Application() {
         super.onCreate()
         val memory = ActivityManager.MemoryInfo().also(getSystemService(ActivityManager::class.java)::getMemoryInfo).totalMem
         glaud = Glaud(filesDir, Device(isPhone = true, threads = 4, memory, File(applicationInfo.nativeLibraryDir)), scope, ::SpeakerSink)
-        glaud.recorder.watched = false // until Glaud is opened, because a recording can go on without it
         secondCopy = SecondCopy(this, glaud.library)
         glaud.onSendToComputer = { SyncWorker.start(this) }
         glaud.onRecorded = { recording ->

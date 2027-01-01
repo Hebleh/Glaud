@@ -28,13 +28,17 @@ class Recorder(
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
 
-    /** Whether someone is looking, see [RecordingEngine]. Set by the app. */
-    @Volatile var watched = true
+    private val _level = MutableStateFlow(0f)
+    /** Current loudness from 0 to 1. Apart from [live], so that only the level meter is drawn again when it changes. */
+    val level: StateFlow<Float> = _level.asStateFlow()
+
+    /** How far the running recording is right now. What [live] says can be a second old. */
+    val positionMs: Long get() = engine?.savedMs ?: 0
 
     /** Told when a recording ended without saving anything, or could not be completed. */
     var onProblem: (String) -> Unit = {}
 
-    private var engine: RecordingEngine? = null
+    @Volatile private var engine: RecordingEngine? = null
     private var updates: Job? = null
 
     /** Does nothing if a recording is already running. */
@@ -73,7 +77,7 @@ class Recorder(
         val id = recording.id
         val noteGap = { gap: Gap -> library.update(id) { it.copy(gaps = it.gaps + gap) } }
         val noteClock = { atMs: Long, timeMs: Long -> library.update(id) { it.copy(clock = it.clock + ClockPoint(atMs, timeMs)) } }
-        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, append = continuing != null, onGap = noteGap, onClock = noteClock, watched = { watched }) { duration, error ->
+        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, append = continuing != null, onGap = noteGap, onClock = noteClock, onLevel = { _level.value = it }) { duration, error ->
             finished(id, duration, continuing, error)
         }
         this.engine = engine

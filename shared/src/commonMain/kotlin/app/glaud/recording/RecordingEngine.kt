@@ -29,10 +29,9 @@ enum class Problem(val message: String) {
 
 data class LiveRecording(
     val id: String,
+    /** Up to a second old, see [RecordingEngine.savedMs]. */
     val elapsedMs: Long = 0,
     val paused: Boolean = false,
-    /** Current loudness from 0 to 1, for the level meter. */
-    val level: Float = 0f,
     val signal: Signal = Signal.Good,
     val markCount: Int = 0,
     val problem: Problem? = null,
@@ -62,8 +61,8 @@ class RecordingEngine(
     private val timing: Timing = Timing(),
     private val onGap: (Gap) -> Unit = {},
     private val onClock: (atMs: Long, timeMs: Long) -> Unit = { _, _ -> },
-    /** Whether someone is looking, so that the level has to move with the voice. */
-    private val watched: () -> Boolean = { true },
+    /** Current loudness from 0 to 1, for the level meter. It changes ten times a second, so it is not a part of [state]. */
+    private val onLevel: (Float) -> Unit = {},
     private val onFinished: (durationMs: Long, error: Throwable?) -> Unit,
 ) {
     /** Shortened in tests. */
@@ -88,7 +87,9 @@ class RecordingEngine(
     @Volatile private var capture = Capture { source }
     @Volatile private var stopping = false
     @Volatile private var storageFull = false
-    @Volatile private var savedMs = 0L
+    /** How much there is so far, to the tenth of a second. */
+    @Volatile var savedMs = 0L
+        private set
     private val thread = Thread(::run, "glaud-recorder").apply { priority = Thread.MAX_PRIORITY }
 
     fun start() {
@@ -96,7 +97,10 @@ class RecordingEngine(
         thread.start()
     }
 
-    fun setPaused(paused: Boolean) = _state.update { it.copy(paused = paused, level = 0f) }
+    fun setPaused(paused: Boolean) {
+        _state.update { it.copy(paused = paused) }
+        onLevel(0f)
+    }
 
     /** Counts a mark and returns its position in the recording. */
     fun mark(): Long {
@@ -229,7 +233,8 @@ class RecordingEngine(
             if (capture.stalled() && System.nanoTime() >= nextOpen) {
                 nextOpen = System.nanoTime() + timing.retryMs.milliseconds
                 survive {
-                    _state.update { it.copy(problem = Problem.Microphone, level = 0f) }
+                    _state.update { it.copy(problem = Problem.Microphone) }
+                    onLevel(0f)
                     capture.retire()
                     capture = Capture(reopen).also { it.start() }
                 }
@@ -254,13 +259,14 @@ class RecordingEngine(
         noteMuted(block.muted, at)
         savedMs = writer.lengthMs
         val (level, signal) = meter.measure(block.samples)
+        onLevel(level)
         fun LiveRecording.now() = copy(
-            elapsedMs = savedMs, level = level, signal = if (block.muted) Signal.Silent else signal,
+            elapsedMs = savedMs, signal = if (block.muted) Signal.Silent else signal,
             problem = problem.takeIf { it != Problem.Microphone }, computerHeard = block.computerHeard, microphoneName = block.microphoneName,
         )
-        // Each change wakes up everything that shows it. In the background once a second is enough, except for news.
+        // Each change wakes up everything that shows it. Once a second is enough, except for news.
         val shown = _state.value
-        if (watched() || savedMs - shown.elapsedMs >= 1_000 || shown.now() != shown.copy(elapsedMs = savedMs, level = level)) _state.update { it.now() }
+        if (savedMs - shown.elapsedMs >= 1_000 || shown.now() != shown.copy(elapsedMs = savedMs)) _state.update { it.now() }
     }
 
     /** Even running out of memory must not end a recording. */

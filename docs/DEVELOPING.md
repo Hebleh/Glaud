@@ -39,7 +39,7 @@ Android only replaces an app with one that has the same key. Every computer make
 | `scripts/stress-recording.sh <serial> 0 75` | The same for a phone that lies there for 75 minutes with the screen off, which is when phones stop apps | 75 min |
 | `scripts/measure-load.sh <serial> 20` | Shows how much of the processor Glaud uses on a phone, thread by thread. Only looks, so it is **safe on a real phone** | as long as you ask for |
 | `scripts/check-mac.sh` | Builds the Mac app, then has it record silence while it is killed, asked to quit and opened twice. Only on a Mac | 1 min |
-| `python scripts/check-windows.py` | The same for the Windows app. Also measures how much it uses in the background, pastes and drops pictures, hands files to Chrome and Edge, and imports and saves. Only on Windows | 4 min, or 1 min without the building |
+| `python scripts/check-windows.py` | The same for the Windows app. Also closes the window during a recording and opens it again, measures how much it uses in the background, pastes and drops pictures, hands files to Chrome and Edge, and imports and saves. Only on Windows | 4 min, or 1 min without the building |
 
 `connectedDebugAndroidTest` uninstalls the app when it finishes, **which deletes its recordings**. The torture script wipes the app's data, and refuses to run on a real phone. Use an emulator for both.
 

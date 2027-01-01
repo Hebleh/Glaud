@@ -36,7 +36,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Second copy | The phone also keeps every recording in `Recordings/Glaud`, on by default. Only a longer version replaces it | Survives uninstalling the app and damage to the original. |
 | Deleting | Goes to a bin for 30 days. Emptying it sooner asks first, and a running recording cannot be deleted | Mistakes happen in a hurry. |
 | A recording on two devices | The one that made it can continue it. The other never replaces a longer version with a shorter one | Otherwise both could go on separately, and one would overwrite the other. |
-| Quiet voices | Up to 36 dB of boost before transcription. It follows the voice within a few seconds, counted in decibels, and begins anew after every gap. Until somebody has spoken, it listens a second ahead. The saved audio is left as recorded | The original can always be processed again. Something loud, such as a bump against the table or a device that was nearer, must not hide a quiet professor. And if the first words stay quiet, the recognizer misses the first sentence. |
+| Quiet voices | Up to 36 dB of boost before transcription. It follows the voice within a few seconds, counted in decibels, and begins anew after every gap. Until somebody has spoken, it listens a second ahead, and does not take the tap on **Record** for the voice. The saved audio is left as recorded | The original can always be processed again. Something loud, such as a bump against the table or a device that was nearer, must not hide a quiet professor. And if the first words stay quiet, the recognizer misses the first sentence. |
 | Speech to text | Parakeet TDT 0.6B v3 int8 through sherpa-onnx, in chunks of 24 s at most, saved as it goes | On longer chunks the model dropped the opening words. After an interruption it carries on where it was. |
 | Speakers | Speech is cut at pauses, at the end of a sentence, and after 4 seconds at the latest, and each piece gets a voiceprint from WeSpeaker. Alike ones belong to the same person. Voices heard for under 20 s join the closest main speaker unless clearly different | That takes a tenth of the time of the usual way, which looks at every moment ten times with a second model, and it is as good. Voiceprints let Glaud recognize people later. |
 | Who is who | A name that was found by voice is looked up when a transcript is read. Only what the user said about a recording is saved in it. A tap on a name while that person talks is enough to learn a voice | A new or corrected name counts at once, also for older recordings, and nobody has to record a sample. [More](FOLDERS.md#who-is-speaking) |
@@ -97,10 +97,20 @@ Taken on the Windows PC at the lowest priority, with other work running, so an i
 
 | Recording | Words wrong | Speakers |
 |---|---|---|
-| Real 49-minute biology lecture, professor's own microphone | 5.8% | Professor, a video played in class and one student |
-| 8 minutes of it | 6.0% | 1, correct |
-| The same 8 minutes as if from the back of the room: 34 dB quieter, with echo and noise | 8.0% | 1, correct |
-| Three real meetings of 14 to 25 minutes, one microphone on the table | 23 to 27% | See below |
+| Real 49-minute biology lecture, professor's own microphone | 5.9% | Professor, a video played in class and one student |
+| 8 minutes of it | 6.5% | 1, correct |
+| The same 8 minutes as if from the back of the room: 34 dB quieter, with echo and noise | 7.5% | 1, correct |
+| Three real meetings of 14 to 25 minutes, one microphone on the table | 23 to 26% | See below |
+
+**The first words of a quiet voice** were often lost until 1 January 2027, because Glaud only raised the voice once it had heard some of it. This is from 35 pieces of that lecture, each 8 seconds long, cut in the middle of a sentence and made 41 dB quieter:
+
+| What a piece begins with | First words that are missing, before → now | All words that are wrong, before → now |
+|---|---|---|
+| The voice | 51 → **14** | 10.7 → **6.8%** |
+| A tap, such as the one on **Record** | 50 → **17** | 11.6 → **4.0%** |
+| A tap after a third of a second | 91 → **15** | 17.5 → **6.9%** |
+
+**Up to half a percentage point is chance.** The versions from before and after that change raise the whole lecture alike after its first half minute, to within 0.003 dB, and still 5.5% and 5.9% of the words came out wrong. So only compare versions with several recordings.
 
 About half of the lecture "errors" are repeats and false starts that the captions leave out. The rest are mostly rare technical words, such as "exergonic" heard as "hexagonic". Summaries often correct these, and search looks for similar spellings. Misheard names stay wrong without [a list](#names-and-terms): "Cima" became "SEMA" in a summary. In meetings, most errors are words lost when people talk over each other.
 
@@ -109,10 +119,10 @@ About half of the lecture "errors" are repeats and false starts that the caption
 | | Until 25 December, the usual way | 25 December, a tenth of the time | Now, also cut at the end of a sentence |
 |---|---|---|---|
 | ES2004a, 17 minutes | 79.5% | 76.6% | 78.5% |
-| TS3003a, 25 minutes | 85.5% | 84.9% | 85.5% |
-| EN2002a, 36 minutes | 72.1% | 67.5% | 73.2% |
-| **Average** | **79.0%** | **76.3%** | **79.1%** |
-| IS1009a, 14 minutes, never used to tune anything | | 77.8% | 81.5% |
+| TS3003a, 25 minutes | 85.5% | 84.9% | 86.0% |
+| EN2002a, 36 minutes | 72.1% | 67.5% | 73.7% |
+| **Average** | **79.0%** | **76.3%** | **79.4%** |
+| IS1009a, 14 minutes, never used to tune anything | | 77.8% | 82.5% |
 
 - Glaud finds five or six people in these meetings, but the extra ones say little. In the lecture it finds the professor and one more voice.
 - An hour of a recording takes about a minute on this PC.
@@ -163,7 +173,8 @@ An earlier version of this page said that the first summaries covered the lectur
 | Phone, a summary of that lecture, which only starts with a tap | | 0.6 of one core and the chip for such models, for 3 minutes and 47 seconds. From 34 to 39 °C |
 | Phone, recording with the screen off | | 6% of one core, which runs at about a fifth of its speed meanwhile. In 75 minutes, most of them with the screen off, the phone cooled down from 37 to 32 °C. By Android's estimate for the version of 25 December, it takes 0.7% of the battery an hour |
 | Phone, nothing to do | | Nothing |
-| Windows, recording | | 0.6% of one core |
+| Windows, recording with the window closed | | 0.6% of one core, and 1.5 to 3% next to a game that keeps the whole processor busy |
+| Windows, recording a voice with the window open, next to that game | 41% of one core, until 1 January | 7 to 9%, with a window that the processor draws and not the graphics card |
 | Mac, recording with the window closed | | About 4% of one core, nearly always one of the slow, efficient ones. 4 milliwatts |
 | Mac, recording with the window open | 32% of one core, until 1 January | 13% |
 | Mac, writing the text of an hour | 4 threads for 3 minutes | 2.0 cores for 2 to 3 minutes |

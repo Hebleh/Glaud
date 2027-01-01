@@ -1,6 +1,6 @@
 # Where to pick up
 
-State on the evening of 1 January 2027, after nearly everything was simulated on the Mac. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
+State in the night to 2 January 2027, after the PC tried everything that the Mac had changed. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
 
 ## In short
 
@@ -26,23 +26,19 @@ State on the evening of 1 January 2027, after nearly everything was simulated on
 
 | Device | What is on it |
 |---|---|
-| Phone | The branch `new-features` as of 1 January. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
+| Phone | The branch `new-features` as of the afternoon of 1 January, which is older than what the Mac and the PC have. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
 | Mac | The branch `new-features` as of the evening of 1 January, with the speech model and the larger summary model. No recordings. macOS hides the notifications of Glaud there, until the owner allows them |
-| PC | Nothing installed. The installer of 1 January is ready in `desktopApp/build/compose/binaries/main/msi`, and `.\gradlew.bat :desktopApp:packageMsi` makes a new one |
+| PC | Nothing installed. The installer of 2 January is ready in `desktopApp/build/compose/binaries/main/msi`, and `.\gradlew.bat :desktopApp:packageMsi` makes a new one |
 
 The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so both can update the app on it. **Never remove Glaud from the phone and never install while it records.** How to do it safely is in [DEVELOPING.md](DEVELOPING.md#on-a-phone-with-real-recordings).
 
 ## Do this next
 
-### Without anybody, on the PC
+### Without anybody, as soon as the phone is connected
 
-The Mac changed a few things that Windows and the phone use as well:
+- [ ] **Update the phone.** What is on it is from before the [fixes on the Mac](#fixed-on-the-mac) and the ones [after that](#fixed-on-the-pc-and-the-phone). Then summarize one of the made-up classes on it, and look at the level meter while it records: it should follow a voice, and the time should count every second. With the screen off, recording should still take about 6% of a processor core. The recorder no longer asks whether somebody is looking, because only the meter listens to the loudness. Tell the owner before anything that warms up the phone.
 
-- [ ] **Run `scripts/check.sh` and `python scripts/check-windows.py recording`.** When Glaud and the program that starts it again are both gone, as after a power cut, and somebody opens Glaud, its window comes up now. Before, it went on recording without showing anything. `AFTER_CRASH` in `Main.kt` is the difference.
-- [ ] **The window of Windows.** Record, close it to the tray, and open it again: time and level should go on at once. A closed window now rests, and the recorder tells the loudness apart from everything else. Recording in the tray took about 1% of a processor core. Is it still as light?
-- [ ] **Exam hints with the phone's summary model.** Summaries on the device always lost them, see [below](#fixed-on-the-mac). The question in `buildTasksPrompt` asks for them now, and the larger model finds most. Does the smaller one find them too, and still every task it found before? Compare the old and the new words as [the last time](../localModels/README.md#with-the-instructions-of-today), also with the talks in which a date is changed. If the smaller model gets worse, keep the old words for it.
-- [ ] **Update the phone**, and summarize one of the made-up classes on it. Also look at the level meter while it records: it should follow a voice, and the time should count every second. With the screen off, recording should still take about 6% of a processor core. The recorder no longer asks whether somebody is looking, because only the meter listens to the loudness.
-- [ ] **Quiet voices with real recordings.** The first words of a quiet voice are louder now, see [below](#fixed-on-the-mac). Measure the public lecture and the three real meetings again, and the [drops with two devices](DROPS.md#measured). They should be as good as before, or a little better.
+Everything else that the Mac had left for the PC is done, see [what was tested](#this-version).
 
 ### With the owner
 
@@ -136,6 +132,12 @@ And these when pull request 6 was tried on the PC and the phone:
 - The button in the phone's Quick Settings is gone. That place belongs to the owner.
 - The second copies on a phone could fill its storage. When Android no longer knew that the earlier ones were Glaud's, as after a move to another phone, every start added two more of each recording.
 
+And these when the PC tried what the Mac had changed:
+
+- **When a recording went on after a crash, the notification of the phone counted from 0:00 again**, as if everything before was lost. The recording itself was complete. Now it goes on with the time that is already saved.
+- **The tap on Record could hide a quiet voice.** A bump in the first second was taken for the voice, so the real one stayed too quiet for its first words. In 35 pieces of a lecture that were made 41 dB quieter and begin with such a bump, 48 of the first words were missing, and now 15. Without a bump it is 14.
+- An exam hint such as "No formula sheet will be given" was taken for "No homework was given", which models say when there is nothing to list. So the summary lost it.
+
 And these when every way was looked at in which a recording can drop:
 
 - When Android did not let Glaud go on, it asked for a tap only once. If nobody saw that, the recording got no transcript and no second copy until somebody opened it. Now Glaud asks every few minutes, and finishes the recording after 15.
@@ -152,11 +154,14 @@ And these when every way was looked at in which a recording can drop:
 
 ### This version
 
-From 27 December to 1 January, with made-up content and computer voices, except where it says something else.
+From 27 December to the night of 1 January, with made-up content and computer voices, except where it says something else.
 
 | Where | What | Result |
 |---|---|---|
-| **PC** | `scripts/check.sh` and `scripts/check-windows.py`, which now also combines two recordings, on 1 January | All good |
+| **PC** | With what the Mac had changed: `scripts/check.sh` and all of `scripts/check-windows.py`, which now also closes the window during a recording and opens it again | All good. The version from before fails the new checks |
+| | Recording a voice, this version and the one from before at the same time, next to a game | With the window open, 7 to 9% of one processor core instead of 41%. In the tray, 1.5 to 3% with both |
+| | Exam hints and tasks with both local models, in 13 recordings, 24 times each | With the new words, the larger model finds twice as many hints and the smaller one more than four times as many. The larger one finds as many tasks as before, and the smaller one more. Hints in the middle of a long lecture are still missed. See [localModels](../localModels/README.md#with-the-instructions-of-today) |
+| | Quiet voices with real recordings, this version and the one from before | In 35 pieces of a public lecture that were made 41 dB quieter and begin in the middle of a sentence, 14 of the first words are missing instead of 51. With a tap on **Record** in the first second, it is 15 to 17 instead of 50 to 91. Whole recordings are as good as before, see [the measurements](PLAN.md#measurements) |
 | | One transcript out of two devices, with a public lecture and two real meetings that were cut up for it | Every sentence is there where one takes over from the other. 7.8% of the words are wrong, and 6.9% with the better device alone. See [DROPS.md](DROPS.md#measured) |
 | | Everything in [FOLDERS.md](FOLDERS.md) once in the app: a folder with a professor and a group, a recording in it, a note, names, a new name for the folder, and **Transcribe again** | Everything ends up where it belongs |
 | | The speakers of three real meetings, and names and terms with real voices | 79% of the words with the right person, as good as ever. A list helps a little with real voices. See [the measurements](PLAN.md#measurements) |
@@ -169,9 +174,10 @@ From 27 December to 1 January, with made-up content and computer voices, except 
 | | 75 minutes in one go, on 1 January, while Android believed that there was no charger. The screen was off for most of it, but came on at least twice, once for more than three minutes | 4,501 seconds went by and 4,501 are saved. Never muted, also in the deepest power saving. 6% of one processor core, and the phone cooled down from 37 to 32 °C |
 | | A crash while it was locked with the screen off, on 1 January | It went on by itself, with a second missing. **Continue recording** works on the lock screen |
 | | Folders, people, voices, terms and notes to the PC and back, over a cable. New names, and a deletion while the PC was off | All of it arrives, and nothing comes back. The text of a class of two minutes was there after 15 seconds |
-| **Emulated phone** | `scripts/torture-recording.sh`, which now also cuts the power, and all tests of recording, on 1 January | All good |
+| **Emulated phone** | `scripts/torture-recording.sh`, which now also cuts the power, on 1 January and again with what the PC fixed. All tests of recording, on 1 January | All good |
 | | Two recordings into one, with a file from another device, a note on what was missed, and a screen of the size of a Tab S9 | The gap and the note are in the text, both originals are under **Recently deleted**, and everything fits |
 | | This version over the one of 28 December, with a class in it | The class is unchanged, and the question about its meeting is gone. The file for a chat app asks for the dates |
+| | This version over the one that is on the phone, in the night to 2 January | Every recording, second copy and permission is the same. A new recording that was killed went on by itself, with 2.4 seconds missing |
 | | Two minutes of recording, half of them locked with a PIN | 123 seconds went by and 123 are saved |
 | **Mac** | Nearly every step of [MAC.md](MAC.md), on 1 January, with computer voices and a pretend microphone, and for a minute with the real one: speaking, all kinds of drops, warnings, a call of half an hour, recordings from another device, and summaries | Nothing was lost once the [fixes](#fixed-on-the-mac) were in. [The results](MAC.md#this-version) |
 | | The same buttons, classes and summaries, on 27 December | All good, see [MAC.md](MAC.md#27-december-2026) |

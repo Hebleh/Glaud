@@ -97,7 +97,19 @@ Five more wordings for a class were worse with one of the two models. The smalle
 | **Class, now** | **69 of 70** | **21 of 28** | 7 |
 | The same, with two examples of a hint | 62 of 70 | 22 of 28 | 7 |
 
-None of them listed anything in the class without tasks. Five more wordings found fewer tasks or hints. Sometimes a hint brings the formulas along that it is about. **Not tried yet with Qwen3.5 4B, which the phone uses, or with the recordings above.**
+None of them listed anything in the class without tasks. Five more wordings found fewer tasks or hints. Sometimes a hint brings the formulas along that it is about.
+
+Later that day, both models got the words from before and the words of now on the PC, 24 times each, with the public recordings and nine made-up talks:
+
+| What was found, before → now | Qwen3.5 9B | Qwen3.5 4B |
+|---|---|---|
+| Tasks and dates in classes | 444 → **438** of 480 | 351 → **399** of 480 |
+| Exam hints in classes | 87 → **174** of 360 | 34 → **155** of 360 |
+| Wrong ones in classes, such as a date that was left open | 5 → **0** of 96 | 42 → **31** of 96 |
+| Tasks and dates in meetings | 158 → **156** of 216 | 95 → **96** of 216 |
+| Wrong ones in meetings | 0 → **0** of 48 | 2 → **1** of 48 |
+
+So both keep the new words, and the smaller model gains the most from them. **Hints in the middle of a long lecture are still missed:** of three that were put into the 49 minutes of biology, such as "Inhibitors are something that I like to put on the midterm", neither model ever listed one. In the economics lecture, what will be on the midterm and on the final is there most of the time.
 
 Before that, made-up recordings were tried on a MacBook Air M3 with Qwen3.5 9B, while other programs came first:
 
@@ -269,10 +281,11 @@ It is not used as the default because `Qwen3.5 9B` (5.4 GB) comes within ~1% of 
 
 ## What to try next
 
-1. **Try it on a computer with only a graphics chip inside the processor.** It should get the small model. That rests on the source of the engine and on a made-up report, because no such computer was at hand.
-2. **Test `GPUOpenCL` fallback on a non-Hexagon phone** (or an Android device where the FastRPC HAL is restricted).
-3. **Optional desktop/Mac-only tier evaluation:** consider Gemma 4 26B-A4B `UD-IQ2_XXS` (fast MoE, tight on 16 GB) or Qwen3.8 27B `UD-IQ2_XS` (90.6% quality once Vulkan/Metal speed improves).
-4. **Optional overnight MoE mode** (BigMoeOnEdge) only if users ask for a plugged-in, >20 GB tier.
+1. **Exam hints in the middle of a long lecture**, which both models overlook. A question of its own for them could help, or one for each part of the text. The engine still knows the transcript from the question before, so it would only cost the time to write the answer.
+2. **Try it on a computer with only a graphics chip inside the processor.** It should get the small model. That rests on the source of the engine and on a made-up report, because no such computer was at hand.
+3. **Test `GPUOpenCL` fallback on a non-Hexagon phone** (or an Android device where the FastRPC HAL is restricted).
+4. **Optional desktop/Mac-only tier evaluation:** consider Gemma 4 26B-A4B `UD-IQ2_XXS` (fast MoE, tight on 16 GB) or Qwen3.8 27B `UD-IQ2_XS` (90.6% quality once Vulkan/Metal speed improves).
+5. **Optional overnight MoE mode** (BigMoeOnEdge) only if users ask for a plugged-in, >20 GB tier.
 
 ### Measuring on a phone
 

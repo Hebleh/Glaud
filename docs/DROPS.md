@@ -94,6 +94,8 @@ Where one takes over from the other, every sentence is there.
 
 Glaud tells the same people apart across both devices, and nobody was added because of the change.
 
+In the night to 2 January, all of this was done again, because Glaud raises the first words of a quiet voice since then. The results are the same, apart from a few words that differ elsewhere: 8.1, 8.1 and 9.2% for the lecture, and 26.1 and 30.5% for the meetings.
+
 ## Where it is in the code
 
 | What | Where |

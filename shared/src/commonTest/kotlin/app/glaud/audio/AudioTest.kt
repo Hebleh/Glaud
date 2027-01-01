@@ -79,12 +79,12 @@ class AudioTest {
 
     @Test
     fun raisesQuietSpeechWithoutTouchingNormalSpeech() {
-        val quiet = SpeechLeveler().process(bursts(20.0, amplitude = 0.004f, noise = 0.0005f))
+        val quiet = level(bursts(20.0, amplitude = 0.004f, noise = 0.0005f))
         assertTrue(rms(quiet.copyOfRange(quiet.size / 2, quiet.size)) > 0.05f)
         assertTrue(quiet.all { abs(it) <= 1f })
 
         val normal = bursts(20.0, amplitude = 0.3f)
-        val levelled = SpeechLeveler().process(normal.copyOf())
+        val levelled = level(normal.copyOf())
         assertTrue(abs(rms(levelled) - rms(normal)) < 0.02f)
     }
 
@@ -94,11 +94,29 @@ class AudioTest {
         val voice = bursts(6.5, 0.004f, noise = 0.0001f).let { it.copyOfRange(SAMPLE_RATE / 2, it.size) } // begins in the middle of a word
         for (silence in listOf(0, SAMPLE_RATE * 5 / 2)) {
             val samples = bursts(2.5, 0f, noise = 0.0001f).copyOf(silence) + voice
-            val leveler = SpeechLeveler()
-            for (second in samples.indices step SAMPLE_RATE) leveler.process(samples, second, minOf(second + SAMPLE_RATE, samples.size))
+            level(samples)
             fun loudness(seconds: Double) = (silence + seconds * SAMPLE_RATE).toInt().let { rms(samples.copyOfRange(it, it + SAMPLE_RATE / 5)) }
             assertTrue(loudness(0.0) > 0.7f * loudness(4.2), "begins at ${loudness(0.0)}, and is at ${loudness(4.2)} later")
         }
+    }
+
+    /** The finger that taps on Record bumps against the phone. That is no reason to keep the voice quiet. */
+    @Test
+    fun aTapAtTheStartIsNotTakenForTheVoice() {
+        for (tapAt in listOf(0.0, 0.3)) {
+            val samples = bursts(6.5, 0.004f, noise = 0.0001f).let { it.copyOfRange(SAMPLE_RATE / 2, it.size) } // begins in the middle of a word
+            bursts(0.05, 0.3f).forEachIndexed { i, sound -> samples[(tapAt * SAMPLE_RATE).toInt() + i] += sound }
+            level(samples)
+            fun loudness(seconds: Double) = (seconds * SAMPLE_RATE).toInt().let { rms(samples.copyOfRange(it, it + SAMPLE_RATE / 10)) }
+            assertTrue(loudness(0.1) > 0.7f * loudness(4.2), "with a tap at $tapAt s, it begins at ${loudness(0.1)}, and is at ${loudness(4.2)} later")
+        }
+    }
+
+    /** A second at a time, as the transcriber does. */
+    private fun level(samples: FloatArray): FloatArray {
+        val leveler = SpeechLeveler()
+        for (second in samples.indices step SAMPLE_RATE) leveler.process(samples, second, minOf(second + SAMPLE_RATE, samples.size))
+        return samples
     }
 
     /** Someone bumps against the table, or another device goes on and is farther away. */
@@ -106,7 +124,7 @@ class AudioTest {
     fun aQuietVoiceIsHeardSoonAfterSomethingLoud() {
         fun talk(seconds: Double, amplitude: Float) = bursts(seconds, amplitude, noise = 0.0001f)
         for (before in listOf(talk(2.0, 0.004f) + talk(0.3, 0.9f), talk(20.0, 0.3f))) {
-            val levelled = SpeechLeveler().process(before + talk(8.0, 0.004f))
+            val levelled = level(before + talk(8.0, 0.004f))
             val later = before.size + 5 * SAMPLE_RATE
             val loudness = rms(levelled.copyOfRange(later, later + 2 * SAMPLE_RATE))
             assertTrue(loudness > 0.03f, "five seconds later it is at $loudness")
@@ -116,7 +134,7 @@ class AudioTest {
     @Test
     fun suddenLoudNoiseDoesNotClip() {
         val samples = bursts(10.0, 0.004f, 0.0005f) + bursts(1.0, 0.9f)
-        assertTrue(SpeechLeveler().process(samples).all { abs(it) <= 1f })
+        assertTrue(level(samples).all { abs(it) <= 1f })
     }
 
     @Test

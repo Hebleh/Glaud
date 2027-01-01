@@ -29,9 +29,7 @@ class SpeechLeveler {
     /** Updates the level estimate without changing the audio. */
     fun observe(samples: FloatArray, from: Int = 0, to: Int = samples.size) {
         if (to <= from) return
-        var sum = 0f
-        for (i in from until to) sum += samples[i] * samples[i]
-        observe(sqrt(sum / (to - from)))
+        observe(loudness(samples, from, to))
     }
 
     /** The same, for about a tenth of a second whose average loudness is [rms]. */
@@ -48,16 +46,11 @@ class SpeechLeveler {
 
     /** Levels [samples] in place, from [start] to [end]. */
     fun process(samples: FloatArray, start: Int = 0, end: Int = samples.size): FloatArray {
-        // Until somebody has spoken, this listens ahead: for the background, and then for a voice that is louder.
-        // Otherwise the first words of a quiet voice stay quiet, and the recognizer misses them.
-        if (speech == 0f) {
-            repeat(2) { for (from in start until end step BLOCK) observe(samples, from, min(from + BLOCK, end)) }
-            gain = wanted
-        }
+        val begins = speech == 0f && hearsSomebody(samples, start, end)
         var from = start
         while (from < end) {
             val to = min(from + BLOCK, end)
-            observe(samples, from, to)
+            if (!begins) observe(samples, from, to)
             val step = (wanted - gain) * 0.5f / (to - from)
             for (i in from until to) {
                 gain += step
@@ -66,6 +59,27 @@ class SpeechLeveler {
             from = to
         }
         return samples
+    }
+
+    /**
+     * Until somebody has spoken, this listens ahead. Otherwise the first words of a quiet voice stay quiet, and the recognizer
+     * misses them. It goes by the middle one of the louder parts, because a recording often begins with a bump, such as the tap on Record.
+     */
+    private fun hearsSomebody(samples: FloatArray, start: Int, end: Int): Boolean {
+        val parts = (start until end step BLOCK).map { loudness(samples, it, min(it + BLOCK, end)) }.filter { it >= SILENCE }.sorted()
+        if (parts.isEmpty()) return false
+        noise = if (noise == 0f) parts.first() else min(noise, parts.first())
+        val voice = parts.filter { it > noise * 2f }
+        if (voice.isEmpty()) return false
+        speech = voice[(voice.size - 1) / 2]
+        gain = wanted
+        return true
+    }
+
+    private fun loudness(samples: FloatArray, from: Int, to: Int): Float {
+        var sum = 0f
+        for (i in from until to) sum += samples[i] * samples[i]
+        return sqrt(sum / (to - from))
     }
 
     /** Leaves normal levels untouched and bends peaks over 0.7 smoothly towards 1. */

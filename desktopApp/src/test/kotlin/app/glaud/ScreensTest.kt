@@ -1,5 +1,16 @@
 package app.glaud
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.use
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.OggOpusReader
 import app.glaud.data.Pairing
@@ -27,12 +38,16 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -292,6 +307,32 @@ class ScreensTest : DrawnScreens() {
 
         File(usual, "recordings").mkdirs()
         assertEquals(usual, dataFolder(home), "whoever already has recordings there keeps seeing them")
+    }
+
+    /** Otherwise either a class costs more than it has to, or the window stands still. */
+    @Test
+    fun aWindowFollowsTheRecordingOnlyWhileItIsOpen() = runBlocking(Dispatchers.Main) {
+        val window = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
+        val isOpen = mutableStateOf(true)
+        val time = MutableStateFlow(0)
+        var shown = -1
+        ImageComposeScene(10, 10, Density(1f), coroutineContext[ContinuationInterceptor]!!) {
+            CompositionLocalProvider(LocalLifecycleOwner provides window) {
+                RestsWhenClosed(isOpen.value) { shown = time.collectAsStateWithLifecycle().value }
+            }
+        }.use { scene ->
+            suspend fun shownAfter(change: () -> Unit): Int {
+                change()
+                repeat(10) { Snapshot.sendApplyNotifications(); scene.render(); delay(5) }
+                return shown
+            }
+            assertEquals(0, shownAfter { })
+            assertEquals(1, shownAfter { time.value = 1; window.lifecycle.currentState = Lifecycle.State.STARTED }, "it has just appeared")
+            assertEquals(1, shownAfter { isOpen.value = false }.also { shownAfter { time.value = 2 } }.let { shown }, "it is closed")
+            assertEquals(2, shownAfter { isOpen.value = true }, "it was opened again")
+            assertEquals(3, shownAfter { time.value = 3 })
+            assertEquals(3, shownAfter { window.lifecycle.currentState = Lifecycle.State.CREATED }.also { shownAfter { time.value = 4 } }.let { shown }, "it is minimized")
+        }
     }
 
     @Test

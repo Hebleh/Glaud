@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -38,6 +39,11 @@ import androidx.compose.ui.window.WindowExceptionHandlerFactory
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import app.glaud.audio.AFTER_CRASH
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.Signal
@@ -231,11 +237,21 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                             override fun onDrop(event: DragAndDropEvent) = app.pictures.add(event.awtTransferable)
                         }
                     }
-                    Box(Modifier.dragAndDropTarget({ true }, drop)) { App(app.model) }
+                    RestsWhenClosed(visible) { Box(Modifier.dragAndDropTarget({ true }, drop)) { App(app.model) } }
                 }
             }
         }
     }
+}
+
+/** Compose only asks whether a window is minimized. Without this, a closed one goes on following everything that changes. */
+@Composable
+internal fun RestsWhenClosed(visible: Boolean, content: @Composable () -> Unit) {
+    val window by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val now = if (visible) maxOf(window, Lifecycle.State.CREATED) else Lifecycle.State.CREATED // read here, or nothing notices when it changes
+    val owner = remember { object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) } }
+    SideEffect { owner.lifecycle.currentState = now }
+    CompositionLocalProvider(LocalLifecycleOwner provides owner, content)
 }
 
 /** Only on a Mac. Notifications can be off there or hidden by a Focus, and macOS asks only once whether an app may send any. */

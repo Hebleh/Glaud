@@ -27,7 +27,7 @@ State in the night to 2 January 2027, after the PC tried everything that the Mac
 | Device | What is on it |
 |---|---|
 | Phone | The branch `new-features` as of the afternoon of 1 January, which is older than what the Mac and the PC have. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
-| Mac | The branch `new-features` as of the night to 2 January, with the speech model and the larger summary model. No recordings. The owner has allowed notifications |
+| Mac | The branch `new-features` as of the night to 2 January, with the speech model and the larger summary model. No recordings. The owner has allowed notifications, also while Do Not Disturb is on |
 | PC | Nothing installed. The installer of 2 January is ready in `desktopApp/build/compose/binaries/main/msi`, and `.\gradlew.bat :desktopApp:packageMsi` makes a new one |
 
 The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so both can update the app on it. **Never remove Glaud from the phone and never install while it records.** How to do it safely is in [DEVELOPING.md](DEVELOPING.md#on-a-phone-with-real-recordings).
@@ -46,7 +46,6 @@ Everything else that the Mac had left for the PC is done, see [what was tested](
 
 ### With the owner
 
-- [ ] **Let Glaud through the Focus on the Mac**, under **System Settings**, **Focus**, **Allowed Apps**. While a Focus such as Do Not Disturb is on, macOS shows none of the warnings, and only the icon says that something is wrong with a recording.
 - [ ] **Two devices in one room.** Record with the phone, stop it as if it had died, and go on with the tablet or a computer. Then [combine the two](DROPS.md#going-on-with-another-device). Is the gap right, and is every sentence there where one takes over from the other?
 - [ ] **A Samsung Galaxy Tab S9.** It has to run Android 14 or newer. Turn on USB debugging, and turn **Auto Blocker** off for that if it is in the way (**Settings → Security and privacy**). Glaud should get the smaller summary model there. Does everything fit on the screen, does a recording go on with the screen off for half an hour, and do the pen and the split screen leave it alone? Samsung closes apps in the background more often than others, so set the battery to **Unrestricted** for Glaud.
 - [ ] **A long recording on the phone without the cable**, for the battery. On the cable, 75 minutes were complete. Tell the owner before anything that warms it up. OxygenOS warns about every app that works hard, also about a test.
@@ -190,7 +189,7 @@ From 27 December to the night of 1 January, with made-up content and computer vo
 | | This version over the one that is on the phone, in the night to 2 January | Every recording, second copy and permission is the same. A new recording that was killed went on by itself, with 2.4 seconds missing |
 | | Two minutes of recording, half of them locked with a PIN | 123 seconds went by and 123 are saved |
 | **Mac** | Nearly every step of [MAC.md](MAC.md), on 1 January, with computer voices and a pretend microphone, and for a minute with the real one: speaking, all kinds of drops, warnings, a call of half an hour, recordings from another device, and summaries | Nothing was lost once the [fixes](#fixed-on-the-mac) were in. [The results](MAC.md#this-version) |
-| | With what the PC had fixed, on 2 January: `scripts/check.sh`, all of `scripts/check-mac.sh`, a quiet voice that begins with a tap, and notifications | All good. macOS takes the notifications, but a Focus was on and hid them |
+| | With what the PC had fixed, on 2 January: `scripts/check.sh`, all of `scripts/check-mac.sh`, a quiet voice that begins with a tap, and notifications | All good. Notifications come up, also with Do Not Disturb on, where the owner has allowed Glaud |
 | | The same buttons, classes and summaries, on 27 December | All good, see [MAC.md](MAC.md#27-december-2026) |
 | | This version together with older ones, as two programs on one computer | Every recording, picture and transcript arrives in every combination, and nothing is left waiting |
 

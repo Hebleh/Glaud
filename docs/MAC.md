@@ -50,7 +50,7 @@ scripts/install-mac.sh
 ```
 
 - [ ] **Allow notifications.** macOS asks once, soon after the first start. The switch is under **System Settings**, **Notifications**, **Glaud**. On the first Mac they were off for a week, and are on since 2 January.
-- [ ] **Let Glaud through a Focus**, such as Do Not Disturb. While one is on, macOS puts the warnings into the Notification Center and shows them to nobody. Under **System Settings**, **Focus**, choose the one that you use, and add Glaud under **Allowed Apps**.
+- [ ] **Let Glaud through a Focus**, such as Do Not Disturb. While one is on, macOS puts the warnings into the Notification Center and shows them to nobody. Under **System Settings**, **Focus**, choose the one that you use, and add Glaud under **Allowed Apps**. Each Focus has a list of its own. On the first Mac, Glaud is allowed in Do Not Disturb.
 - [ ] Look around: sharp text, light and dark mode, a small window, and Cmd+C and Cmd+V in text fields. Cmd+W closes the window, and Cmd+comma opens the settings.
 - [ ] **The icon in the menu bar is visible**, with as many icons as you usually have. macOS hides those that do not fit next to the notch.
 
@@ -102,9 +102,10 @@ After each of these, everything up to that moment must be there. If a stretch is
 
 Nobody looks at the window during a class. When something is wrong, Glaud therefore also puts an orange dot on its icon in the menu bar, sends a notification, and lets its icon in the Dock jump until you open it.
 
+With a Focus on, the notification only comes up if Glaud is [allowed in it](#1-install-it).
+
 - [ ] **No sound.** Turn the input volume down to zero under **System Settings**, **Sound**, **Input**, and close the window. The dot comes after about 4 seconds, and the other two after 24.
 - [ ] **Paused.** After three minutes, Glaud reminds you that nothing is being recorded.
-- [ ] **With a Focus on**, the notification still comes up, if Glaud is [allowed in it](#1-install-it). Otherwise only the orange dot and the jumping icon are there.
 - [ ] **Sharing the screen** in a call hides notifications. The orange dot and the jumping icon are still there.
 - [ ] **In front, with the window closed.** Glaud stays the app in front until you click on another one. The notification has to come up then too, and a click on it opens the window.
 
@@ -341,7 +342,7 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 | **Earbuds**, as a pretend microphone that goes away | Goes on after 2.3 seconds with another one, and notes the gap |
 | **The Mac locked itself** for 24 minutes, with the screen off | All recordings of that time have the right length |
 | **Warnings** | The orange dot after 3 to 4 seconds of silence, and the notification after 22 to 24. After three minutes of a pause, "Recording is still paused". **Nobody would have seen the notifications**, because they were switched off for Glaud on this Mac until 2 January |
-| **Notifications**, on 2 January, after they were allowed | macOS takes them: after 24 seconds of silence, and when Glaud is back after a crash, which took a second. A click opens the window. If the same warning comes again, it is shown again, and only the newest one stays. But a Focus was on, so **macOS still showed none of them on the screen** |
+| **Notifications**, on 2 January, after they were allowed | macOS takes them: after 24 seconds of silence, and when Glaud is back after a crash, which took a second. A click opens the window. If the same warning comes again, it is shown again, and only the newest one stays. With Do Not Disturb on, macOS first hid them all. Since the owner has allowed Glaud there, **a warning is on the screen for five seconds**. Nobody was asked whether they noticed it |
 | **A quiet voice with a tap on Record** in its first second, 41 dB quieter than usual | Every word of 22 seconds is right, also the first ones |
 | **Combine two recordings** | With both running for a while, and with 31 seconds between them: no word is missing, the mark stayed, the gap and the note about it are in the right place, and both originals are in the bin. Where the first one broke off in the middle of a word, the transcript has a piece of nonsense |
 | **A call of half an hour**, in Chrome, with the page made for that. Two voices answered each other 258 times, one of them through WebRTC and the muted speakers | Every turn is in the transcript, with 2.2% of the words wrong, and 99.5% of the words went to the right one of the two. The other side was 0.1 to 0.3 seconds late from beginning to end, so no answer comes before its question. The transcript was there two minutes after **Stop** |

@@ -39,6 +39,7 @@ import androidx.compose.ui.window.WindowExceptionHandlerFactory
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
+import app.glaud.audio.AFTER_CRASH
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.Signal
 import app.glaud.data.Mark
@@ -63,7 +64,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 
-fun main() {
+fun main(vararg args: String) {
     if (CaptureHelper.isMac) keepFullSpeedWhileHidden()
     val root = (System.getProperty("glaud.home")?.let(::File) ?: dataFolder(File(System.getProperty("user.home")))).apply { mkdirs() }
 
@@ -79,7 +80,8 @@ fun main() {
     val app = DesktopApp(root)
     Runtime.getRuntime().addShutdownHook(Thread { app.glaud.recorder.stop() }) // shutting down or signing out mid-recording
     val continued = app.recover()
-    val screens = Screens(app, showRequest, File(root, "errors.txt"), continued)
+    // Whoever opens Glaud wants to see that it records again.
+    val screens = Screens(app, showRequest, File(root, "errors.txt"), continued, hidden = continued && AFTER_CRASH in args)
     // If the screens fail as a whole, a recording goes on without them while they are started again.
     while (!screens.run() && app.glaud.recorder.isRecording.value) Thread.sleep(1_000)
     lock.close()
@@ -103,11 +105,11 @@ private fun keepFullSpeedWhileHidden() = attempt {
 }
 
 /** The window and the tray icon. */
-private class Screens(private val app: DesktopApp, private val showRequest: File, private val errors: File, private val continued: Boolean) {
+private class Screens(private val app: DesktopApp, private val showRequest: File, private val errors: File, private val continued: Boolean, hidden: Boolean) {
     private val icon = iconWithDot(null).toPainter()
     private val recordingIcon = iconWithDot(Color(0xE5322D)).toPainter()
     private val troubleIcon = iconWithDot(Color(0xFFB300)).toPainter()
-    private var visible by mutableStateOf(!continued)
+    private var visible by mutableStateOf(!hidden)
     private var crashes by mutableStateOf(0)
 
     /** Returns true when the user has quit, and false after a crash. */

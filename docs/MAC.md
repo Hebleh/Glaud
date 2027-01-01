@@ -49,7 +49,8 @@ The first Mac has the version of 1 January and the speech model. For an update, 
 scripts/install-mac.sh
 ```
 
-- [ ] **Allow notifications.** macOS asks once, soon after the first start. On the first Mac they ended up switched off, and still were on 1 January. The switch is under **System Settings**, **Notifications**, **Glaud**.
+- [ ] **Allow notifications.** macOS asks once, soon after the first start. The switch is under **System Settings**, **Notifications**, **Glaud**. On the first Mac they were off for a week, and are on since 2 January.
+- [ ] **Let Glaud through a Focus**, such as Do Not Disturb. While one is on, macOS puts the warnings into the Notification Center and shows them to nobody. Under **System Settings**, **Focus**, choose the one that you use, and add Glaud under **Allowed Apps**.
 - [ ] Look around: sharp text, light and dark mode, a small window, and Cmd+C and Cmd+V in text fields. Cmd+W closes the window, and Cmd+comma opens the settings.
 - [ ] **The icon in the menu bar is visible**, with as many icons as you usually have. macOS hides those that do not fit next to the notch.
 
@@ -103,7 +104,9 @@ Nobody looks at the window during a class. When something is wrong, Glaud theref
 
 - [ ] **No sound.** Turn the input volume down to zero under **System Settings**, **Sound**, **Input**, and close the window. The dot comes after about 4 seconds, and the other two after 24.
 - [ ] **Paused.** After three minutes, Glaud reminds you that nothing is being recorded.
-- [ ] **A Focus, or sharing the screen** in a call, hides notifications. The orange dot and the jumping icon are still there.
+- [ ] **With a Focus on**, the notification still comes up, if Glaud is [allowed in it](#1-install-it). Otherwise only the orange dot and the jumping icon are there.
+- [ ] **Sharing the screen** in a call hides notifications. The orange dot and the jumping icon are still there.
+- [ ] **In front, with the window closed.** Glaud stays the app in front until you click on another one. The notification has to come up then too, and a click on it opens the window.
 
 ## 6. Record calls
 
@@ -288,7 +291,7 @@ Leave these out. Nobody could undo the first three, and nobody is there to agree
 | 4, closing the lid | Freeze Glaud and its helpers for a minute with `kill -STOP`, then `kill -CONT`. It goes on with sound, and notes the gap | Sleep, which also switches the microphone off and on |
 | 4, earbuds | Only with somebody who agrees, because Glaud then takes the Mac's own microphone: take away the pretend one during a recording | Bluetooth |
 | 4, another device, and [9](#9-phone-pc-and-other-networks) | A second copy is the phone. It sends its recording to the installed app through the address of the Mac on its Wi-Fi, and then the two are combined. The firewall may only know the app in Applications | A real phone, and Wi-Fi |
-| [5](#5-check-the-warnings) | Record silence for half a minute. Then press **Pause** and wait for three. `glaud.do("tray")` says what the icon shows, and `log show --predicate 'process == "usernoted"'` whether macOS showed a notification | Whether anybody notices |
+| [5](#5-check-the-warnings) | Record silence for half a minute. Then press **Pause** and wait for three. `glaud.do("tray")` says what the icon shows, and `glaud.notifications()` what it would have shown. With `notifications=True`, macOS gets them for real, and [its log](#where-to-look) says what became of them | Whether anybody notices |
 | [6](#6-record-calls) | [A pretend call](DEVELOPING.md#a-call-without-a-second-person) for half an hour, with two voices that answer each other, one on each side. Nothing is missing, and no answer comes before its question | Zoom and Google Meet themselves |
 | [7](#7-transcripts-and-chat-apps) | Give what `buildSummaryPrompt` makes for a chat app to a model that does not know what was said. The answer has every note and picture in the right place, and only dates that were confirmed | What the real chat apps answer, and whether they ask before they add a date |
 | [10](#10-record-a-real-class) | Play a class of an hour with several voices to two copies at once, with notes, pictures and taps on names meanwhile. Kill one of them, freeze it, and let it die before the end. Then combine the two | A real room |
@@ -304,7 +307,7 @@ Leave these out. Nobody could undo the first three, and nobody is there to agree
 | Why it does not even start | Run `/Applications/Glaud.app/Contents/MacOS/Glaud` in a terminal and read what it prints |
 | Crashes | The Console app, **Crash Reports** |
 | Why macOS refuses something | `/usr/bin/log stream --predicate 'process == "tccd"' \| grep -i glaud`, then try again in Glaud |
-| What happens to notifications | `/usr/bin/log stream --predicate 'process == "usernoted"' \| grep app.glaud`. "Presenting … as none" means that they are switched off |
+| What happens to notifications | `/usr/bin/log stream --predicate 'process == "usernoted" OR process == "NotificationCenter"' \| grep app.glaud`. "Presenting … as none" means that they are switched off, "muted by DND" that a Focus hides them, and "Denying message" that macOS refuses [Java's way](PLAN.md#decisions) |
 | Glaud and its helpers | `pgrep -fl -i glaud` |
 | What keeps the Mac awake | `pmset -g assertions` |
 
@@ -320,7 +323,7 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 
 ### This version
 
-1 January 2027, with [one recording out of two](DROPS.md). **Everything was simulated**, with made-up content and computer voices. They were played into a pretend microphone, and only once into the real one. Nobody spoke or listened, so the steps above stay open. What went wrong is fixed, and listed in [HANDOVER.md](HANDOVER.md#fixed-on-the-mac).
+1 and 2 January 2027, with [one recording out of two](DROPS.md). **Everything was simulated**, with made-up content and computer voices. They were played into a pretend microphone, and only once into the real one. Nobody spoke or listened, so the steps above stay open. What went wrong is fixed, and listed in [HANDOVER.md](HANDOVER.md#fixed-on-the-mac).
 
 | What | Result |
 |---|---|
@@ -337,7 +340,9 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 | **The lid**, as 20 seconds in which Glaud was frozen | Goes on at the right speed and notes the gap, 0.2 seconds off at most. **The Mac did not really sleep** |
 | **Earbuds**, as a pretend microphone that goes away | Goes on after 2.3 seconds with another one, and notes the gap |
 | **The Mac locked itself** for 24 minutes, with the screen off | All recordings of that time have the right length |
-| **Warnings** | The orange dot after 3 to 4 seconds of silence, and the notification after 22 to 24. After three minutes of a pause, "Recording is still paused". **Nobody would have seen the notifications**, because they are switched off for Glaud on this Mac |
+| **Warnings** | The orange dot after 3 to 4 seconds of silence, and the notification after 22 to 24. After three minutes of a pause, "Recording is still paused". **Nobody would have seen the notifications**, because they were switched off for Glaud on this Mac until 2 January |
+| **Notifications**, on 2 January, after they were allowed | macOS takes them: after 24 seconds of silence, and when Glaud is back after a crash, which took a second. A click opens the window. If the same warning comes again, it is shown again, and only the newest one stays. But a Focus was on, so **macOS still showed none of them on the screen** |
+| **A quiet voice with a tap on Record** in its first second, 41 dB quieter than usual | Every word of 22 seconds is right, also the first ones |
 | **Combine two recordings** | With both running for a while, and with 31 seconds between them: no word is missing, the mark stayed, the gap and the note about it are in the right place, and both originals are in the bin. Where the first one broke off in the middle of a word, the transcript has a piece of nonsense |
 | **A call of half an hour**, in Chrome, with the page made for that. Two voices answered each other 258 times, one of them through WebRTC and the muted speakers | Every turn is in the transcript, with 2.2% of the words wrong, and 99.5% of the words went to the right one of the two. The other side was 0.1 to 0.3 seconds late from beginning to end, so no answer comes before its question. The transcript was there two minutes after **Stop** |
 | **The Mac's own sound** at the start of a meeting, 51 times, also with all processor cores busy or a language model at work | It was there within a second, except once. Then macOS said that all was well and sent nothing but silence. Glaud now starts to listen again after half a minute of that. In the app, it then heard a voice after 0.7 seconds |

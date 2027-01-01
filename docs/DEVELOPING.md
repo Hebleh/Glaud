@@ -93,7 +93,7 @@ Tests cannot tell whether the installed app gets along with the clipboard, the s
 
 **On Windows**, [`scripts/check-windows.py`](../scripts/check-windows.py) uses it on a hidden desktop with a clipboard of its own, so nobody has to stop working. `python scripts/check-windows.py pictures` runs one part with the app as it was last built. To try something new, write another part: `Glaud` in that file starts the app, presses buttons and waits for what the window says.
 
-**On a Mac**, [`scripts/drive/mac.py`](../scripts/drive/mac.py) does the same, with a pretend microphone. [MAC.md](MAC.md#testing-without-a-person) has an example. The mouse stays free, and the window can be behind others. But **pasting uses the real clipboard**, so ask whoever is at the computer first, and empty it when you are done.
+**On a Mac**, [`scripts/drive/mac.py`](../scripts/drive/mac.py) does the same, with a pretend microphone. [MAC.md](MAC.md#testing-without-a-person) has an example. The mouse stays free, and the window can be behind others. Notifications do not come up on the screen, and `notifications()` lists them. But **pasting uses the real clipboard**, so ask whoever is at the computer first, and empty it when you are done.
 
 Quit this Glaud afterwards, or opening the real one only brings this one to the front.
 

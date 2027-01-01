@@ -14,9 +14,12 @@ import app.glaud.prompt.transcriptLines
  * separately, because losing one of those is the worst mistake a summary can make.
  */
 class Summarizer(private val model: LanguageModel) {
-    suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit = {}): String {
+    suspend fun summarize(whole: Recording, transcript: Transcript, onProgress: (Float) -> Unit = {}): String {
+        val lines = transcriptLines(transcript, whole)
+        // Small models write about every term on the list, also about those that nobody mentioned.
+        val recording = whole.copy(folder = whole.folder?.let { folder -> folder.copy(terms = folder.terms.filter { term -> lines.any { it.contains(term, ignoreCase = true) } }) })
         val room = model.contextTokens - PROMPT_TOKENS - ANSWER_TOKENS - mostTokens(recording.terms.joinToString())
-        var pieces = pieces(transcriptLines(transcript, recording), room)
+        var pieces = pieces(lines, room)
         if (transcript.segments.isEmpty() || pieces.isEmpty()) return "" // models make something up from pictures alone
         val calls = if (pieces.size == 1) 2 else pieces.size * 2 + 1
         var finished = 0

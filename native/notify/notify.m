@@ -2,7 +2,7 @@
 // an app has used the newer one. MacNotifications.kt loads this. Nothing in here may fail, because Glaud may be recording.
 #import <UserNotifications/UserNotifications.h>
 
-static _Atomic BOOL allowed;
+static BOOL asked; // never outside of the app, where macOS takes none
 static NSString *showRequest;
 
 @interface GlaudNotifications : NSObject <UNUserNotificationCenterDelegate>
@@ -25,7 +25,7 @@ static NSString *showRequest;
 
 @end
 
-/** macOS asks whether Glaud may send any, once and for all. */
+/** macOS asks whether Glaud may send any, once and for all. Nothing here waits for the answer, because macOS remembers it. */
 void glaud_ask(const char *file) {
     @try {
         // macOS ends every other program that asks for the center, such as the one that runs the tests, and @catch does not help.
@@ -37,14 +37,15 @@ void glaud_ask(const char *file) {
         UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
         center.delegate = delegate;
         [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound
-                              completionHandler:^(BOOL yes, NSError *error) { allowed = yes; }];
+                              completionHandler:^(BOOL yes, NSError *error) {}];
+        asked = YES;
     } @catch (NSException *e) {
     }
 }
 
-/** False if macOS would not take it from here. A new one replaces the last one with the same title. */
+/** False if macOS takes none from here. A new one replaces the last one with the same title. */
 bool glaud_notify(const char *title, const char *text, bool sound) {
-    if (!allowed) return false;
+    if (!asked) return false;
     @try {
         UNMutableNotificationContent *content = [UNMutableNotificationContent new];
         content.title = @(title);

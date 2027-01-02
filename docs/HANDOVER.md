@@ -1,6 +1,6 @@
 # Where to pick up
 
-State on the evening of 2 January 2027, after the phone got this version, and the PC tried the last changes of the Mac. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
+State on the evening of 2 January 2027, after the phone got this version, and the PC and the Mac tried each other's last changes. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
 
 ## In short
 
@@ -27,18 +27,18 @@ State on the evening of 2 January 2027, after the phone got this version, and th
 | Device | What is on it |
 |---|---|
 | Phone | The branch `new-features` as of the evening of 2 January. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
-| Mac | The branch `new-features` as of the night to 2 January, with the speech model and the larger summary model. No recordings. The owner has allowed notifications, also while Do Not Disturb is on |
+| Mac | The branch `new-features` as of the evening of 2 January, with the speech model and the larger summary model. No recordings. The owner has allowed notifications, also while Do Not Disturb is on |
 | PC | Nothing installed. The installer of the evening of 2 January is ready in `desktopApp/build/compose/binaries/main/msi`, and `.\gradlew.bat :desktopApp:packageMsi` makes a new one |
 
 The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so both can update the app on it. **Never remove Glaud from the phone and never install while it records.** How to do it safely is in [DEVELOPING.md](DEVELOPING.md#on-a-phone-with-real-recordings).
 
 ## Do this next
 
-### Without anybody, on the Mac
+### Without anybody, on the PC
 
-- [ ] **Does the message after a crash always come?** On Windows it never did, see [what was fixed](#fixed-on-the-pc-and-the-phone). On the Mac it came when it was tried. But `glaud_notify` in `native/notify/notify.m` refuses everything until macOS has answered whether Glaud may send any. If that answer comes after the message, Java gets it, and macOS does not show what Java sends. Kill Glaud ten times during a recording, half of them while all processor cores are busy, and count the messages. If some are missing, let `glaud_notify` hand them over until macOS has said no, instead of only after it has said yes. `Main.kt` has changed for this, so run `scripts/check-mac.sh` too.
+- [ ] **Build for Windows once**, with `python scripts/check-windows.py`. `desktopApp/build.gradle.kts` now says itself where the finished app goes, because a Mac needs another folder. On Windows it is the same one as before, but only a Mac has tried it.
 
-On the PC and the phone, everything that needs no person is done, see [what was tested](#this-version).
+On the Mac and the phone, everything that needs no person is done, see [what was tested](#this-version).
 
 ### With the owner
 
@@ -86,6 +86,12 @@ In the night to 2 January, after the owner had allowed notifications:
 
 - **macOS refused every notification of Glaud**, without an error. Java still sends them in the way that macOS had before 2018, and macOS refuses that for good once an app has used the newer way. A tool that only listed the old notifications of the tests had done that by mistake. Glaud now uses the newer way itself, see [the decision](PLAN.md#decisions), and the permission is still there. This is only for the Mac.
 - Tests left about a hundred notifications of their own in the Notification Center. Now they only note what they would have shown.
+
+On the evening of 2 January:
+
+- **There were two Glauds on the Mac, and the owner had the wrong one open.** A search also found the one in the build folder. It worked the same, but the next build would have replaced it while it was in use, perhaps during a recording. Builds on a Mac now go into `desktopApp/build/compose/binaries.noindex`, because searches leave out folders with that ending, and the scripts for a Mac leave no second app behind.
+- **Whoever opened Glaud while `scripts/check-mac.sh` was running got its settings for tests.** That Glaud would have recorded silence into a folder that is deleted afterwards. Now only the copy that is tested gets them.
+- A message that Glaud sent before macOS had said whether it may send any would have been lost, such as the one after a crash. That never happened in ten tries, but now nothing waits for that answer.
 
 ## Fixed on the PC and the phone
 
@@ -195,6 +201,7 @@ From 27 December to 2 January, with made-up content and computer voices, except 
 | | Two minutes of recording, half of them locked with a PIN | 123 seconds went by and 123 are saved |
 | **Mac** | Nearly every step of [MAC.md](MAC.md), on 1 January, with computer voices and a pretend microphone, and for a minute with the real one: speaking, all kinds of drops, warnings, a call of half an hour, recordings from another device, and summaries | Nothing was lost once the [fixes](#fixed-on-the-mac) were in. [The results](MAC.md#this-version) |
 | | With what the PC had fixed, on 2 January: `scripts/check.sh`, all of `scripts/check-mac.sh`, a quiet voice that begins with a tap, and notifications | All good. Notifications come up, also with Do Not Disturb on, where the owner has allowed Glaud |
+| | With what the PC changed after that, on the evening of 2 January: `scripts/check.sh`, all of `scripts/check-mac.sh`, and ten crashes during a recording, five of them with every processor core busy | All good. It recorded again within 1.7 seconds each time, and macOS got the message about it all ten times |
 | | The same buttons, classes and summaries, on 27 December | All good, see [MAC.md](MAC.md#27-december-2026) |
 | | This version together with older ones, as two programs on one computer | Every recording, picture and transcript arrives in every combination, and nothing is left waiting |
 

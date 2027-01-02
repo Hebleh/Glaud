@@ -254,6 +254,7 @@ top -l 2 -s 45 -pid "$(pgrep -f Glaud.app/Contents/MacOS/Glaud)" -stats command,
 
 **What already cost time**
 
+- **Two apps called Glaud.** A search also found the one that `gradlew` had built, and somebody opened it instead of the one in Applications. The next build would have replaced it, also while it records. Builds now go into a folder that ends in `.noindex`, which searches leave out, and both scripts leave no app there. If you build or copy one for a test, delete it right after.
 - A check only proves something if it can fail. Break the code once and see it fail. One check here kept passing because it looked at old results.
 - While a second copy of Glaud runs with a folder of its own, opening Glaud can bring up that copy. Tell the person, and look for their recordings before you delete the folder.
 - The window names the microphone that is chosen in macOS, also when a pretend one is used. Which one is really on, `mac.py` asks macOS before each recording and right after it begins.
@@ -343,6 +344,7 @@ All on a MacBook Air with M3, 16 GB and macOS 26.6.2. Write down what happened, 
 | **The Mac locked itself** for 24 minutes, with the screen off | All recordings of that time have the right length |
 | **Warnings** | The orange dot after 3 to 4 seconds of silence, and the notification after 22 to 24. After three minutes of a pause, "Recording is still paused". **Nobody would have seen the notifications**, because they were switched off for Glaud on this Mac until 2 January |
 | **Notifications**, on 2 January, after they were allowed | macOS takes them: after 24 seconds of silence, and when Glaud is back after a crash, which took a second. A click opens the window. If the same warning comes again, it is shown again, and only the newest one stays. With Do Not Disturb on, macOS first hid them all. Since the owner has allowed Glaud there, **a warning is on the screen for five seconds**. Nobody was asked whether they noticed it |
+| **Killed ten times** while it recorded, on 2 January: five times in peace, and five copies at once while every processor core was busy | Recording again after 0.8 to 1.7 seconds. macOS got the message about it all ten times, and also shows one that Glaud sends 0.03 seconds after its start |
 | **A quiet voice with a tap on Record** in its first second, 41 dB quieter than usual | Every word of 22 seconds is right, also the first ones |
 | **Combine two recordings** | With both running for a while, and with 31 seconds between them: no word is missing, the mark stayed, the gap and the note about it are in the right place, and both originals are in the bin. Where the first one broke off in the middle of a word, the transcript has a piece of nonsense |
 | **A call of half an hour**, in Chrome, with the page made for that. Two voices answered each other 258 times, one of them through WebRTC and the muted speakers | Every turn is in the transcript, with 2.2% of the words wrong, and 99.5% of the words went to the right one of the two. The other side was 0.1 to 0.3 seconds late from beginning to end, so no answer comes before its question. The transcript was there two minutes after **Stop** |

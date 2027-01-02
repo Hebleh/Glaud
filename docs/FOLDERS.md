@@ -37,7 +37,7 @@ Glaud tells voices apart by itself. This is how they get their names:
 
 If a name is wrong, tap it in the transcript and say who it is, because the last word counts. **This is not Ana** only takes the name away. If you change how someone is called, older transcripts change too, but not the summaries that are written already. **Forget this voice** stops Glaud from recognizing it.
 
-The summary learns who the professor is, who is in your group and who made the recording. It is also told that a machine told the voices apart, so that a name can be wrong.
+The summary learns who the professor is, who is in your group and who made the recording. It is also told that a machine told the voices apart, so that a name can be wrong, and not to write "he" or "she" about anybody who speaks, because nothing says which one is right.
 
 **How it works**
 

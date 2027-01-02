@@ -111,6 +111,19 @@ Later that day, both models got the words from before and the words of now on th
 
 So both keep the new words, and the smaller model gains the most from them. **Hints in the middle of a long lecture are still missed:** of three that were put into the 49 minutes of biology, such as "Inhibitors are something that I like to put on the midterm", neither model ever listed one. In the economics lecture, what will be on the midterm and on the final is there most of the time.
 
+**Since 2 January 2027, a rule says not to write "he" or "she" about somebody who speaks.** Nothing in a transcript says which one is right, but on the phone the larger model called a made-up Dr. Stone "he". On the PC, three made-up classes with a named professor were summarized eight times each, and the question about the tasks was asked eight times for each of 13 recordings:
+
+| Without the rule → with it | Qwen3.5 9B | Qwen3.5 4B |
+|---|---|---|
+| Summaries with a sentence that begins with He or She | 21 → **8** of 24 | 17 → **4** of 24 |
+| "he", "she", "his" and "her" in all of them | 48 → **25** | 31 → **13** |
+| Facts in them | 147 → **147** of 152 | 151 → **151** of 152 |
+| Tasks and dates, in classes and meetings | 205 → **212** of 240 | 184 → **191** of 240 |
+| Exam hints, in classes | 60 → **66** of 120 | 56 → **74** of 120 |
+| Wrong ones, in classes and meetings | 0 → **1** of 48 | 11 → **12** of 48 |
+
+So the rule costs nothing, but both models still break it. Some of what is left is "her sister", about a student who said "my sister". Five other wordings were no better. In a class about Marie Curie, she was still "she" in every summary.
+
 Before that, made-up recordings were tried on a MacBook Air M3 with Qwen3.5 9B, while other programs came first:
 
 | Recording | Time | What came out |

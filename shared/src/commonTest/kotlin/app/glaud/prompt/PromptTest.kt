@@ -79,6 +79,13 @@ class PromptTest {
     }
 
     @Test
+    fun guessesNobodyToBeAManOrAWoman() {
+        for (prompt in listOf(buildSummaryPrompt(recording, "[00:00] Speaker 1: Hello."), buildSummaryPrompt(recording, "[00:00] Hello."), buildAudioPrompt(recording))) {
+            assertContains(prompt, "\n- Never write he, she, his or her about somebody who speaks here, ")
+        }
+    }
+
+    @Test
     fun saysWhichClassItIs() {
         assertContains(buildSummaryPrompt(recording.copy(title = "Photosynthesis", folder = Folder("Biology 101")), "Hello"), "Title: Photosynthesis (Biology 101)\n")
         assertContains(buildSummaryPrompt(recording.copy(title = "Biology 101 meeting", folder = Folder("Biology 101")), "Hello"), "Title: Biology 101 meeting\n")

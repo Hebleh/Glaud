@@ -186,6 +186,7 @@ fun buildPrompt(recording: Recording, intro: String, text: String?, task: String
             val me = if ("] $ME: " in text) " $ME is who made this recording." else ""
             appendLine("- A machine told the speakers apart by their voices, so the name before a line can be wrong.$me")
         }
+        appendLine("- Never write he, she, his or her about somebody who speaks here, because nobody said which one is right. Repeat the name, or write the professor, the speaker or they.")
         if (people.isNotEmpty() || recording.terms.isNotEmpty()) appendLine("- The names and terms above are spelled correctly. Write them like that, even where the transcript has them wrong, and leave out those that never come up.")
         val withNotes = NOTE in intro || text != null && NOTE in text
         if (withNotes) {

@@ -31,13 +31,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
 import androidx.compose.ui.window.MenuBar
-import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowExceptionHandler
 import androidx.compose.ui.window.WindowExceptionHandlerFactory
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -55,7 +53,9 @@ import app.glaud.ui.Tab
 import java.awt.Color
 import java.awt.Desktop
 import java.awt.RenderingHints
+import java.awt.SystemTray
 import java.awt.Taskbar
+import java.awt.TrayIcon.MessageType
 import java.awt.desktop.AppReopenedListener
 import java.awt.geom.Ellipse2D
 import java.awt.image.BufferedImage
@@ -154,7 +154,6 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     private fun ApplicationScope.Contents(onQuit: () -> Unit) {
-        val tray = rememberTrayState()
         val recording by app.glaud.recorder.isRecording.collectAsState()
         // Not the whole state, which changes all the time while recording and would keep the computer busy.
         val paused by remember { app.glaud.recorder.live.map { it?.paused == true }.distinctUntilChanged() }.collectAsState(false)
@@ -178,12 +177,15 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                 delay(500)
             }
         }
-        fun notify(title: String, text: String, type: Notification.Type = Notification.Type.Warning) {
+        fun notify(title: String, text: String, type: MessageType = MessageType.WARNING) {
             if (isTest) println("notification: $title | $text")
-            else if (mac?.show(title, text, sound = type == Notification.Type.Warning) != true) tray.sendNotification(Notification(title, text, type))
+            else if (mac?.show(title, text, sound = type == MessageType.WARNING) != true) {
+                // Compose would drop what comes right at the start, such as the message after a crash.
+                attempt { SystemTray.getSystemTray().trayIcons.first().displayMessage(title, text, type) }
+            }
         }
         LaunchedEffect(Unit) {
-            app.glaud.finished.collect { notify(it.recording.title, it.message, Notification.Type.None) }
+            app.glaud.finished.collect { notify(it.recording.title, it.message, MessageType.NONE) }
         }
         LaunchedEffect(Unit) {
             app.alerts.collect {
@@ -197,7 +199,7 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
         }
 
         val tooltip = if (trouble) "Glaud is recording no sound" else if (recording) "Glaud is recording" else "Glaud"
-        Tray(status, tray, tooltip, onAction = { visible = true }) {
+        Tray(status, tooltip = tooltip, onAction = { visible = true }) {
             if (recording) {
                 Item("Stop recording") { app.glaud.recorder.stop() }
                 Item("Mark this moment") { app.glaud.recorder.mark() }

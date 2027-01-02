@@ -9,7 +9,7 @@
 set -u
 cd "$(dirname "$0")/.."
 
-APP=$PWD/desktopApp/build/compose/binaries/main/app/Glaud.app
+APP=$PWD/desktopApp/build/compose/binaries.noindex/main/app/Glaud.app
 TEMP=$(mktemp -d) || exit 1
 WORK=$TEMP/glaud # a disk of its own, see survives_a_power_cut
 ID=20260101-120000-test
@@ -73,13 +73,11 @@ is_finished() { [ ! -e "$WORK/active" ] && grep -Eq '"durationMs": *[1-9]' "$WOR
 [ "$(uname -sm)" = "Darwin arm64" ] || { echo "This needs a Mac with an Apple chip"; exit 2; }
 if pgrep -x Glaud >/dev/null; then echo "Quit Glaud first"; exit 2; fi
 
-old_options=$(launchctl getenv JAVA_TOOL_OPTIONS)
 clean_up() {
     rm -f "$WORK/active" # or else Glaud starts again
     app | xargs kill -9 2>/dev/null
-    if [ -n "$old_options" ]; then launchctl setenv JAVA_TOOL_OPTIONS "$old_options"; else launchctl unsetenv JAVA_TOOL_OPTIONS; fi
     hdiutil detach -quiet -force "$WORK" 2>/dev/null
-    rm -rf "$TEMP"
+    rm -rf "$TEMP" "$APP" # the app as well, or people find two Glauds and open the wrong one
 }
 trap clean_up EXIT
 
@@ -106,10 +104,8 @@ xhdWQAAAAAT2dnUwAAgLsAAAAAAAAs6raJAgAAALvZ+ZEyAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw
 64//64//64//64//64//64//64//64//64//64//64//64//64//64//64//64//64//64//64//5PZ2dTAAS4vAAAAAAAACzqtokDAAAA33z4ogEDuP/+
 END
 echo "$ID" >"$WORK/active" # as if Glaud had died while recording it
-launchctl setenv JAVA_TOOL_OPTIONS "$OPTIONS" # the only way to reach an app that something else opens
-[ "$(launchctl getenv JAVA_TOOL_OPTIONS)" = "$OPTIONS" ] || { echo "Could not give Glaud a folder of its own"; exit 1; }
 
-export JAVA_TOOL_OPTIONS=$OPTIONS # an app opened from a terminal also gets what is set there
+export JAVA_TOOL_OPTIONS=$OPTIONS # "open" hands it on, also when Glaud starts itself again. Nobody else's Glaud gets it
 open "$APP"
 check "continues a recording that was cut off" grows 40 || { cat "$WORK/errors.txt" 2>/dev/null; exit 1; }
 check "has everything on the disk after six seconds" survives_a_power_cut

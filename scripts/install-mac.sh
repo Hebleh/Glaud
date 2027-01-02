@@ -9,12 +9,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 apps=${1:-/Applications}
 app=$apps/Glaud.app
-built=desktopApp/build/compose/binaries/main/app/Glaud.app
+built=$PWD/desktopApp/build/compose/binaries.noindex/main/app/Glaud.app
 keys=${GLAUD_SIGNING:-$HOME/.glaud-signing} # whoever has this folder can make an app that macOS takes for Glaud
 keychain=$keys/glaud.keychain-db
 
 fail() { echo "$1" >&2; exit 1; }
-stop_if_open() { if pgrep -qf "^$app/Contents/MacOS/Glaud"; then fail "Glaud is open. Quit it when it is not recording, then run this again."; fi; }
+stop_if_open() { if pgrep -qf "^($app|$built)/Contents/MacOS/Glaud"; then fail "Glaud is open. Quit it when it is not recording, then run this again."; fi; }
 signer() { codesign -d -r- "$1" 2>/dev/null; }
 
 make_certificate() {
@@ -72,7 +72,7 @@ sign "$built"
 stop_if_open # the build takes a while
 old=$(mktemp -d)/Glaud.app
 [ ! -d "$app" ] || mv "$app" "$old"
-if ! ditto "$built" "$app" || ! codesign --verify --strict "$app"; then
+if ! mv "$built" "$app" || ! codesign --verify --strict "$app"; then # not a copy, or people find two Glauds and open the wrong one
     rm -rf "$app"
     [ ! -d "$old" ] || mv "$old" "$app"
     fail "Could not install the new version. Everything is as it was."

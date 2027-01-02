@@ -63,6 +63,7 @@ Classes come first and meetings second. That means quiet, distant voices, long r
 | Model delivery | Download on first use, checked against a pinned hash | Too large to ship inside the app. |
 | Computer sound | Small Rust helper using cpal: WASAPI loopback on Windows, Core Audio tap on macOS 14.6+ | Java cannot reach either API. One program covers both. The Mac uses a newer version of cpal, because the released one records a USB headset's microphone instead of the call. |
 | Nothing heard from the computer | Shown while recording, and one notification after a minute. On a Mac, Glaud starts to listen again after half a minute of nothing but silence | A Mac that was refused the permission sends silence instead of an error, so half a call could be missing without anyone noticing. Once in 51 tries, it also did that with the permission. |
+| Notifications on Windows | Straight to Java's icon in the tray | Compose has a way of its own, but that drops whatever comes before its icon is ready, such as the message after a crash. |
 | Notifications on a Mac | Through the newer interface of macOS, with a few lines of Objective-C in `native/notify`. If macOS does not take one, Java tries it in its own way | Java only knows the interface from before 2018. Once an app has used the newer one, macOS refuses the old one for good, without an error. That happened on the first Mac. This runs inside Glaud, so it first makes sure that macOS will not end Glaud for asking. |
 | When to record it | On for meetings, off for classes, switchable per recording type | Otherwise a video or game running during a lecture would end up in it. |
 | Between devices | HTTPS with a pinned certificate and a token, both carried by the pairing code | Safe on networks nobody controls, such as school Wi-Fi. No account or server. |
@@ -173,6 +174,7 @@ An earlier version of this page said that the first summaries covered the lectur
 | Phone, the terms and speakers of that lecture | | 1.8 to 2.1 cores for 7 minutes, in the background. It went from 33 to 36 °C, on the charger |
 | Phone, a summary of that lecture, which only starts with a tap | | 0.6 of one core and the chip for such models, for 3 minutes and 47 seconds. From 34 to 39 °C |
 | Phone, recording with the screen off | | 6% of one core, which runs at about a fifth of its speed meanwhile. In 75 minutes, most of them with the screen off, the phone cooled down from 37 to 32 °C. By Android's estimate for the version of 25 December, it takes 0.7% of the battery an hour |
+| Phone, recording with Glaud open | | 11% of one core |
 | Phone, nothing to do | | Nothing |
 | Windows, recording with the window closed | | 0.6% of one core, and 1.5 to 3% next to a game that keeps the whole processor busy |
 | Windows, recording a voice with the window open, next to that game | 41% of one core, until 1 January | 7 to 9%, with a window that the processor draws and not the graphics card |

@@ -39,7 +39,7 @@ Android only replaces an app with one that has the same key. Every computer make
 | `scripts/stress-recording.sh <serial> 0 75` | The same for a phone that lies there for 75 minutes with the screen off, which is when phones stop apps | 75 min |
 | `scripts/measure-load.sh <serial> 20` | Shows how much of the processor Glaud uses on a phone, thread by thread. Only looks, so it is **safe on a real phone** | as long as you ask for |
 | `scripts/check-mac.sh` | Builds the Mac app, then has it record silence while it is killed, asked to quit and opened twice. Only on a Mac | 1 min |
-| `python scripts/check-windows.py` | The same for the Windows app. Also closes the window during a recording and opens it again, measures how much it uses in the background, pastes and drops pictures, hands files to Chrome and Edge, and imports and saves. Only on Windows | 4 min, or 1 min without the building |
+| `python scripts/check-windows.py` | The same for the Windows app. Also closes the window during a recording and opens it again, reads the warnings that Windows gets, measures how much it uses in the background, pastes and drops pictures, hands files to Chrome and Edge, and imports and saves. Only on Windows | 4 min, or 1 min without the building |
 
 `connectedDebugAndroidTest` uninstalls the app when it finishes, **which deletes its recordings**. The torture script wipes the app's data, and refuses to run on a real phone. Use an emulator for both.
 
@@ -64,6 +64,8 @@ adb shell uiautomator dump /sdcard/ui.xml # then adb pull: every text on the scr
 
 - The folder needs a name like in the example, with four letters or digits at the end. Glaud leaves out all others.
 - `uiautomator` reads whatever app is in front, also a private one. **Check that it is Glaud first**, for example with `adb shell dumpsys activity activities | grep topResumedActivity`. It finds nothing while something on the screen keeps moving, such as the level of a running recording.
+- When Glaud Trial starts, Android may say that it is not "16 KB-compatible". Press **OK**. That is about the parts of the summary engine for the chip that runs models, and only test versions show it.
+- **To record a voice without anybody there**, let the phone play one itself. A small Java class with an `AudioTrack`, turned into a `classes.dex` with `d8`, runs with `adb shell CLASSPATH=/data/local/tmp/classes.dex app_process / Say /data/local/tmp/voice.wav`. It plays at the volume that the phone is set to, so tell the owner first. `adb shell screenrecord` films the level meter meanwhile.
 - OnePlus phones refuse to give permissions over adb. Glaud Trial needs one tap on the phone before it can record.
 - **To send something to a computer without Wi-Fi**, start a second Glaud there with a folder of its own and `"receiveFromPhone": true` in its `settings.json`. After `adb reverse tcp:47800 tcp:47800`, the phone finds it at `127.0.0.1`. The link behind the code for pairing has the other values for `computer` in the trial app's `settings.json`. Add `"useMobileData": true` there, or it waits for Wi-Fi.
 - **Never press Send** in somebody's chat app, use only made-up content, and empty the draft afterwards.
@@ -91,7 +93,7 @@ adb shell am instrument -w -e class app.glaud.RealPhoneTest#aSummaryMakesRoomFor
 
 Tests cannot tell whether the installed app gets along with the clipboard, the signature or the browser. For that, Java can load [a helper](../scripts/drive/Driver.java) into it, which presses buttons, types, pastes and reads the window. The commands are at the top of its file.
 
-**On Windows**, [`scripts/check-windows.py`](../scripts/check-windows.py) uses it on a hidden desktop with a clipboard of its own, so nobody has to stop working. `python scripts/check-windows.py pictures` runs one part with the app as it was last built. To try something new, write another part: `Glaud` in that file starts the app, presses buttons and waits for what the window says.
+**On Windows**, [`scripts/check-windows.py`](../scripts/check-windows.py) uses it on a hidden desktop with a clipboard and a taskbar of its own, so nobody has to stop working. `python scripts/check-windows.py pictures` runs one part with the app as it was last built. To try something new, write another part: `Glaud` in that file starts the app, presses buttons and waits for what the window says. Its `notifications()` lists what Windows would have shown.
 
 **On a Mac**, [`scripts/drive/mac.py`](../scripts/drive/mac.py) does the same, with a pretend microphone. [MAC.md](MAC.md#testing-without-a-person) has an example. The mouse stays free, and the window can be behind others. Notifications do not come up on the screen, and `notifications()` lists them. But **pasting uses the real clipboard**, so ask whoever is at the computer first, and empty it when you are done.
 

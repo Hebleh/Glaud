@@ -1,6 +1,6 @@
 # Where to pick up
 
-State in the night to 2 January 2027, after the PC tried everything that the Mac had changed, and the Mac what the PC had fixed. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
+State on the evening of 2 January 2027, after the phone got this version, and the PC tried the last changes of the Mac. For whoever goes on, a person or an AI assistant. Read [AGENTS.md](../AGENTS.md) first for the rules, and use [MAP.md](MAP.md) to find things. Change this page as you go, and delete it when nothing is left.
 
 ## In short
 
@@ -26,23 +26,19 @@ State in the night to 2 January 2027, after the PC tried everything that the Mac
 
 | Device | What is on it |
 |---|---|
-| Phone | The branch `new-features` as of the afternoon of 1 January, which is older than what the Mac and the PC have. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
+| Phone | The branch `new-features` as of the evening of 2 January. No speech model. Only test recordings, which can go. **Glaud Trial** is a second app for tests, with made-up classes only |
 | Mac | The branch `new-features` as of the night to 2 January, with the speech model and the larger summary model. No recordings. The owner has allowed notifications, also while Do Not Disturb is on |
-| PC | Nothing installed. The installer of 2 January is ready in `desktopApp/build/compose/binaries/main/msi`, and `.\gradlew.bat :desktopApp:packageMsi` makes a new one |
+| PC | Nothing installed. The installer of the evening of 2 January is ready in `desktopApp/build/compose/binaries/main/msi`, and `.\gradlew.bat :desktopApp:packageMsi` makes a new one |
 
 The Mac and the PC both have [the phone's key](DEVELOPING.md#the-phones-key), so both can update the app on it. **Never remove Glaud from the phone and never install while it records.** How to do it safely is in [DEVELOPING.md](DEVELOPING.md#on-a-phone-with-real-recordings).
 
 ## Do this next
 
-### Without anybody, as soon as the phone is connected
+### Without anybody, on the Mac
 
-- [ ] **Update the phone.** What is on it is from before the [fixes on the Mac](#fixed-on-the-mac) and the ones [after that](#fixed-on-the-pc-and-the-phone). Then summarize one of the made-up classes on it, and look at the level meter while it records: it should follow a voice, and the time should count every second. With the screen off, recording should still take about 6% of a processor core. The recorder no longer asks whether somebody is looking, because only the meter listens to the loudness. Tell the owner before anything that warms up the phone.
+- [ ] **Does the message after a crash always come?** On Windows it never did, see [what was fixed](#fixed-on-the-pc-and-the-phone). On the Mac it came when it was tried. But `glaud_notify` in `native/notify/notify.m` refuses everything until macOS has answered whether Glaud may send any. If that answer comes after the message, Java gets it, and macOS does not show what Java sends. Kill Glaud ten times during a recording, half of them while all processor cores are busy, and count the messages. If some are missing, let `glaud_notify` hand them over until macOS has said no, instead of only after it has said yes. `Main.kt` has changed for this, so run `scripts/check-mac.sh` too.
 
-### Without anybody, on the PC
-
-- [ ] **Run `python scripts/check-windows.py recording` once more.** All notifications go through one place in `Main.kt` now. Windows still gets them from Java, so nothing should be different there.
-
-Everything else that the Mac had left for the PC is done, see [what was tested](#this-version).
+On the PC and the phone, everything that needs no person is done, see [what was tested](#this-version).
 
 ### With the owner
 
@@ -147,6 +143,11 @@ And these when the PC tried what the Mac had changed:
 - **The tap on Record could hide a quiet voice.** A bump in the first second was taken for the voice, so the real one stayed too quiet for its first words. In 35 pieces of a lecture that were made 41 dB quieter and begin with such a bump, 48 of the first words were missing, and now 15. Without a bump it is 14.
 - An exam hint such as "No formula sheet will be given" was taken for "No homework was given", which models say when there is nothing to list. So the summary lost it.
 
+And these on the evening of 2 January, when the PC tried the notifications and the phone wrote a summary:
+
+- **After a crash, Windows never said "Glaud had to restart".** The recording went on by itself, but nobody heard that a few seconds of it are missing. The same went for "A recording was cut short". Glaud sends both right when it starts, and Compose, which draws the icon in the tray, drops what comes before that is ready. No test had looked at it. Now Java gets them directly, and `scripts/check-windows.py` reads what arrives at Windows.
+- **Summaries called people "he" or "she" without knowing.** The phone did it to the made-up Dr. Stone. Now there is a rule against it, for chat apps and for local models. The local ones still do it, about half as often as before, see [what was measured](../localModels/README.md#with-the-instructions-of-today).
+
 And these when every way was looked at in which a recording can drop:
 
 - When Android did not let Glaud go on, it asked for a tap only once. If nobody saw that, the recording got no transcript and no second copy until somebody opened it. Now Glaud asks every few minutes, and finishes the recording after 15.
@@ -163,11 +164,12 @@ And these when every way was looked at in which a recording can drop:
 
 ### This version
 
-From 27 December to the night of 1 January, with made-up content and computer voices, except where it says something else.
+From 27 December to 2 January, with made-up content and computer voices, except where it says something else.
 
 | Where | What | Result |
 |---|---|---|
-| **PC** | With what the Mac had changed: `scripts/check.sh` and all of `scripts/check-windows.py`, which now also closes the window during a recording and opens it again | All good. The version from before fails the new checks |
+| **PC** | With what the Mac had changed: `scripts/check.sh` and all of `scripts/check-windows.py`, which now also closes the window during a recording and opens it again. On 2 January once more, and now it also checks what Windows gets to show | All good. The versions from before fail the new checks |
+| | Three copies that recorded and were killed eight times each, on 2 January | They went on by themselves 21 times, and Windows was told every time. After the last one, which came too soon after the others, they gave up and said that too |
 | | Recording a voice, this version and the one from before at the same time, next to a game | With the window open, 7 to 9% of one processor core instead of 41%. In the tray, 1.5 to 3% with both. The level meter rests while the window is closed, and follows the voice again half a second after it is opened |
 | | Exam hints and tasks with both local models, in 13 recordings, 24 times each | With the new words, the larger model finds twice as many hints and the smaller one more than four times as many. The larger one finds as many tasks as before, and the smaller one more. Hints in the middle of a long lecture are still missed. See [localModels](../localModels/README.md#with-the-instructions-of-today) |
 | | Quiet voices with real recordings, this version and the one from before | In 35 pieces of a public lecture that were made 41 dB quieter and begin in the middle of a sentence, 14 of the first words are missing instead of 51. With a tap on **Record** in the first second, it is 15 to 17 instead of 50 to 91. Whole recordings are as good as before, see [the measurements](PLAN.md#measurements) |
@@ -183,6 +185,9 @@ From 27 December to the night of 1 January, with made-up content and computer vo
 | | 75 minutes in one go, on 1 January, while Android believed that there was no charger. The screen was off for most of it, but came on at least twice, once for more than three minutes | 4,501 seconds went by and 4,501 are saved. Never muted, also in the deepest power saving. 6% of one processor core, and the phone cooled down from 37 to 32 °C |
 | | A crash while it was locked with the screen off, on 1 January | It went on by itself, with a second missing. **Continue recording** works on the lock screen |
 | | Folders, people, voices, terms and notes to the PC and back, over a cable. New names, and a deletion while the PC was off | All of it arrives, and nothing comes back. The text of a class of two minutes was there after 15 seconds |
+| | This version over the one of the day before, on 2 January | Every recording, second copy and permission is the same, and so are the Quick Settings |
+| | A computer voice from its own speaker while it recorded for two minutes, half of them with the screen off. The screen was filmed meanwhile | 133.9 seconds went by and 133.8 are saved. The time counts every second, and the level meter follows the voice without a delay. 11% of one processor core with Glaud open, and 6% with the screen off |
+| | The summary of a made-up class of two minutes, in the second app, on 2 January | There after 87 seconds. Names, terms, the meeting of the group and both notes are right. Together with the recording, the phone went from 34 to 37 °C |
 | **Emulated phone** | `scripts/torture-recording.sh`, which now also cuts the power, on 1 January and again with what the PC fixed. All tests of recording, on 1 January | All good |
 | | Two recordings into one, with a file from another device, a note on what was missed, and a screen of the size of a Tab S9 | The gap and the note are in the text, both originals are under **Recently deleted**, and everything fits |
 | | This version over the one of 28 December, with a class in it | The class is unchanged, and the question about its meeting is gone. The file for a chat app asks for the dates |
@@ -242,5 +247,6 @@ They used recordings of a made-up lecture, computer voices, noise or an empty ro
 - **Real Wi-Fi, Tailscale and the relay with Google** itself.
 - **An incoming phone call** during a recording on a real phone.
 - **The Mac with a person at it.**
+- **What a notification looks like on the real desktop of Windows.** The check takes the place of the taskbar and reads what Windows hands over.
 - **Notifications on a Mac that has never had Glaud**, or that got it from the installer, which is not signed.
 - **Phones other than the OnePlus**, any tablet, and other camera apps than its own.

@@ -4,6 +4,7 @@ import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.KnownVoice
 import app.glaud.data.Transcript
+import app.glaud.data.recognize
 import java.io.File
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
@@ -26,7 +27,7 @@ class RealSpeechTest {
             val samples = ShortArray(bytes.size / 2) { ((bytes[2 * it + 1].toInt() shl 8) or (bytes[2 * it].toInt() and 0xFF)).toShort() }
             OggOpusWriter(opus).use { writer -> repeat(repeats) { writer.write(samples) } }
             val started = System.nanoTime()
-            val transcript = Transcriber(sherpaModels(models, threads = 4), known).transcribe(opus, labelSpeakers)
+            val transcript = Transcriber(sherpaModels(models, threads = 4), known).transcribe(opus, labelSpeakers).recognize(known)
             val took = (System.nanoTime() - started) / 1e9
             val length = repeats * samples.size / SAMPLE_RATE.toDouble()
             println("== $wav: %.1f s of audio in %.1f s (%.0fx)\n${transcript.toText()}".format(length, took, length / took))

@@ -29,7 +29,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,10 +37,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.data.Gap
 import app.glaud.data.LibraryItem
+import app.glaud.data.Mark
 import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.Segment
@@ -55,21 +58,24 @@ import app.glaud.work.Step
 
 private sealed interface Dialog {
     data object Delete : Dialog
+    data object Combine : Dialog
     data class NameSpeaker(val speaker: Speaker) : Dialog
     data class ShowPicture(val picture: Picture) : Dialog
+    data class ChangeNote(val note: Mark) : Dialog
 }
 
 @Composable
 fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
-    val items by model.glaud.library.items.collectAsState()
+    val items by model.glaud.library.items.collectAsStateWithLifecycle()
     val item = items.find { it.recording.id == id } ?: return EmptyHint("This recording was deleted.")
-    val jobs by model.glaud.processor.jobs.collectAsState()
+    val others = items.map { it.recording }.filter { it.id != id && it.durationMs != null }
+    val jobs by model.glaud.processor.jobs.collectAsStateWithLifecycle()
     val job = jobs.find { it.recordingId == id }
-    var changes by remember(id) { mutableStateOf(0) } // re-reads the transcript after a speaker is named
-    val transcript = remember(id, item, changes) { model.glaud.library.transcript(id) }
+    val voices by model.glaud.library.voices.all.collectAsStateWithLifecycle()
+    val transcript = remember(id, item, voices) { model.glaud.library.transcript(id) }
     val summary = remember(id, item) { model.glaud.library.summary(id) }
-    val playback by model.glaud.player.state.collectAsState()
-    val recording by model.glaud.recorder.isRecording.collectAsState()
+    val playback by model.glaud.player.state.collectAsStateWithLifecycle()
+    val recording by model.glaud.recorder.isRecording.collectAsStateWithLifecycle()
     val running = recording && model.isRunning(id) // someone pressed Continue
     var showTranscript by remember(id) { mutableStateOf(false) }
     var dialog by remember(id) { mutableStateOf<Dialog?>(null) }
@@ -83,8 +89,9 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
                 if (onBack != null) IconButton(onBack) { Icon(Icons.Back, "Back") }
                 Column(Modifier.weight(1f)) {
                     Name(model, item.recording, MaterialTheme.typography.headlineSmall)
+                    val folder = item.recording.folder?.name?.takeIf { it !in item.recording.title }
                     Text(
-                        listOfNotNull(dateOf(item.recording.createdAtMs), item.recording.durationMs?.let(::formatTimestamp), if (running) "Recording" else statusOf(item, job)).joinToString("  ·  "),
+                        listOfNotNull(folder, dateOf(item.recording.createdAtMs), item.recording.durationMs?.let(::formatTimestamp), if (running) "Recording" else statusOf(item, job)).joinToString("  ·  "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -101,8 +108,13 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
             item.recording.error?.let { error -> item { ErrorCard(error) } }
             item.recording.summaryError?.let { error -> item { Hint("The summary did not work out: $error") } }
         }
-        missingFrom(item.recording)?.let { missing -> item { Hint("Could not be recorded: $missing") } }
-        if (!running) item { Actions(model, item, transcript != null, busy = job != null, onDelete = { dialog = Dialog.Delete }) }
+        val readsTranscript = transcript != null && (summary == null || showTranscript)
+        if (readsTranscript) missingFrom(item.recording)?.let { missing -> item { Hint("Could not be recorded: $missing") } }
+        val combine = { dialog = Dialog.Combine }.takeIf { !recording }
+        if (!running) item { Actions(model, item, transcript != null, busy = job != null, combine, onDelete = { dialog = Dialog.Delete }) }
+        if (!running) item { NoteField(model, id, position ?: item.recording.durationMs ?: 0) }
+        if (!running && job == null && transcript != null && item.recording.hasTermsAfter(transcript)) item { NewTerms(model, item.recording) }
+        if (!running && transcript != null) item { WhoIsWho(model, item.recording, transcript, onPlay = ::play) }
 
         if (summary != null && transcript != null) {
             item {
@@ -112,27 +124,23 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
                 }
             }
         }
-        val open = { picture: Picture -> dialog = Dialog.ShowPicture(picture) }
-        if (summary != null && !showTranscript) {
-            if (item.recording.pictures.isNotEmpty()) item { PictureStrip(model, item.recording, onOpen = open) }
-            item { Markdown(summary) }
-        } else if (transcript != null) {
-            transcriptItems(transcript, item, position, onPlay = ::play, onSpeaker = { dialog = Dialog.NameSpeaker(it) }) { PictureStrip(model, item.recording, it, open) }
-        } else if (item.recording.pictures.isNotEmpty()) {
-            item { PictureStrip(model, item.recording, onOpen = open) }
+        val show = { picture: Picture -> dialog = Dialog.ShowPicture(picture) }
+        val change = { note: Mark -> dialog = Dialog.ChangeNote(note) }
+        if (transcript != null && readsTranscript) {
+            transcriptItems(transcript, item, position, onPlay = ::play, onSpeaker = { dialog = Dialog.NameSpeaker(it) }, change) { PictureStrip(model, item.recording, it, show) }
+        } else {
+            if (item.recording.pictures.isNotEmpty()) item { PictureStrip(model, item.recording, onOpen = show) }
+            item { Column { NotSpoken(item.recording.copy(pictures = emptyList()), -1, Long.MAX_VALUE, change) {} } }
+            if (summary != null) item { Markdown(summary) }
         }
     }
 
     when (val open = dialog) {
         null -> Unit
+        is Dialog.ChangeNote -> NoteDialog(model, item.recording, open.note, onDismiss = { dialog = null })
         is Dialog.ShowPicture -> PictureDialog(model, item.recording, open.picture, onPlay = ::play, onClose = { dialog = null })
-        is Dialog.NameSpeaker -> TextDialog(
-            "Who is ${open.speaker.label}?", open.speaker.name.orEmpty(), "Name", onDismiss = { dialog = null },
-            note = "Glaud will recognize this voice in later recordings.",
-        ) {
-            model.change { model.glaud.library.nameSpeaker(id, open.speaker.id, it) }
-            changes++
-        }
+        is Dialog.NameSpeaker -> transcript?.let { SpeakerDialog(model, item.recording, it, open.speaker, onDismiss = { dialog = null }) }
+        Dialog.Combine -> CombineDialog(model, item.recording, others, onDismiss = { dialog = null })
         Dialog.Delete -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text("Delete this recording?") },
@@ -147,17 +155,17 @@ fun RecordingScreen(model: AppModel, id: String, onBack: (() -> Unit)?) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, busy: Boolean, onDelete: () -> Unit) {
+private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, busy: Boolean, onCombine: (() -> Unit)?, onDelete: () -> Unit) {
     val id = item.recording.id
-    val settings by model.glaud.library.settings.collectAsState()
-    val localModel = model.glaud.localModels?.ready?.collectAsState()?.value == true
+    val settings by model.glaud.library.settings.collectAsStateWithLifecycle()
+    val localModel = model.glaud.localModels?.ready?.collectAsStateWithLifecycle()?.value == true
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // The text can be shared as soon as it exists, even while speakers are still being told apart.
         if (item.recording.durationMs != null) {
             if (!hasTranscript) {
                 if (busy) return@FlowRow
                 if (item.recording.sendToComputer) {
-                    OutlinedButton(onClick = { model.change { model.glaud.processHere(id) } }) { Text(if (model.platform.isPhone) "Transcribe on this phone instead" else "Transcribe on this computer instead") }
+                    OutlinedButton(onClick = { model.change { model.glaud.processHere(id) } }) { Text("Transcribe on this device instead") }
                 } else {
                     Button(onClick = { model.change { model.glaud.processHere(id) } }) { Text("Transcribe") }
                     settings.computer?.let { OutlinedButton(onClick = { model.change { model.glaud.sendToComputer(id) } }) { Text("Send to ${it.name}") } }
@@ -177,11 +185,20 @@ private fun Actions(model: AppModel, item: LibraryItem, hasTranscript: Boolean, 
                 Text(if (preparing == null) "Send audio to ${settings.chatApp.label}" else "Preparing the audio, ${(preparing * 100).toInt()}%")
             }
             if (model.canContinue(item.recording)) OutlinedButton(onClick = { model.platform.continueRecording(id) }) { Text("Continue recording") }
+            if (onCombine != null) OutlinedButton(onCombine) { Text("Combine with another one") }
         }
         OutlinedButton(onClick = model.platform::choosePictures) { Text("Add pictures") }
         if (model.platform.canPastePictures) OutlinedButton(onClick = { model.platform.pastePictures() }) { Text("Paste picture") }
         TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
     }
+}
+
+/** For a transcript that was not checked for all names and terms of its folder. */
+@Composable
+private fun NewTerms(model: AppModel, recording: Recording) = Column {
+    if (recording.sendToComputer) return@Column Hint("Your computer writes the transcript again, with the new names and terms.")
+    Hint("This folder has names and terms that were added after the transcript was written.")
+    OutlinedButton(onClick = { model.change { model.glaud.transcribeAgain(recording.id) } }) { Text("Transcribe again") }
 }
 
 @Composable
@@ -200,13 +217,14 @@ private fun ErrorCard(text: String) = Surface(shape = RoundedCornerShape(12.dp),
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.transcriptItems(
-    transcript: Transcript, item: LibraryItem, position: Long?, onPlay: (Long) -> Unit, onSpeaker: (Speaker) -> Unit,
+    transcript: Transcript, item: LibraryItem, position: Long?, onPlay: (Long) -> Unit, onSpeaker: (Speaker) -> Unit, onNote: (Mark) -> Unit,
     showPictures: @Composable (List<Picture>) -> Unit,
 ) {
+    val stars = item.recording.marks - item.recording.notes
     if (transcript.segments.isEmpty()) {
         item { Text("No speech was found in this recording.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-    item { NotSpoken(item.recording, 0, transcript.segments.firstOrNull()?.startMs ?: Long.MAX_VALUE, showPictures) }
+    item { NotSpoken(item.recording, -1, transcript.segments.firstOrNull()?.startMs ?: Long.MAX_VALUE, onNote, showPictures) }
     itemsIndexed(transcript.segments) { index, segment ->
         val end = transcript.segments.getOrNull(index + 1)?.startMs ?: Long.MAX_VALUE
         val from = if (index == 0) 0 else segment.startMs
@@ -215,43 +233,54 @@ private fun androidx.compose.foundation.lazy.LazyListScope.transcriptItems(
             segment,
             speaker?.takeIf { transcript.speakers.size > 1 || it.name != null },
             showSpeaker = index == 0 || transcript.segments[index - 1].speaker != segment.speaker,
-            marked = item.recording.marks.any { it.atMs in from until end },
+            marked = stars.any { it.atMs in from until end },
             playing = position != null && position in from until end,
             onPlay = { onPlay(segment.startMs) },
             onSpeaker = onSpeaker,
         )
-        NotSpoken(item.recording, segment.startMs, end, showPictures)
+        NotSpoken(item.recording, segment.startMs, end, onNote, showPictures)
     }
 }
 
-/** The pictures from this part of a recording, and what is missing there, in their order. */
+/** What is missing after [afterMs] and up to [untilMs], and the notes and pictures from there. In the same order as in [app.glaud.prompt.transcriptLines]. */
 @Composable
-private fun NotSpoken(recording: Recording, fromMs: Long, untilMs: Long, showPictures: @Composable (List<Picture>) -> Unit) {
-    var shownUntil = fromMs
-    for (gap in recording.missing.filter { it.atMs in fromMs until untilMs } + null) {
-        val next = gap?.atMs ?: untilMs
-        val pictures = recording.pictures.filter { it.atMs in shownUntil until next }
-        if (pictures.isNotEmpty()) Box(Modifier.padding(start = 64.dp, top = 4.dp, bottom = 4.dp)) { showPictures(pictures) }
-        if (gap != null) MissingRow(gap)
-        shownUntil = next
+private fun NotSpoken(recording: Recording, afterMs: Long, untilMs: Long, onNote: (Mark) -> Unit, showPictures: @Composable (List<Picture>) -> Unit) {
+    val all = (recording.missing.map { it.atMs to it } + recording.notes.map { it.atMs to it } + recording.pictures.map { it.atMs to it })
+        .filter { it.first > afterMs && it.first <= untilMs }.sortedBy { it.first }.map { it.second }
+    for ((index, one) in all.withIndex()) {
+        when (one) {
+            is Gap -> MissingRow(one, onAsk = { onNote(Mark(one.atMs)) }.takeIf { recording.notes.none { it.atMs == one.atMs } })
+            is Mark -> NoteRow(one) { onNote(one) }
+            is Picture -> if (all.getOrNull(index - 1) !is Picture) Box(Modifier.padding(start = 64.dp, top = 4.dp, bottom = 4.dp)) {
+                showPictures(all.drop(index).takeWhile { it is Picture }.filterIsInstance<Picture>())
+            }
+        }
     }
 }
 
+/** With [onAsk], the listener can write what was missed. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MissingRow(gap: Gap) = Row(Modifier.padding(vertical = 4.dp)) {
+private fun MissingRow(gap: Gap, onAsk: (() -> Unit)?) = Row(
+    if (onAsk == null) Modifier.padding(vertical = 4.dp) else Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onAsk).padding(vertical = 4.dp),
+) {
     Text(formatTimestamp(gap.atMs), Modifier.width(64.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(missingNote(gap), color = MaterialTheme.colorScheme.error)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(missingNote(gap), color = MaterialTheme.colorScheme.error)
+        if (onAsk != null) Text("What was missed?", color = MaterialTheme.colorScheme.primary)
+    }
 }
 
 @Composable
 private fun SegmentRow(
     segment: Segment, speaker: Speaker?, showSpeaker: Boolean, marked: Boolean, playing: Boolean, onPlay: () -> Unit, onSpeaker: (Speaker) -> Unit,
 ) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Play from here", onClick = onPlay).padding(vertical = 4.dp),
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Play from here", onClick = onPlay)
+        .semantics { if (marked) stateDescription = "Marked as important" }.padding(vertical = 4.dp),
 ) {
     Column(Modifier.width(64.dp)) {
         Text(formatTimestamp(segment.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (marked) Icon(Icons.Star, "Marked as important", Modifier.size(18.dp), tint = MarkAmber)
+        if (marked) Icon(Icons.Star, contentDescription = null, Modifier.size(18.dp), tint = MarkAmber)
     }
     Column(Modifier.weight(1f)) {
         if (speaker != null && showSpeaker) {

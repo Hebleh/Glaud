@@ -46,7 +46,10 @@ class RecoveryReceiver : BroadcastReceiver() {
             }
         }
 
-        fun askToContinue(context: Context, id: String) =
-            Alerts.show(context, "Recording stopped. Tap to continue", "The phone closed Glaud. Everything up to then is saved.", id)
+        /** Asks again every few minutes, until someone taps it, or until [recover] ends it because it is too old to go on. */
+        fun askToContinue(context: Context, id: String) {
+            Alerts.show(context, "Recording stopped. Tap to continue", "Android closed Glaud. Everything up to then is saved.", id)
+            setAlarm(context)
+        }
     }
 }

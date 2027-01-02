@@ -9,6 +9,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.Worker
 import androidx.work.WorkerParameters
 import app.glaud.data.Pairing
 import java.net.Inet4Address
@@ -16,6 +17,25 @@ import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Writes the transcript of a recording here if the paired computer has not done it after a while. [SyncWorker] sees to that
+ * as well, but without a network it never starts.
+ */
+class LateWorker(context: Context, parameters: WorkerParameters) : Worker(context, parameters) {
+    override fun doWork(): Result {
+        applicationContext.glaud.resumeWork()
+        return Result.success()
+    }
+
+    companion object {
+        /** For a recording that has just ended. */
+        fun plan(context: Context) {
+            val request = OneTimeWorkRequestBuilder<LateWorker>().setInitialDelay(Glaud.WAIT_FOR_COMPUTER_MS + 60_000, TimeUnit.MILLISECONDS).build()
+            WorkManager.getInstance(context).enqueue(request)
+        }
+    }
+}
 
 /**
  * Sends waiting recordings to the paired computer and collects the notes, see [Glaud.sync]. Tries again later if the

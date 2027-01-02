@@ -9,6 +9,7 @@ import app.glaud.audio.guardAgainstCrashes
 import app.glaud.audio.importAudioFile
 import app.glaud.audio.keepAwake
 import app.glaud.audio.openDesktopSource
+import app.glaud.data.Folder
 import app.glaud.data.Pairing
 import app.glaud.data.RecordingKind
 import app.glaud.picture.PicturesForChat
@@ -114,8 +115,8 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
         scope.launch {
             while (true) {
                 glaud.recorder.isRecording.first { !it }
-                glaud.sync { runInterruptible(Dispatchers.IO) { findOnNetwork(it) } }
-                withTimeoutOrNull(15.minutes) { sendNow.receive() }
+                val done = glaud.sync { runInterruptible(Dispatchers.IO) { findOnNetwork(it) } }
+                if (done) sendNow.receive() else withTimeoutOrNull(15.minutes) { sendNow.receive() }
             }
         }
         scope.launch {
@@ -208,7 +209,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     override val isPhone = false
     override val canRecordComputerAudio = CaptureHelper.isAvailable
 
-    override fun startRecording(kind: RecordingKind) = record { glaud.recorder.start(kind) { openSource(kind) } }
+    override fun startRecording(kind: RecordingKind, folder: Folder?) = record { glaud.recorder.start(kind, folder) { openSource(kind) } }
 
     override fun continueRecording(id: String) {
         val kind = glaud.library.get(id)?.kind ?: return
@@ -231,10 +232,11 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
             isMultipleMode = true
             isVisible = true
         }
+        val folder = glaud.library.folders.find(model.openFolder)
         for (file in dialog.files) {
             scope.launch(Dispatchers.IO) {
                 try {
-                    glaud.import(file.nameWithoutExtension) { importAudioFile(file, it) }
+                    glaud.import(file.nameWithoutExtension, folder) { importAudioFile(file, it) }
                 } catch (e: Exception) {
                     model.message = e.message ?: "Could not import ${file.name}"
                 }
@@ -253,6 +255,7 @@ class DesktopApp(root: File) : Platform, AutoCloseable {
     }
 
     override fun openChat(text: String, app: ChatApp): String = chat.open(text, app)
+
 
     override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) = chat.share(name, pictures, app, text)
 

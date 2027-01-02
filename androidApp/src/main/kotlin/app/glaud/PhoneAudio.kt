@@ -124,6 +124,7 @@ private fun format(channelMask: Int) =
 
 /** Decodes any audio file the phone can play into [target]. */
 fun importAudio(context: Context, source: Uri, target: File) {
+    if (OggOpusWriter.import({ context.contentResolver.openInputStream(source) ?: throw IOException("The other app did not hand it over") }, target)) return
     val extractor = MediaExtractor()
     try {
         extractor.setDataSource(context, source, null)

@@ -1,21 +1,29 @@
 package app.glaud.store
 
+import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.Gap
 import app.glaud.data.Mark
+import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
 import app.glaud.data.Speaker
 import app.glaud.data.Transcript
+import app.glaud.data.combinationOf
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.nio.file.Files
+import java.time.Instant
+import java.util.concurrent.CompletableFuture
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -48,13 +56,31 @@ class LibraryTest {
     }
 
     @Test
+    fun notesKeepTheirPlace() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        val before = library.get(id)!!.details
+        library.update(id) { it.copy(marks = listOf(Mark(3_000))) }
+        assertEquals(before, library.get(id)!!.details, "or the paired computer would get every old recording again after an update")
+        library.writeNote(id, 5_000, " ask about the exam ")
+        repeat(2) { library.writeNote(id, 1_000, "Room 4B") }
+        assertEquals(listOf(Mark(1_000, "Room 4B"), Mark(3_000), Mark(5_000, "ask about the exam")), Library(root).get(id)?.marks)
+        assertNotEquals(before, library.get(id)!!.details)
+        library.writeNote(id, 5_000, "the exam is in May", instead = Mark(5_000, "ask about the exam"))
+        library.writeNote(id, 1_000, "", instead = Mark(1_000, "Room 4B"))
+        assertEquals(listOf(Mark(5_000, "the exam is in May")), library.get(id)?.notes)
+        assertEquals(2, library.get(id)?.marks?.size, "a star is no note")
+        assertEquals(listOf(Mark(5_000, "ask about the exam"), Mark(1_000, "Room 4B")), library.get(id)?.removedNotes)
+    }
+
+    @Test
     fun settingsStillCountWhenTheyCannotBeSaved() {
         val library = Library(root)
-        library.updateSettings { it.copy(summarizeAutomatically = false) }
+        library.updateSettings { it.copy(transcribeAutomatically = false) }
         File(root, "settings.json.tmp").mkdirs() // nothing can be written there now, like on a full storage
         library.updateSettings { it.copy(chatApp = ChatApp.Claude) }
         assertEquals(ChatApp.Claude, library.settings.value.chatApp)
-        assertEquals(false, Library(root).settings.value.summarizeAutomatically, "what was saved before is still there")
+        assertEquals(false, Library(root).settings.value.transcribeAutomatically, "what was saved before is still there")
     }
 
     /** Windows refuses to replace a file that something has open. A folder that cannot be changed does the same elsewhere. */
@@ -160,6 +186,49 @@ class LibraryTest {
     }
 
     @Test
+    fun makesOneRecordingOutOfTwo() {
+        File(root, "draft/pictures").mkdirs() // the app died while it did this before
+        val library = Library(root)
+        fun record(minute: Int, seconds: Int): Recording {
+            val id = library.create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z").plusSeconds(60L * minute)).id
+            OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * seconds)) }
+            library.addPicture(id, byteArrayOf(minute.toByte()), "jpg", atMs = 1_000, takenAtMs = null)
+            library.update(id) { it.copy(durationMs = seconds * 1_000L) }
+            return library.get(id)!!
+        }
+        val two = listOf(record(0, 7), record(1, 5))
+        val combination = combinationOf(two[0], two[1], missed = "The exam")
+        val both = library.create(combination)
+        assertEquals(both, Library(root).get(both.id))
+        assertEquals(both.durationMs, OggOpusReader.durationMs(library.audioFile(both.id)))
+        assertTrue(both.durationMs!! in 12_000..12_040)
+        assertEquals(listOf(Gap(7_000, 53_000)) to listOf(Mark(7_000, "The exam")), both.gaps to both.notes)
+        assertEquals(listOf<Byte>(0, 1), both.pictures.map { library.pictureFile(both.id, it.file).readBytes().single() })
+        assertEquals(two.toSet(), library.items.value.map { it.recording }.toSet() - both, "the two are as they were")
+
+        // Several at once do not get in each other's way.
+        val others = (1..4).map { CompletableFuture.supplyAsync { library.create(combination) } }.map { it.get() }
+        assertEquals(List(4) { both.durationMs }, others.map { OggOpusReader.durationMs(library.audioFile(it.id)) })
+
+        // If one of the two cannot be read, nothing happens.
+        val before = library.items.value
+        library.audioFile(two[1].id).delete()
+        assertFailsWith<IOException> { library.create(combination) }
+        assertEquals(before, library.items.value)
+        assertFalse(File(root, "draft").exists())
+    }
+
+    @Test
+    fun aDeletedRecordingIsNotContinued() {
+        val id = Library(root).run { create(RecordingKind.Class).id.also(::setActive) }
+        val library = Library(root)
+        assertEquals(id, library.interrupted)
+        library.delete(id)
+        assertNull(library.interrupted)
+        assertFalse(library.activeFile.exists())
+    }
+
+    @Test
     fun remembersWhichRecordingWasRunning() {
         val library = Library(root)
         val id = library.create(RecordingKind.Class).id
@@ -215,9 +284,9 @@ class LibraryTest {
         library.saveTranscript(id, Transcript(listOf(Segment(0, 1, "Hi", 0)), listOf(Speaker(0, voiceprint = listOf(1f, 0f)))))
         library.nameSpeaker(id, 0, " Dr. Lee ")
         assertEquals("Dr. Lee", library.transcript(id)?.speakers?.single()?.name)
-        assertEquals("Dr. Lee", Library(root).voices.value.single().name)
+        assertEquals("Dr. Lee", Library(root).voices.all.value.single().name)
         library.nameSpeaker(id, 0, "")
-        assertNull(library.transcript(id)?.speakers?.single()?.name)
+        assertEquals("Speaker 1", library.transcript(id)?.speakers?.single()?.label)
     }
 
     @Test

@@ -93,7 +93,7 @@ class OnDeviceModels(root: File, private val device: Device, private val scope: 
     }
 
     override suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit): String =
-        open(transcriptLines(transcript, recording).joinToString("\n"), Summarizer.ANSWER_TOKENS).use { Summarizer(it).summarize(recording, transcript, onProgress) }
+        open((transcriptLines(transcript, recording) + recording.terms.joinToString()).joinToString("\n"), Summarizer.ANSWER_TOKENS).use { Summarizer(it).summarize(recording, transcript, onProgress) }
 
     override suspend fun answer(question: String, sources: List<Passage>, onText: (String) -> Unit): String {
         val prompt = buildQuestionPrompt(question, sources)

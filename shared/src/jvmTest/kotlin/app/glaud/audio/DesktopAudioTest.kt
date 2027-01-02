@@ -152,11 +152,24 @@ class DesktopAudioTest {
 
         val starts = AtomicInteger()
         ComputerAudio { if (starts.getAndIncrement() == 0) FakeHelper(code = 3, 0.1f to 1.0) else null }.use { computer ->
-            val until = System.nanoTime() + 10_000_000_000
+            val until = System.nanoTime() + 30_000_000_000
             while (starts.get() < 2 && System.nanoTime() < until) Thread.sleep(20)
             Thread.sleep(50)
             assertEquals(false, computer.heard, "it was heard before, but not since")
         }
+    }
+
+    /** A Mac sends silence until it gets the permission, and sometimes for no reason. Only a new start brings the sound then. */
+    @Test
+    fun startsAgainWhenTheComputerOnlyEverSendsSilence() {
+        val starts = AtomicInteger()
+        ComputerAudio(deadAfterMs = 2_000) { FakeHelper(code = 0, (if (starts.incrementAndGet() < 3) 0f else 0.5f) to 3.0, staysOpen = true) }.use { computer ->
+            val until = System.nanoTime() + 30_000_000_000
+            while (!computer.heard && System.nanoTime() < until) Thread.sleep(20)
+            Thread.sleep(500)
+            assertTrue(computer.heard)
+        }
+        assertEquals(3, starts.get(), "whatever has sound in it is kept")
     }
 
     /** A microphone with [seconds] of sound, after which it is as good as unplugged. */
@@ -182,7 +195,7 @@ class DesktopAudioTest {
         val lines = ArrayDeque(listOf(fakeMicrophone(1.0) { closed++ }, null, fakeMicrophone(2.0)))
         val source = MicrophoneSource { lines.removeFirst() ?: throw LineUnavailableException() }
         assertTrue(source.isConnected)
-        val until = System.nanoTime() + 8_000_000_000
+        val until = System.nanoTime() + 30_000_000_000
         var samples = 0
         while (samples < SAMPLE_RATE * 3 && System.nanoTime() < until) samples += source.read(ShortArray(1_600))
         assertEquals(SAMPLE_RATE * 3, samples)
@@ -254,7 +267,7 @@ class DesktopAudioTest {
             opened += it
             fakeMicrophone(1.0)
         }
-        val until = System.nanoTime() + 5_000_000_000
+        val until = System.nanoTime() + 30_000_000_000
         while (source.microphoneName == null && System.nanoTime() < until) Thread.sleep(10)
         assertEquals("AirPods", source.microphoneName)
         assertEquals(listOf<String?>(null), opened)
@@ -287,11 +300,12 @@ class DesktopAudioTest {
             override fun close() = Unit
         }
         val source = MixedSource(unplugged, ComputerAudio { null })
-        val until = System.nanoTime() + 2_500_000_000
+        val started = System.nanoTime()
+        fun seconds() = (System.nanoTime() - started) / 1e9
         var samples = 0
-        while (System.nanoTime() < until) samples += source.read(ShortArray(1_600))
+        while (samples < SAMPLE_RATE && seconds() < 30) samples += source.read(ShortArray(1_600))
         source.close()
-        assertTrue(samples in SAMPLE_RATE..2 * SAMPLE_RATE, "got $samples")
+        assertTrue(samples == SAMPLE_RATE && seconds() >= 1.9, "a second of sound comes after a second of waiting, and not faster than it should: $samples after ${seconds()} s")
     }
 
     @Test

@@ -18,6 +18,9 @@ fun keepAwake(): AutoCloseable {
     return AutoCloseable { process?.destroy() }
 }
 
+/** Tells Glaud that nobody opened it. Then it stays in the background, and no window gets in the way. */
+const val AFTER_CRASH = "after-crash"
+
 /**
  * Starts Glaud again if it dies while [marker] exists. Does nothing in development, where there is no program to start.
  */
@@ -25,7 +28,7 @@ fun guardAgainstCrashes(marker: File): AutoCloseable {
     val launcher = System.getProperty("jpackage.app-path")
     val process = launcher?.let {
         // Without -n, macOS may still think that Glaud is running and refuse to open it. With -g, it stays out of the way.
-        val command = if (CaptureHelper.isMac) arrayOf("open", "-n", "-g", it.substringBefore(".app/") + ".app") else arrayOf(it)
+        val command = if (CaptureHelper.isMac) arrayOf("open", "-n", "-g", it.substringBefore(".app/") + ".app", "--args", AFTER_CRASH) else arrayOf(it, AFTER_CRASH)
         runCatching { CaptureHelper.start("guard", marker.path, *command) }.getOrNull()
     }
     return AutoCloseable { process?.destroy() }
@@ -46,10 +49,11 @@ class SpeakerSink : PcmSink {
 }
 
 /**
- * Converts an existing audio file into [target]. WAV and AIFF work out of the box, and a Mac reads M4A and MP3 as well.
- * Everything else needs ffmpeg.
+ * Converts an existing audio file into [target]. WAV, AIFF and recordings of Glaud itself work out of the box, and a Mac
+ * reads M4A and MP3 as well. Everything else needs ffmpeg.
  */
 fun importAudioFile(source: File, target: File) {
+    if (OggOpusWriter.import(source::inputStream, target)) return
     if (importWithJava(source, target) || (CaptureHelper.isMac && importWithMac(source, target))) return
     // Apps that are not opened from a terminal do not look where Homebrew keeps its programs.
     val ffmpeg = listOf("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg").firstOrNull { CaptureHelper.isMac && File(it).canExecute() } ?: "ffmpeg"

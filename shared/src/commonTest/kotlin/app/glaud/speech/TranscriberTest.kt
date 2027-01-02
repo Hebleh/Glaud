@@ -4,12 +4,16 @@ import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.KnownVoice
 import app.glaud.data.Transcript
+import app.glaud.data.recognize
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -70,6 +74,13 @@ class TranscriberTest {
     }
 
     @Test
+    fun aBreakBeginsANewParagraph() {
+        val w = words(Triple("the", 0, 200), Triple("mitochon", 300, 1_000), Triple("so", 1_000, 1_200), Triple("remember", 1_300, 1_700)).map { it to null }
+        assertEquals(listOf("the mitochon so remember"), buildSegments(w).map { it.text })
+        for (at in listOf(990L, 1_000L)) assertEquals(listOf("the mitochon", "so remember"), buildSegments(w, breaks = listOf(0, at, 5_000)).map { it.text })
+    }
+
+    @Test
     fun removesSpeakerFlicker() {
         val w = (0 until 7).map { Word("w$it", it * 100L, it * 100L + 90) }
         val smoothed = smooth(w.zip(listOf(0, 0, 0, 1, 0, 0, 0)))
@@ -110,17 +121,17 @@ class TranscriberTest {
     }
 
     @Test
-    fun linksVoicesAcrossBlocksAndNamesKnownPeople() {
-        val linker = SpeakerLinker(listOf(KnownVoice("Dr. Lee", listOf(0.9f, 0.1f, 0f))))
+    fun linksVoicesAcrossStretches() {
+        val linker = SpeakerLinker(emptyList())
         linker.add(floatArrayOf(0f, 1f, 0f), 8_000) // a student's question
         linker.add(floatArrayOf(1f, 0f, 0f), 60_000)
         linker.add(floatArrayOf(0f, 0f, 1f), 400) // a cough
-        linker.add(floatArrayOf(0.95f, 0.2f, 0f), 50_000) // the professor again, in the next block
+        linker.add(floatArrayOf(0.95f, 0.2f, 0f), 50_000) // the professor again
         val linked = linker.link()
         val (student, professor, cough, professorAgain) = linked.speakerOf
         assertEquals(professor, professorAgain)
         assertNull(cough)
-        assertEquals(setOf(professor to "Dr. Lee", student to null), linked.speakers.map { it.id to it.name }.toSet())
+        assertEquals(setOf(professor, student), linked.speakers.map { it.id }.toSet())
     }
 
     @Test
@@ -136,7 +147,20 @@ class TranscriberTest {
         val linked = linker.link()
         assertEquals(3, linked.speakers.size)
         assertEquals(linked.speakerOf[0], linked.speakerOf[2])
-        assertEquals("Cleo", linked.speakers.single { it.id == linked.speakerOf[3] }.name)
+        assertTrue(linked.speakerOf[3] !in linked.speakerOf.take(3))
+    }
+
+    @Test
+    fun onePersonWhoWasTakenForTwoIsOneInTheEnd() {
+        fun at(degrees: Int) = (degrees * PI / 180).let { floatArrayOf(cos(it).toFloat(), sin(it).toFloat()) }
+        val linker = SpeakerLinker(emptyList())
+        linker.add(at(0), 40_000)
+        linker.add(at(61), 39_000) // too different from the first to be the same person
+        linker.add(at(25), 38_000) // but these are between the two
+        linker.add(at(37), 37_000)
+        val linked = linker.link()
+        assertEquals(1, linked.speakers.size)
+        assertEquals(1, linked.speakerOf.distinct().size)
     }
 
     @Test
@@ -150,7 +174,7 @@ class TranscriberTest {
     }
 
     @Test
-    fun knownNamesReturnWhenWordsAreReusedAndSpeakersStartAgain() {
+    fun wordsAreReusedAndSpeakersStartAgain() {
         val audio = File.createTempFile("glaud-names", ".opus")
         val saved = File.createTempFile("glaud-names", ".partial")
         try {
@@ -178,7 +202,7 @@ class TranscriberTest {
             val known = listOf(KnownVoice("Dr. Lee", listOf(1f, 0f)))
             val first = Transcriber(models, known).transcribe(audio, labelSpeakers = true, checkpoint = checkpoint)
             val second = Transcriber(models, known).transcribe(audio, labelSpeakers = true, checkpoint = checkpoint)
-            assertEquals(listOf("Dr. Lee", "Dr. Lee"), listOf(first, second).map { it.speakers.single().name })
+            assertEquals(listOf("Dr. Lee", "Dr. Lee"), listOf(first, second).map { it.recognize(known).speakers.single().name })
             assertEquals(0, recognitions)
             assertEquals(4, prints, "both stretches start over without saving voices")
         } finally {
@@ -252,6 +276,31 @@ class TranscriberTest {
         override fun voiceprintReader(): VoiceprintReader = if (speakersFail) throw OutOfMemoryError("too big") else FakeModels().voiceprintReader()
     }
 
+    /** Another device went on, and it was much farther away. */
+    @Test
+    fun aQuietDeviceIsHeardAtOnceAfterALoudOne() {
+        val file = File.createTempFile("glaud-quiet", ".opus")
+        try {
+            fun talk(seconds: Int, loudness: Int) = ShortArray(seconds * SAMPLE_RATE) {
+                val word = if (it / (SAMPLE_RATE / 2) % 2 == 0) loudness * sin(2 * PI * 300 * it / SAMPLE_RATE) else 0.0
+                (word + Random.nextInt(-4, 5)).toInt().toShort()
+            }
+            OggOpusWriter(file).use { it.write(talk(20, 12_000)); it.write(talk(20, 150)) }
+            val loudness = ArrayList<Float>()
+            val models = object : SpeechModels by FakeModels() {
+                override fun speechDetector() = object : SpeechDetector {
+                    override fun speechProbability(window: FloatArray) = 0f.also { loudness += window.max() }
+                    override fun close() = Unit
+                }
+            }
+            Transcriber(models, breaks = listOf(20_000)).transcribe(file, labelSpeakers = false)
+            val afterwards = loudness.drop(21 * SAMPLE_RATE / SpeechChunker.WINDOW).take(SAMPLE_RATE / SpeechChunker.WINDOW)
+            assertTrue(afterwards.max() > 0.05f, "a second later it is at ${afterwards.max()}")
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test
     fun carriesOnWhereItWasInterrupted() {
         val file = File.createTempFile("glaud", ".opus")
@@ -286,6 +335,70 @@ class TranscriberTest {
             saved.delete()
         }
     }
+
+    private fun corrected(first: String, second: String, vararg terms: String): String {
+        fun said(text: String) = text.split(" ").mapIndexed { i, word -> Word(word, i * 300L, i * 300L + 300) }
+        val result = takeTerms(said(first), said(second), terms.toList())
+        assertEquals(result.sortedBy { it.startMs }, result)
+        assertTrue(result.last().endMs <= said(first).last().endMs)
+        return result.joinToString(" ") { it.text }
+    }
+
+    /** All of these are things that the speech model really wrote, first as usual and then listening for the terms. */
+    @Test
+    fun termsAreCorrectedAndNothingElseIs() {
+        assertEquals("Professor Cima will explain.", corrected("Professor Seema will explain.", "Professor Cima will explain.", "Cima"))
+        assertEquals("Tell Siobhan Nguyen and copy Hebleh today.", corrected("Tell Shivonwin and copy Hebler today.", "Tell Siobhan Nguyen and copy Hebleh today.", "Hebleh", "Siobhan Nguyen"))
+        assertEquals("The Michaelis-Menten constant", corrected("The Machilus Menton constant", "The Michaelis-Menten constant", "Michaelis Menten"))
+        assertEquals("cytoplasm of cells", corrected("cytoplasm of cells", "cytopasm of cells", "Cima"), "garbled another word")
+        val whole = "The Hagen-Poise Yuel equation gives the flow through a thin pipe."
+        assertEquals(whole, corrected(whole, "The Hagen Poiseuille.", "Hagen Poiseuille"), "skipped the rest of the sentence")
+        assertEquals("a cat", corrected("a cat", "a Cima Cima Cima Cima Cima cat", "Cima"), "made something up")
+        assertEquals("Professor Seema", corrected("Professor Seema", "Professor Cimarron", "Cima"), "part of a word")
+        val sentence = "We can see more of the cells if we use the better microscope tomorrow."
+        assertEquals(sentence, corrected(sentence, List(6) { "microtubule" }.joinToString(" "), "microtubule"), "wrote a term again and again")
+        assertEquals("this point is stable.", corrected("this point is stable.", "this photolysis glycolysis stroma", "photolysis", "glycolysis", "stroma"), "wrote several terms in a row")
+        assertEquals(emptyList(), takeTerms(emptyList(), listOf(Word("Cima", 0, 300)), listOf("Cima")))
+    }
+
+    /** Hears one word every second. */
+    private class ListeningModels(private val listening: (Int) -> List<Token>) : SpeechModels {
+        private fun hearing(what: (Int) -> List<Token>) = object : Recognizer {
+            override fun recognize(samples: FloatArray) = what(samples.size / SAMPLE_RATE)
+            override fun close() = Unit
+        }
+        override fun recognizer() = hearing { seconds -> List(seconds) { Token(" seema", it.toFloat()) } }
+        override fun recognizer(terms: List<String>) = hearing(listening)
+        override fun speechDetector() = object : SpeechDetector {
+            override fun speechProbability(window: FloatArray) = 1f
+            override fun close() = Unit
+        }
+        override fun voiceprintReader(): VoiceprintReader = error("not asked for")
+    }
+
+    @Test
+    fun aSecondLookCanOnlyImproveTheText() {
+        val file = File.createTempFile("glaud", ".opus")
+        try {
+            OggOpusWriter(file).use { it.write(ShortArray(SAMPLE_RATE * 60) { i -> ((i % 50) * 100).toShort() }) }
+            var early = ""
+            val progress = ArrayList<Float>()
+            fun textWith(listening: (Int) -> List<Token>) = Transcriber(ListeningModels(listening))
+                .transcribe(file, labelSpeakers = false, terms = listOf("Cima"), onText = { early = it.plain() }) { progress += it }.plain()
+            val better = textWith { seconds -> List(seconds) { Token(if (it % 5 == 2) " Cima" else " seema", it.toFloat()) } }
+            assertFalse("Cima" in early)
+            assertTrue(Regex("Cima").findAll(better).count() in 10..12, better)
+            assertEquals(early, better.replace("Cima", "seema"), "every other word is still there")
+            assertEquals(progress.sorted(), progress)
+            assertEquals(1f, progress.last(), 0.01f)
+            assertEquals(early, textWith { throw OutOfMemoryError("too big") })
+            assertEquals(early, textWith { emptyList() })
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun Transcript.plain() = segments.joinToString(" ") { it.text }
 
     @Test
     fun keepsTheTextWhenSpeakersCannotBeWorkedOut() {

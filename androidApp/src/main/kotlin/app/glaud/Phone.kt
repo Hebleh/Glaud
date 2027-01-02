@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
+import app.glaud.data.Folder
 import app.glaud.data.RecordingKind
 import app.glaud.data.attempt
 import app.glaud.picture.NewPicture
@@ -64,8 +65,8 @@ class Phone(private val context: Context) : Platform {
         waiting?.let(::start)
     }
 
-    override fun startRecording(kind: RecordingKind) {
-        activity.get()?.record { GlaudService.startRecording(context, kind) }
+    override fun startRecording(kind: RecordingKind, folder: Folder?) {
+        activity.get()?.record { GlaudService.startRecording(context, kind, folder?.name) }
     }
 
     override fun continueRecording(id: String) {
@@ -150,13 +151,13 @@ class Phone(private val context: Context) : Platform {
         val glaud = Uri.parse("package:${context.packageName}")
         if (context.getSystemService(ActivityManager::class.java).isBackgroundRestricted) {
             add(
-                Obstacle("This phone is set to stop Glaud in the background, so a recording ends when you leave the app. Allow background use under Battery.", "Open settings") {
+                Obstacle("Android is set to stop Glaud in the background, so a recording ends when you leave the app. Allow background use under Battery.", "Open settings") {
                     start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, glaud))
                 },
             )
         } else if (!power.isIgnoringBatteryOptimizations(context.packageName)) {
             add(
-                Obstacle("This phone may stop Glaud to save battery, which would cut a recording short.", "Let Glaud run in the background") {
+                Obstacle("Android may stop Glaud to save battery, which would cut a recording short.", "Let Glaud run in the background") {
                     start(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, glaud))
                 },
             )
@@ -229,6 +230,10 @@ class Phone(private val context: Context) : Platform {
         }
     }
 
+    override fun sendRecording(id: String, audio: File) = prepare("the recording") { folder ->
+        share(listOf(audio.copyTo(File(folder, "$id.ogg"))), "Send the recording to another device")
+    }
+
     /** Makes files in an empty folder, away from the main thread. */
     private fun prepare(what: String, make: suspend (File) -> Unit) {
         model.glaud.scope.launch(Dispatchers.IO) {
@@ -249,6 +254,7 @@ class Phone(private val context: Context) : Platform {
         "txt" -> "text/plain"
         "pdf" -> "application/pdf"
         "m4a" -> "audio/mp4"
+        "ogg" -> "audio/ogg"
         "png" -> "image/png"
         else -> "image/jpeg"
     }
@@ -276,7 +282,7 @@ class Phone(private val context: Context) : Platform {
         try {
             activity.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
-            model.message = "No app on this phone can open that"
+            model.message = "No app on this device can open that"
         }
     }
 }

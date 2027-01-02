@@ -1,6 +1,7 @@
 package app.glaud.store
 
 import app.glaud.data.attempt
+import app.glaud.data.forceOntoStorage
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.FileSystemException
@@ -11,16 +12,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.KSerializer
 
-/** A value that is kept in a JSON file. A missing or damaged file counts as [default]. */
-class StoredValue<T>(private val file: File, private val serializer: KSerializer<T>, default: T) {
-    private val _value = MutableStateFlow(file.readJson(serializer) ?: default)
+/** A value that is kept in a JSON file. A missing or damaged file counts as [default]. Most of the app only gets to see the [visible] part. */
+class StoredValue<T>(private val file: File, private val serializer: KSerializer<T>, default: T, private val visible: (T) -> T = { it }) {
+    /** Including what is not visible. */
+    @Volatile var everything: T = file.readJson(serializer) ?: default
+        private set
+    private val _value = MutableStateFlow(visible(everything))
     val value: StateFlow<T> = _value.asStateFlow()
 
     /** On a full storage the change still counts, but only until the app is closed. */
     @Synchronized
     fun update(change: (T) -> T) {
-        val changed = change(_value.value)
-        _value.value = changed
+        val changed = change(everything)
+        everything = changed
+        _value.value = visible(changed)
         attempt { file.writeJson(serializer, changed) }
     }
 }
@@ -38,7 +43,7 @@ internal fun File.writeAtomically(content: ByteArray) {
     val temp = File(parentFile, "$name.tmp")
     FileOutputStream(temp).use {
         it.write(content)
-        it.fd.sync() // otherwise a dead battery can leave an empty file under the final name
+        temp.forceOntoStorage(it.fd) // otherwise a dead battery can leave an empty file under the final name
     }
     patiently { Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
 }

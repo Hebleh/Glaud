@@ -32,11 +32,11 @@ class GlaudApp : Application() {
         super.onCreate()
         val memory = ActivityManager.MemoryInfo().also(getSystemService(ActivityManager::class.java)::getMemoryInfo).totalMem
         glaud = Glaud(filesDir, Device(isPhone = true, threads = 4, memory, File(applicationInfo.nativeLibraryDir)), scope, ::SpeakerSink)
-        glaud.recorder.watched = false // until Glaud is opened, because the tile records without it
         secondCopy = SecondCopy(this, glaud.library)
         glaud.onSendToComputer = { SyncWorker.start(this) }
         glaud.onRecorded = { recording ->
             notifySaved(this, recording)
+            if (glaud.library.settings.value.computer != null) LateWorker.plan(this)
             scope.launch(Dispatchers.IO) {
                 secondCopy.update()
                 glaud.library.reserveSpace()

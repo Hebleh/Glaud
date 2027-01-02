@@ -28,10 +28,10 @@ import app.glaud.store.Settings
 @Composable
 internal fun ReceivingSection(model: AppModel, settings: Settings, change: ((Settings) -> Settings) -> Unit) {
     Section("Work for my other devices")
-    Toggle("Transcribe and summarize recordings from my other devices", settings.receiveFromPhone) { on -> change { it.copy(receiveFromPhone = on) } }
+    Toggle("Transcribe recordings from my other devices", settings.receiveFromPhone) { on -> change { it.copy(receiveFromPhone = on) } }
     val pairing = model.platform.pairing()
     if (pairing == null) {
-        Hint("Your phone or laptop sends its recordings here. Only paired devices can connect, and the connection is encrypted.")
+        Hint("Your phone, tablet or laptop sends its recordings here. Only paired devices can connect, and the connection is encrypted.")
         return
     }
     var show by remember { mutableStateOf(false) }
@@ -39,7 +39,7 @@ internal fun ReceivingSection(model: AppModel, settings: Settings, change: ((Set
     if (show) {
         val link = remember(pairing) { pairing.toLink() }
         QrCode(remember(link) { model.platform.qrCode(link) })
-        Hint("On your phone, open Glaud, then Settings, then Scan pairing code. Anyone with this code can send recordings here, so keep it private.")
+        Hint("On your phone or tablet, open Glaud, then Settings, then Scan pairing code. Anyone with this code can send recordings here, so keep it private.")
         Hint("If this computer asks whether Glaud may receive connections, allow it, on public networks too. Otherwise nothing arrives.")
         TextButton(onClick = { model.platform.copy(link) }) { Text("Copy the code for another computer") }
     }
@@ -73,7 +73,7 @@ internal fun SendingSection(model: AppModel, settings: Settings, change: ((Setti
     Section(if (isPhone) "Your computer" else "Let another computer do the work", divider)
     val computer = settings.computer
     if (computer == null) {
-        val saving = if (isPhone) ", which saves phone battery" else ""
+        val saving = if (isPhone) ", which saves battery" else ""
         Hint("Pair a stronger computer and it does the transcribing and summarizing$saving. There, open Glaud, then Settings, and turn on work for other devices.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (isPhone) OutlinedButton(onClick = model.platform::scanPairingCode) { Text("Scan pairing code") }

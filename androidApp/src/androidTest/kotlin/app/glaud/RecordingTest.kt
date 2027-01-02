@@ -92,8 +92,7 @@ class RecordingTest {
         val length = OggOpusReader.durationMs(glaud.library.audioFile(recording.id))
         assertTrue("only $length ms were saved", length >= asleepAt + 6_000)
         assertEquals(1, recording.marks.size)
-        Thread.sleep(1_000)
-        assertEquals("the service should be gone", null, notificationTitle())
+        waitFor("the service to be gone", seconds = 5) { while (notificationTitle() != null) kotlinx.coroutines.delay(100) }
         glaud.library.delete(recording.id)
     }
 
@@ -149,6 +148,28 @@ class RecordingTest {
         assertNull(copies.find(id))
     }
 
+    /** As after a move to another phone, where Android no longer knows whose the earlier copies are. */
+    @Test
+    fun doesNotCopyAgainAndAgainIfTheNameIsTaken() {
+        val copies = (context.applicationContext as GlaudApp).secondCopy
+        val folder = "/sdcard/Recordings/Glaud"
+        val id = glaud.library.create(RecordingKind.Note).id
+        shell("mkdir -p $folder")
+        shell("touch $folder/$id.ogg")
+        try {
+            OggOpusWriter(glaud.library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE)) }
+            glaud.library.update(id) { it.copy(durationMs = 1_000) }
+            repeat(3) { copies.update() }
+            assertEquals("the one of before, and one that Glaud made", 2, shell("ls $folder").lines().count { it.startsWith(id) })
+            glaud.library.delete(id)
+            glaud.library.deleteForever(id)
+            assertNull(copies.find(id))
+            assertEquals(1, shell("ls $folder").lines().count { it.startsWith(id) })
+        } finally {
+            shell("rm $folder/$id.ogg")
+        }
+    }
+
     @Test
     fun exportsAudioThatOtherAppsCanPlay() {
         val opus = File(context.cacheDir, "tone.opus")
@@ -167,7 +188,7 @@ class RecordingTest {
     }
 
     @Test
-    fun tileActivityStartsARecording() {
+    fun startsARecordingWithoutTheWindow() {
         context.startActivity(Intent(context, StartRecordingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         waitFor("recording to start") { elapsed(1_500) }
         glaud.recorder.stop()

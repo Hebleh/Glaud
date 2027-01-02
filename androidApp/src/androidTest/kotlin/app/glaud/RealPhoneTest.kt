@@ -2,9 +2,13 @@ package app.glaud
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.glaud.audio.OggOpusReader
+import app.glaud.audio.PcmSource
+import app.glaud.audio.SAMPLE_RATE
 import app.glaud.data.Pairing
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
@@ -59,6 +63,53 @@ class RealPhoneTest {
         val text = glaud.library.transcript(id)!!.toText()
         report("transcribed ${glaud.library.get(id)?.durationMs} ms in ${(System.nanoTime() - started) / 1_000_000} ms: $text")
         assertTrue(text, text.contains("Calvin cycle", ignoreCase = true))
+    }
+
+    /** A class begins while a summary is being written. The sound is made up, so this needs no microphone. */
+    @Test
+    fun aSummaryMakesRoomForARecording() {
+        assumeTrue("no model for summaries", glaud.localModels?.ready?.value == true)
+        /** Also finds what an engine leaves behind when it ends badly. */
+        fun engineRuns() = File("/proc").listFiles { file -> file.name.all(Char::isDigit) }.orEmpty().any { process ->
+            runCatching { "llama-server" in File(process, "cmdline").readText() }.getOrDefault(false)
+        }
+        fun waitFor(what: String, seconds: Int, condition: () -> Boolean): Long {
+            val started = SystemClock.elapsedRealtime()
+            while (!condition()) {
+                assertTrue("$what took longer than $seconds s", SystemClock.elapsedRealtime() - started < seconds * 1_000)
+                Thread.sleep(20)
+            }
+            return SystemClock.elapsedRealtime() - started
+        }
+        val silence = object : PcmSource {
+            override fun read(buffer: ShortArray) = minOf(buffer.size, SAMPLE_RATE / 50).also { Thread.sleep(20); buffer.fill(0) }
+            override fun close() = Unit
+        }
+        val library = glaud.library
+        val lecture = library.create(RecordingKind.Class).id
+        val said = List(400) { Segment(it * 7_000L, it * 7_000L + 6_000, "Step $it of the Calvin cycle turns carbon dioxide into sugar with the energy of light.") }
+        library.saveTranscript(lecture, Transcript(said))
+        library.update(lecture) { it.copy(durationMs = 2_800_000) }
+        try {
+            glaud.processor.enqueue(lecture, Step.Summarize)
+            waitFor("starting the engine", 60) { engineRuns() }
+            Thread.sleep(15_000) // it has read the model and is at work
+            assertTrue("The engine is gone: ${library.get(lecture)?.summaryError}", engineRuns())
+            glaud.recorder.start(RecordingKind.Class) { silence }
+            report("the engine was gone ${waitFor("making room", 5) { !engineRuns() }} ms after a recording began")
+            Thread.sleep(5_000)
+            assertFalse("The engine came back during the recording", engineRuns())
+            val id = glaud.recorder.live.value!!.id
+            glaud.recorder.stop()
+            val saved = OggOpusReader.durationMs(library.audioFile(id))
+            library.discard(id)
+            assertTrue("Only $saved ms were saved", saved > 4_500)
+            report("the engine was back ${waitFor("going on", 60) { engineRuns() }} ms after the recording of $saved ms")
+        } finally {
+            glaud.recorder.stop()
+            glaud.processor.cancel(lecture)
+            library.discard(lecture)
+        }
     }
 
     /** The phone's half of the relay, with this test playing the computer. */

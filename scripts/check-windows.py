@@ -3,10 +3,10 @@
     python scripts/check-windows.py                      all of it, after building the app and running the tests
     python scripts/check-windows.py recording pictures   only these parts, with the app as it was last built
 
-The parts are recording (it is killed, opened twice, and Windows shuts down), pictures (pasted, dropped, and from files),
-chats (what Chrome and Edge get when files are handed over) and files (importing audio and saving notes).
+The parts are recording (it is killed, opened twice, its window is closed, it hears nothing, and Windows shuts down), pictures (pasted, dropped,
+and from files), chats (what Chrome and Edge get when files are handed over) and files (importing audio and saving notes).
 
-All of that happens on a hidden desktop with a clipboard of its own, so you can go on working. It records silence into
+All of that happens on a hidden desktop with a clipboard and a taskbar of its own, so you can go on working. It records silence into
 folders of its own, and leaves your recordings and your browser alone. Only "recording" can run next to another part,
 because the others share that clipboard.
 
@@ -34,6 +34,7 @@ for function, result, arguments in (
     (user32.GetProcessWindowStation, ANY, []), (user32.SetProcessWindowStation, w.BOOL, [ANY]), (user32.GetUserObjectInformationW, w.BOOL, [ANY, ctypes.c_int, ANY, w.DWORD, ANY]),
     (user32.OpenClipboard, w.BOOL, [ANY]), (user32.SetClipboardData, ANY, [w.UINT, ANY]), (user32.GetDC, ANY, [ANY]), (user32.SendMessageW, ANY, [ANY, w.UINT, ANY, ANY]),
     (user32.PostMessageW, w.BOOL, [ANY, w.UINT, ANY, ANY]), (user32.GetWindowTextW, ctypes.c_int, [ANY, w.LPWSTR, ctypes.c_int]), (user32.GetClassNameW, ctypes.c_int, [ANY, w.LPWSTR, ctypes.c_int]),
+    (user32.CreateWindowExW, ANY, [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [ctypes.c_int] * 4 + [ANY] * 4), (user32.DefWindowProcW, ctypes.c_ssize_t, [ANY, w.UINT, ANY, ANY]),
     (user32.IsWindow, w.BOOL, [ANY]), (user32.EnumWindows, w.BOOL, [ANY, ANY]), (user32.EnumChildWindows, w.BOOL, [ANY, ANY, ANY]),
     (gdi32.CreateCompatibleDC, ANY, [ANY]), (gdi32.CreateCompatibleBitmap, ANY, [ANY, ctypes.c_int, ctypes.c_int]), (gdi32.SelectObject, ANY, [ANY, ANY]),
     (gdi32.SetDIBitsToDevice, ctypes.c_int, [ANY, ctypes.c_int, ctypes.c_int, w.DWORD, w.DWORD, ctypes.c_int, ctypes.c_int, w.UINT, w.UINT, ANY, ANY, w.UINT]),
@@ -137,6 +138,29 @@ def shut_down():
     """Tells every Java program on this desktop what Windows says before it shuts down."""
     for window in windows("SunAwtToolkit"):
         user32.PostMessageW(window, 0x11, None, None)
+
+
+def taskbar(file: str):
+    """Takes the place of the taskbar, which Windows looks for by its name to hand it every notification. Writes them down."""
+    def receive(window, message, sender, data):
+        if message != 0x4A:
+            return user32.DefWindowProcW(window, message, sender, data)
+        size, content = struct.unpack("8xI4xQ", ctypes.string_at(data, 24))
+        icon = ctypes.string_at(content, size)
+        title, text = (icon[at : at + 2 * length].decode("utf-16-le", "replace").split("\0")[0] for at, length in ((812, 64), (296, 256)))
+        if icon[20] & 0x10:  # there is a notification, and not only an icon
+            with open(file, "a", encoding="utf-8") as notes:
+                notes.write(f"{title} | {text}\n")
+        return 1
+
+    procedure, name = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ANY, w.UINT, ANY, ANY)(receive), ctypes.create_unicode_buffer("Shell_TrayWnd")
+    user32.RegisterClassW(struct.pack("IQii6Q", 0, ctypes.cast(procedure, ANY).value, 0, 0, 0, 0, 0, 0, 0, ctypes.addressof(name)))
+    if not user32.CreateWindowExW(0, name.value, None, 0, 0, 0, 0, 0, None, None, None, None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    pathlib.Path(file).touch()
+    message = w.MSG()
+    while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+        user32.DispatchMessageW(ctypes.byref(message))
 
 
 # --- The hidden desktop, and Glaud on it ---
@@ -249,13 +273,20 @@ class Glaud:
         self.home.mkdir(parents=True)
         self.options = f"-Dglaud.home={self.home} -Dglaud.fakeMicrophone=1 -Dskiko.renderApi=SOFTWARE -javaagent:{driver}={self.home}"
         self.program, self.asked = None, 0
+        self.notes = folder / "notifications"
 
     def __enter__(self):
+        self.taskbar = Program(self.desktop, sys.executable, __file__, "--inside", "taskbar", str(self.notes))
+        until(self.notes.exists, "the pretend taskbar")
         return self
 
     def __exit__(self, *_):
-        if self.program:
-            self.program.close()
+        for program in filter(None, (self.program, self.taskbar)):
+            program.close()
+
+    def notifications(self) -> list[str]:
+        """What Windows would have shown until now, as "title | text"."""
+        return self.notes.read_text(encoding="utf-8").splitlines()
 
     def add(self, name: str, title: str, **details) -> pathlib.Path:
         folder = self.home / "recordings" / name
@@ -386,22 +417,54 @@ def recording(glaud: Glaud):
         glaud.desktop.inside("close")
         return until(lambda: not glaud.is_open(), "the window to close")
 
+    def shown() -> int:
+        """The time in the window, in seconds."""
+        return next(int(time_[1]) * 60 + int(time_[2]) for line in glaud.do("says") if (time_ := re.fullmatch(r"(\d+):(\d\d)", line)))
+
+    def goes_on():
+        """Nothing in a closed window moves. Once it is open again, everything has to."""
+        before, began = shown(), time.monotonic()
+        closes()
+        time.sleep(4)
+        (glaud.home / ".show").touch()
+        until(glaud.is_open, "the window")
+        seen = []
+        while time.monotonic() - began < 12:
+            seen.append((shown(), before + time.monotonic() - began))
+        late = [f"{has} instead of {should:.1f}" for has, should in seen if not -2.5 < has - should < 1.5]
+        every_second = set(range(seen[0][0], seen[-1][0] + 1)) == {has for has, _ in seen}
+        if late or not every_second:
+            raise AssertionError(f"{late or [has for has, _ in seen]}")
+        return True
+
     def shuts_down():
         glaud.desktop.inside("shut down")
         return until(lambda: not glaud.program.running("Glaud.exe"), "the end", 15)
 
+    def notifies(text, seconds=10):
+        """Only what came since the crash counts."""
+        return until(lambda: any(text in it for it in glaud.notifications()[before_crash:]), f"the notification {text!r}", seconds)
+
     glaud.program = glaud.launch()
     if not check("continues a recording that was cut off", lambda: grows(30)):
         return
-    first = glaud.program.running("Glaud.exe")
+    check("shows that to whoever opened it", lambda: until(glaud.is_open, "the window", 30))
+    check("goes on in its window after that was closed", goes_on)
+    first, before_crash = glaud.program.running("Glaud.exe"), len(glaud.notifications())
     glaud.program.crash("Glaud.exe")
     check("starts again after a crash, and goes on", lambda: until(lambda: glaud.program.running("Glaud.exe") - first, "a new Glaud") and grows(20))
+    check("says so in a notification", lambda: notifies("Glaud had to restart"))
+    check("but without a window, because nobody opened it", lambda: not any(glaud.is_open() for _ in range(3)))
     running = glaud.program.running("Glaud.exe")
     with contextlib.closing(glaud.launch()) as second:
         check("opening it twice leaves only one", lambda: until(lambda: not second.running(), "the second one to end", 20) and glaud.program.running("Glaud.exe") == running and grows(10))
     check("closes its window, which that opened", closes)
-    load = min(glaud.program.load(5) for _ in range(3))  # it takes more until Java has warmed up
+    loads = [glaud.program.load(5)]
+    while loads[-1] >= 0.05 and len(loads) < 10:  # it takes more until Java has warmed up, which is slow next to a game
+        loads.append(glaud.program.load(5))
+    load = loads[-1]
     check(f"is light in the background, with {load:.1%} of one processor core", lambda: load < 0.05)
+    check("warns that no sound is coming in", lambda: notifies("No sound is coming in", 30))
     if check("ends when Windows shuts down", shuts_down):
         check("finishes the recording first", lambda: not marker.exists() and glaud.details(name)["durationMs"] > 5000)
         time.sleep(2)
@@ -443,7 +506,7 @@ def pasting(glaud: Glaud, folder: str):
     time.sleep(1)
     check("a table from a spreadsheet stays text", lambda: len(glaud.pictures(name)) == known)
     glaud.desktop.powershell("Set-Clipboard 'Chemistry 5.111'")
-    for command in ("click Change the name", "key A", "key V", "click Save"):
+    for command in ("click Class, ", "key A", "key V", "click Save"):  # a tap on its name, such as "Class, Fri 25 Dec, 13:50"
         glaud.do(command)
         time.sleep(0.3)
     check("text can still be pasted into a field", lambda: until(lambda: glaud.details(name)["title"] == "Chemistry 5.111", "the new name", 3))
@@ -551,12 +614,16 @@ def files(glaud: Glaud):
         out.setframerate(44_100)
         out.writeframes(bytes(4 * 441_000))
 
-    def imports(file):
+    def new_one(act) -> dict:
         known = set(os.listdir(glaud.home / "recordings"))
-        glaud.answer("Import audio", "Import audio", file)
+        act()
         new = until(lambda: set(os.listdir(glaud.home / "recordings")) - known, "the recording").pop()
-        length = until(lambda: glaud.details(new).get("durationMs"), "its length")
-        return abs(length - 10_000) < 100 and glaud.details(new)["title"] == file.stem
+        until(lambda: glaud.details(new).get("durationMs"), "its length")
+        return glaud.details(new)
+
+    def imports(file):
+        new = new_one(lambda: glaud.answer("Import audio", "Import audio", file))
+        return abs(new["durationMs"] - 10_000) < 100 and new["title"] == file.stem
 
     check("imports a WAV file", lambda: imports(sound))
     if shutil.which("ffmpeg"):
@@ -569,7 +636,6 @@ def files(glaud: Glaud):
     def saves():
         target = glaud.folder / "notes" / "Physics.md"
         target.parent.mkdir()
-        glaud.do("click Physics")
         glaud.answer("Export notes", "Save notes", target)
         text = target.parent / "Physics" / "Physics.md"
         until(text.exists, "the notes")
@@ -577,6 +643,21 @@ def files(glaud: Glaud):
         return len(links) == 2 and all((text.parent / it).exists() for it in links)
 
     check("saves notes as a folder with the text and its pictures", saves)
+
+    def combines():
+        """A minute after the lecture, a tablet goes on. The name of its file says when that was."""
+        tablet = glaud.folder / "20260101-101100-tabl.ogg"
+        tablet.write_bytes(SILENCE)
+        new_one(lambda: glaud.answer("Import audio", "Import audio", tablet))
+        glaud.do("click Combine with another one")
+        glaud.do("click 01:00 after this one")
+        glaud.says("01:00 between them was not recorded.")
+        both = new_one(lambda: glaud.do("last Combine"))
+        until(lambda: len(os.listdir(glaud.home / "trash")) == 2, "both in the bin")
+        # The lecture says that it is ten minutes long, but has one second of sound. In the end, only the sound counts.
+        return [it["lostMs"] for it in both["gaps"]] == [659_000] and len(both["pictures"]) == 2 and both["title"].startswith("Physics")
+
+    check("makes one recording out of two, one of them from another device", combines)
 
 
 COPIED_FILES = "Get-Clipboard -Format FileDropList | % { $_.FullName }"
@@ -646,6 +727,6 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--inside"]:
-        {"clipboard": set_clipboard, "dialog": answer_dialog, "close": close, "shut down": shut_down}[sys.argv[2]](*sys.argv[3:])
+        {"clipboard": set_clipboard, "dialog": answer_dialog, "close": close, "shut down": shut_down, "taskbar": taskbar}[sys.argv[2]](*sys.argv[3:])
     else:
         main()

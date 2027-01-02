@@ -84,6 +84,16 @@ class LlamaServerTest {
         )
         assertEquals(LlamaServer.Hardware(maxGpuVramBytes = 24_540L * 1_048_576L), pc)
 
+        val laptop = LlamaServer.parseDevices(
+            """
+            0.00.179.452 D ggml_vulkan: Found 1 Vulkan devices:
+            0.00.181.620 D ggml_vulkan: 0 = Intel(R) Iris(R) Xe Graphics (Intel Corporation) | uma: 1 | rebar: 1 | fp16: 1 | warp size: 32
+            Available devices:
+              Vulkan0: Intel(R) Iris(R) Xe Graphics (16224 MiB, 15411 MiB free)
+            """.trimIndent(),
+        )
+        assertEquals(LlamaServer.Hardware(), laptop, "a chip inside the processor is not a graphics card")
+
         val phone = LlamaServer.parseDevices(
             """
             Available devices:

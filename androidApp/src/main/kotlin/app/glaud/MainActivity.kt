@@ -25,10 +25,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.glaud.data.Folder
 import app.glaud.data.attempt
 import app.glaud.ui.App
 import app.glaud.ui.AppModel
-import app.glaud.ui.Tab
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +49,10 @@ class MainActivity : ComponentActivity() {
     private val askForMicrophone = registerForActivityResult(RequestMultiplePermissions()) {
         if (hasMicrophone()) record(state.onceAllowed) else state.model.message = "Allow the microphone in Android settings to record"
     }
-    private val pickAudio = registerForActivityResult(OpenMultipleDocuments()) { it.forEach(::import) }
+    private val pickAudio = registerForActivityResult(OpenMultipleDocuments()) { chosen ->
+        val folder = glaud.library.folders.find(state.model.openFolder)
+        chosen.forEach { import(it, folder) }
+    }
     private val pickPictures = registerForActivityResult(PickMultipleVisualMedia()) { state.phone.addPictures(it) }
     private val openCamera = registerForActivityResult(TakePicture()) { state.phone.photoTaken(it) }
     private val askForCamera = registerForActivityResult(RequestPermission()) {
@@ -61,7 +64,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            BackHandler(enabled = state.model.openRecording != null || state.model.tab != Tab.Recordings) { state.model.back() }
+            BackHandler(enabled = state.model.canGoBack) { state.model.back() }
             App(state.model)
         }
         if (savedInstanceState == null) handle(intent)
@@ -73,23 +76,11 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    override fun onStart() {
-        super.onStart()
-        glaud.recorder.watched = true
-    }
-
-    override fun onStop() {
-        super.onStop()
-        glaud.recorder.watched = false
-    }
-
     override fun onResume() {
         super.onResume()
         state.phone.onScreen(this)
-        // Only an app on screen can get the microphone back, in case Android had taken it away.
-        if (glaud.recorder.isRecording.value) GlaudService.send(this, GlaudService.REFRESH)
-        val waiting = glaud.library.items.value.any { it.recording.sendToComputer }
-        if (waiting) SyncWorker.start(this) // no need to wait for the next automatic attempt
+        // Only an app on screen can get the microphone back, in case Android had taken it away. Anything else can wait then.
+        if (glaud.recorder.isRecording.value) GlaudService.send(this, GlaudService.REFRESH) else glaud.contactComputer()
     }
 
     private fun handle(intent: Intent) {
@@ -101,7 +92,7 @@ class MainActivity : ComponentActivity() {
         }
         val (pictures, sounds) = shared.partition { (contentResolver.getType(it) ?: intent.type).orEmpty().startsWith("image/") }
         state.phone.addPictures(pictures)
-        sounds.forEach(::import)
+        sounds.forEach { import(it) }
         // Other apps can send this too, so it only ever leads to Android's question.
         if (intent.action == RECORD && !hasMicrophone()) {
             val id = intent.getStringExtra(StartRecordingActivity.CONTINUE)
@@ -141,7 +132,7 @@ class MainActivity : ComponentActivity() {
         try {
             openCamera.launch(state.phone.newPhoto())
         } catch (_: ActivityNotFoundException) {
-            state.model.message = "This phone has no camera app"
+            state.model.message = "There is no camera app on this device"
         }
     }
 
@@ -154,13 +145,13 @@ class MainActivity : ComponentActivity() {
         ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(false).setPrompt("Scan the code shown in Glaud on your computer"),
     )
 
-    private fun import(uri: Uri) {
+    private fun import(uri: Uri, folder: Folder? = null) {
         val app = applicationContext
         glaud.scope.launch(Dispatchers.IO) {
             try {
                 val name = app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null }?.substringBeforeLast('.') ?: "Imported audio"
-                app.glaud.import(name) { importAudio(app, uri, it) }
+                app.glaud.import(name, folder) { importAudio(app, uri, it) }
             } catch (e: Exception) {
                 state.model.message = "Could not import that: ${e.message}"
             }

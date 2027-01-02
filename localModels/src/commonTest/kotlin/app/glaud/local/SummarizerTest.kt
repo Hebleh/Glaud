@@ -1,5 +1,7 @@
 package app.glaud.local
 
+import app.glaud.data.Folder
+import app.glaud.data.MOST_TERMS
 import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
@@ -36,6 +38,7 @@ class SummarizerTest {
         assertEquals("## Overview\nDone", Summarizer(model).summarize(recording, lecture(30)))
         assertEquals(2, model.prompts.size) // the tasks, then the summary
         assertContains(model.prompts.last(), "exam hints")
+        assertContains(model.prompts.first(), "every hint about what will be in an exam") // whose answer replaces that part
         // The same start lets the second prompt reuse what the model read for the first.
         val shared = model.prompts[0].commonPrefixWith(model.prompts[1])
         assertContains(shared, "Sentence number 89.")
@@ -82,6 +85,7 @@ class SummarizerTest {
             "- [ ] Сдать лабораторную до пятницы (12:30)", "- [ ] Прочитать седьмую главу (48:10)", "- [ ] Διαβάστε το κεφάλαιο επτά",
             "- [ ] Présenter le budget", "- [ ] Presenter une idée", // almost the same, but not quite
             "- [ ] Anna: show the prototype (during the next meeting)", "- [ ] Send the slides (not assigned)",
+            "- [ ] No formula sheet will be given in the exam (01:35)", "- [ ] No proofs discussed today will be in the exam", // hints that begin like "No homework was given"
         )
         assertEquals(tasks, Summarizer.tasksIn(tasks.joinToString("\n")))
     }
@@ -93,6 +97,22 @@ class SummarizerTest {
             "## Overview\nText\n## Key ideas\n### Sub\n```bash\n# comment\n```\n## Review questions",
             Summarizer.normalizeHeadings(raw),
         )
+    }
+
+    @Test
+    fun aClassWithoutADiscussionHasNoHeadingForOne() {
+        val summary = "## Overview\nEnzymes.\n\n## Group discussion\n%s\n\n## To do and exam hints\n- Read chapter 7"
+        val without = "## Overview\nEnzymes.\n\n## To do and exam hints\n- Read chapter 7"
+        val empty = listOf(
+            "No group discussion content was captured in the transcript. Dr. Lee talked.", "*(None)*", "- There was no group discussion.", "Nothing was discussed.", "No group work took place.", "",
+        )
+        for (nothing in empty) assertEquals(without, Summarizer.withoutEmptyDiscussion(summary.replace("%s", nothing)), nothing)
+        val real = listOf(
+            "- Ana suggested catalase.", "**Nobody** wants to print the poster.", "- Not all agreed: Ben has a shift.", "- No decision yet: Ana suggested catalase, and Ben wants to ask first.",
+            "None of them can print it, so Ben asks in the library.", "- No group has a topic yet.\n- Ana suggested catalase.",
+        )
+        for (something in real) assertContains(Summarizer.withoutEmptyDiscussion(summary.replace("%s", something)), something)
+        assertEquals(without, Summarizer.withoutEmptyDiscussion(without))
     }
 
     @Test
@@ -157,6 +177,34 @@ class SummarizerTest {
         val czech = FakeModel(16_384, counted = { it.length * 10 / 24 })
         assertEquals(2, pieces(czech))
         assertTrue(czech.prompts.all { it.length * 10 / 24 < 16_384 - Summarizer.PART_TOKENS })
+    }
+
+    @Test
+    fun aLongListOfTermsTakesItsRoomFromTheText() = runBlocking {
+        fun count(text: String) = text.length * 10 / 35
+        val model = FakeModel(8_192, counted = ::count)
+        Summarizer(model).summarize(recording.copy(folder = Folder("Statistics", terms = List(MOST_TERMS) { "Sentence number $it" })), lecture(60))
+        for (prompt in model.prompts) {
+            val answer = if ("answer only: None" in prompt) Summarizer.TASK_TOKENS else if ("on this part only" in prompt) Summarizer.PART_TOKENS else Summarizer.ANSWER_TOKENS
+            assertTrue(count(prompt) + answer <= 8_192, "${count(prompt)} tokens and $answer for the answer")
+        }
+    }
+
+    /** The summary of a real lecture had a line about every term on the list, such as "Heisenberg: Physicist mentioned in passing". */
+    @Test
+    fun aTermThatNeverCameUpIsNotPassedOn() = runBlocking {
+        val model = FakeModel()
+        Summarizer(model).summarize(recording.copy(folder = Folder("Biology 101", terms = listOf("Cell", "Heisenberg"))), lecture(30))
+        for (prompt in model.prompts) assertContains(prompt, "Names and terms: Cell\n")
+    }
+
+    /** Otherwise every "reaction" explains what an ion is. */
+    @Test
+    fun aTermInsideAnotherWordDidNotComeUp() = runBlocking {
+        val model = FakeModel()
+        val said = Transcript(listOf(Segment(0, 9_000, "The reaction is based on two Protons, says O'Brien.")))
+        Summarizer(model).summarize(recording.copy(folder = Folder("Chemistry", terms = listOf("ion", "base", "proton", "Brien"))), said)
+        for (prompt in model.prompts) assertContains(prompt, "Names and terms: proton, Brien\n")
     }
 
     @Test

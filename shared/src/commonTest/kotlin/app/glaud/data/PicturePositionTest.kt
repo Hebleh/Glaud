@@ -17,6 +17,8 @@ class PicturePositionTest {
         assertEquals(listOf(0.0, 4.0, 10.0, 10.0, 10.0, 15.0, 20.0, 20.0), listOf(-3.0, 4.0, 10.0, 12.5, 15.0, 20.0, 25.0, 60.0).map(::at))
         fun away(minutes: Double) = paused.distanceTo(start + (minutes * 60_000).toLong()) / 60_000.0
         assertEquals(listOf(3.0, 0.0, 0.0, 0.0, 35.0), listOf(-3.0, 0.0, 12.5, 25.0, 60.0).map(::away))
+        fun running(minutes: Double) = paused.wasRunningAt(start + (minutes * 60_000).toLong())
+        assertEquals(listOf(false, true, true, false, true, true, false), listOf(-3.0, 0.0, 9.0, 12.5, 15.0, 24.0, 26.0).map(::running))
     }
 
     @Test
@@ -26,6 +28,7 @@ class PicturePositionTest {
         assertEquals(0, running.distanceTo(start + 3_600_000))
         val resumed = recording(null, ClockPoint(0, start), ClockPoint(600_000, start + 4_200_000)) // after an hour of pause
         assertEquals(0, resumed.distanceTo(start + 1_800_000), "in the pause")
+        assertEquals(listOf(true, false, true), listOf(300_000L, 1_800_000L, 9_000_000L).map { resumed.wasRunningAt(start + it) })
     }
 
     @Test
@@ -45,6 +48,7 @@ class PicturePositionTest {
     fun nobodyKnowsWhenImportedAudioWasMade() {
         val imported = recording(1_200_000).copy(imported = true)
         assertEquals(Long.MAX_VALUE, imported.distanceTo(start + 60_000), "it only came here at that time")
+        assertFalse(imported.wasRunningAt(start + 60_000))
         assertEquals(0, imported.positionOf(start + 60_000))
         val continued = imported.copy(durationMs = 1_800_000, clock = listOf(ClockPoint(1_200_000, start + 7_200_000)))
         assertEquals(0, continued.distanceTo(start + 7_260_000))

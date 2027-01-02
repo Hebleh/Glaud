@@ -8,11 +8,12 @@ import app.glaud.audio.SAMPLE_RATE
  * Chunks never exceed [MAX_CHUNK]. On longer ones the recognizer starts to lose the opening words, and a
  * lecturer can easily talk for a minute without a real pause. When no pause turns up, the cut is made at the
  * quietest moment, so it does not land inside a word.
+ *
+ * @param start the position in the recording of the first sample that it gets
  */
-internal class SpeechChunker(private val detector: SpeechDetector) {
+internal class SpeechChunker(private val detector: SpeechDetector, private var start: Long = 0) {
     private var buffer = FloatArray(MAX_CHUNK + SAMPLE_RATE)
     private var filled = 0
-    private var start = 0L
     private var analyzed = 0
     private val speech = ArrayDeque<Boolean>() // one flag per analyzed window
 

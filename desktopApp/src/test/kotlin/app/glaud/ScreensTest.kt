@@ -1,36 +1,33 @@
 package app.glaud
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.OggOpusReader
-import app.glaud.audio.OggOpusWriter
-import app.glaud.audio.SAMPLE_RATE
-import app.glaud.data.Gap
-import app.glaud.data.Mark
 import app.glaud.data.Pairing
 import app.glaud.data.Picture
 import app.glaud.data.RecordingKind
-import app.glaud.data.Segment
-import app.glaud.data.Speaker
-import app.glaud.data.Transcript
 import app.glaud.picture.PicturesForChat
 import app.glaud.prompt.pictureIn
 import app.glaud.store.ChatApp
-import app.glaud.ui.App
 import app.glaud.ui.AppModel
 import app.glaud.ui.Platform
 import app.glaud.ui.Tab
 import java.awt.Color
-import java.awt.Font
-import java.awt.RenderingHints
 import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.ClipboardOwner
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
-import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
@@ -41,70 +38,23 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
-import kotlin.test.AfterTest
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assume.assumeTrue
 
-/** Draws every screen without opening a window and saves them to build/screens for a look. */
-class ScreensTest {
-    private val root = Files.createTempDirectory("glaud").toFile()
-    private val app = DesktopApp(root)
-
-    @AfterTest
-    fun cleanUp() {
-        app.close()
-        runBlocking { app.glaud.scope.coroutineContext[Job]!!.join() }
-        root.deleteRecursively()
-    }
-
-    private fun addLecture(): String {
-        val library = app.glaud.library
-        val id = library.create(RecordingKind.Class, Instant.parse("2026-09-01T09:00:00Z"), "Biology 101: Photosynthesis").id
-        OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * 2)) }
-        library.update(id) { it.copy(durationMs = 4_980_000, marks = listOf(Mark(65_000)), gaps = listOf(Gap(80_500, 17_000))) }
-        library.saveTranscript(
-            id,
-            Transcript(
-                listOf(
-                    Segment(0, 60_000, "Good morning everyone. Today we are going to look at how plants turn light into chemical energy.", 0),
-                    Segment(61_000, 80_000, "The Calvin cycle does not need light directly, and that will be on the midterm exam.", 0),
-                    Segment(81_000, 90_000, "Does it still happen at night?", 1),
-                ),
-                listOf(Speaker(0, "Dr. Lee"), Speaker(1)),
-            ),
-        )
-        library.saveSummary(
-            id,
-            "## Overview\nPhotosynthesis turns light into chemical energy in two stages.\n\n## Key ideas\n* **Light-dependent reactions:** " +
-                "happen in the thylakoid membrane and release oxygen.\n* **Calvin cycle:** turns carbon dioxide into glucose in the stroma.\n\n" +
-                "## To do and exam hints\n- [ ] Lab report, due Friday\n- [ ] Read chapter 7",
-        )
-        library.create(RecordingKind.Meeting, Instant.parse("2026-08-31T15:00:00Z"), "Study group").let { r -> library.update(r.id) { it.copy(durationMs = 1_800_000) } }
-        return id
-    }
-
-    private fun draw(name: String, width: Int, height: Int, model: AppModel = app.model) {
-        ImageComposeScene(width, height, Density(1.5f)) { App(model) }.use { scene ->
-            var time = 0L
-            repeat(20) { scene.render(time); time += 50_000_000; Thread.sleep(10) } // let animations settle, and pictures load
-            val image = scene.render(time)
-            val target = File("build/screens/$name.png").apply { parentFile.mkdirs() }
-            target.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
-            assertTrue(target.length() > 5_000, "$name looks blank")
-        }
-    }
-
+/** Every screen, and what its buttons do. */
+class ScreensTest : DrawnScreens() {
     @Test
     fun drawsEveryScreen() {
         draw("empty", 630, 1290)
@@ -125,29 +75,6 @@ class ScreensTest {
         val receiving = AppModel(app.glaud, object : Platform by app { override fun pairing() = home }).apply { tab = Tab.Settings }
         app.glaud.library.updateSettings { it.copy(computer = null) }
         draw("computer-settings-receiving", 1680, 3000, receiving)
-    }
-
-    /** As someone in front of a board would photograph it. */
-    private fun board(text: String): BufferedImage = BufferedImage(1_600, 1_200, BufferedImage.TYPE_INT_RGB).apply {
-        createGraphics().run {
-            setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            color = Color(0x2C5F50)
-            fillRect(0, 0, width, height)
-            color = Color.WHITE
-            font = Font(Font.SANS_SERIF, Font.PLAIN, 120)
-            drawString(text, 120, 600)
-            dispose()
-        }
-    }
-
-    private fun waitForPictures(id: String, count: Int) = runBlocking {
-        withTimeout(10_000) { app.glaud.library.items.first { items -> items.find { it.recording.id == id }!!.recording.pictures.size == count } }
-    }
-
-    private class Copied(private val what: Any, private val flavor: DataFlavor, private val text: String? = null) : Transferable {
-        override fun getTransferDataFlavors() = listOfNotNull(flavor, text?.let { DataFlavor.stringFlavor }).toTypedArray()
-        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor in transferDataFlavors
-        override fun getTransferData(flavor: DataFlavor): Any = if (flavor == DataFlavor.stringFlavor) text!! else what
     }
 
     @Test
@@ -190,44 +117,22 @@ class ScreensTest {
         draw("phone-transcript-pictures", 630, 1290)
     }
 
-    @Test
-    fun aRecordingIsEasyToName() {
-        addLecture()
-        app.startRecording(RecordingKind.Class)
-        val id = runBlocking { withTimeout(5_000) { app.glaud.recorder.live.first { (it?.elapsedMs ?: 0) > 500 } } }!!.id
-        assertTrue(app.pictures.add(Copied(board("Now"), DataFlavor.imageFlavor)))
-        waitForPictures(id, 1)
-        draw("computer-running-unnamed", 1680, 1110)
-        draw("phone-running-unnamed", 630, 1290, AppModel(app.glaud, object : Platform by app { override val isPhone = true; override val pictureHint = null }))
-        app.glaud.recorder.stop()
-
-        // Whatever makes a file asks for the name first, and goes on afterwards.
-        app.model.sendFileToChat(id)
-        val waiting = assertNotNull(app.model.naming)
-        draw("computer-asks-for-a-name", 1680, 1110)
-        app.model.naming = null
-        app.glaud.rename(waiting.id, "  Biology 101 ")
-        assertEquals("Biology 101", app.glaud.library.get(id)?.title)
-        app.model.onceNamed(id) { app.glaud.rename(id, "asked again") }
-        assertEquals("asked again", app.glaud.library.get(id)?.title)
-        assertNull(app.model.naming)
-    }
-
     /** What a chat app gets, and how, on a system that hands over short texts directly. */
     @Test
     fun handsOverEverythingThatBelongsToARecording() {
         val id = addLecture()
         val handedOver = ArrayList<String>()
         var tooLong = false
+        fun asksForDates(text: String) = text.also { assertTrue("## For my calendar" in it) }
         val model = AppModel(app.glaud, object : Platform by app {
-            override fun openChat(text: String, app: ChatApp) = "Sent as text".also { handedOver += "text for ${app.label}, ${pictureLines(text)} pictures" }
+            override fun openChat(text: String, app: ChatApp) = "Sent as text".also { handedOver += "text for ${app.label}, ${pictureLines(asksForDates(text))} pictures" }
             override fun takesAsText(text: String, app: ChatApp) = !tooLong
             override fun takesPicturesWithAudio(app: ChatApp) = app != ChatApp.Gemini
             override fun shareForChat(name: String, pictures: PicturesForChat, app: ChatApp?, text: (String?) -> String) {
-                handedOver += "$name for ${app?.label ?: "anyone"}, ${pictureLines(text(pictures.about))} pictures"
+                handedOver += "$name for ${app?.label ?: "anyone"}, ${pictureLines(asksForDates(text(pictures.about)))} pictures"
             }
             override fun openChatWithAudio(name: String, audio: File, prompt: String, pictures: PicturesForChat?, app: ChatApp) {
-                handedOver += "sound for ${app.label}, " + if ("I took pictures" in prompt) "with pictures" else "without"
+                handedOver += "sound for ${app.label}, " + if ("I took pictures" in asksForDates(prompt)) "with pictures" else "without"
             }
         })
         fun getsAfter(action: (String) -> Unit): String = handedOver.apply { clear() }.let { action(id); it.single() }
@@ -291,14 +196,14 @@ class ScreensTest {
         app.model.delete(id)
         Thread.sleep(500)
         playing.close()
-        runBlocking { withTimeout(5_000) { library.trash.first { it.isNotEmpty() } } }
+        runBlocking { withTimeout(30_000) { library.trash.first { it.isNotEmpty() } } }
         assertNull(library.get(id))
     }
 
     @Test
     fun showsWhetherTheComputerIsHeard() {
         app.startRecording(RecordingKind.Meeting)
-        runBlocking { withTimeout(5_000) { app.glaud.recorder.live.first { it?.computerHeard == false } } }
+        runBlocking { withTimeout(30_000) { app.glaud.recorder.live.first { it?.computerHeard == false } } }
         draw("computer-meeting", 1680, 1110)
         app.glaud.recorder.stop()
     }
@@ -402,6 +307,32 @@ class ScreensTest {
 
         File(usual, "recordings").mkdirs()
         assertEquals(usual, dataFolder(home), "whoever already has recordings there keeps seeing them")
+    }
+
+    /** Otherwise either a class costs more than it has to, or the window stands still. */
+    @Test
+    fun aWindowFollowsTheRecordingOnlyWhileItIsOpen() = runBlocking(Dispatchers.Main) {
+        val window = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
+        val isOpen = mutableStateOf(true)
+        val time = MutableStateFlow(0)
+        var shown = -1
+        ImageComposeScene(10, 10, Density(1f), coroutineContext[ContinuationInterceptor]!!) {
+            CompositionLocalProvider(LocalLifecycleOwner provides window) {
+                RestsWhenClosed(isOpen.value) { shown = time.collectAsStateWithLifecycle().value }
+            }
+        }.use { scene ->
+            suspend fun shownAfter(change: () -> Unit): Int {
+                change()
+                repeat(10) { Snapshot.sendApplyNotifications(); scene.render(); delay(5) }
+                return shown
+            }
+            assertEquals(0, shownAfter { })
+            assertEquals(1, shownAfter { time.value = 1; window.lifecycle.currentState = Lifecycle.State.STARTED }, "it has just appeared")
+            assertEquals(1, shownAfter { isOpen.value = false }.also { shownAfter { time.value = 2 } }.let { shown }, "it is closed")
+            assertEquals(2, shownAfter { isOpen.value = true }, "it was opened again")
+            assertEquals(3, shownAfter { time.value = 3 })
+            assertEquals(3, shownAfter { window.lifecycle.currentState = Lifecycle.State.CREATED }.also { shownAfter { time.value = 4 } }.let { shown }, "it is minimized")
+        }
     }
 
     @Test

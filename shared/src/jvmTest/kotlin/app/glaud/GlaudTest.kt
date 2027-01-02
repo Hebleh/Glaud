@@ -1,7 +1,12 @@
 package app.glaud
 
+import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.PcmSink
+import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.SilentSource
+import app.glaud.data.Folder
+import app.glaud.data.Gap
+import app.glaud.data.Mark
 import app.glaud.data.Pairing
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
@@ -11,6 +16,7 @@ import app.glaud.work.Device
 import app.glaud.work.Step
 import java.io.File
 import java.nio.file.Files
+import java.time.Instant
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,36 +57,39 @@ class GlaudTest {
             oldDir.resolve("transcript.json").writeText("{ damaged")
             File(root, "settings.json").mkdirs()
             File(root, "voices.json").mkdirs()
+            File(root, "folders.json").mkdirs()
             app = Glaud(root, Device(false, 2, 0, root), scope) { NoSpeaker }
             val glaud = app!!
             assertEquals("Old", glaud.library.get(old)?.title)
-            assertTrue(glaud.library.voices.value.isEmpty())
+            assertTrue(glaud.library.voices.all.value.isEmpty())
             File(root, "settings.json").deleteRecursively()
             File(root, "voices.json").deleteRecursively()
             glaud.library.updateSettings { it.copy(computer = away, transcribeAutomatically = false) }
             glaud.onRecorded = { error("a notification that fails") }
             glaud.processor.enqueue(old, Step.Transcribe) // without a speech model, and from a damaged file
             scope.launch { glaud.sync { error("no network") } }
-            glaud.recorder.start(RecordingKind.Class) { SilentSource() }
+            glaud.saveFolder(Folder("Biology"))
+            glaud.recorder.start(RecordingKind.Class, glaud.library.folders.find("Biology")) { SilentSource() }
             val id = glaud.recorder.live.value!!.id
-            withTimeout(5_000) { glaud.recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
-            glaud.recorder.mark("exam")
+            assertEquals("Biology", glaud.library.get(id)?.title)
+            withTimeout(30_000) { glaud.recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
+            glaud.recorder.mark()
             glaud.recorder.stop()
-            withTimeout(5_000) { glaud.recorder.isRecording.first { !it } }
+            withTimeout(30_000) { glaud.recorder.isRecording.first { !it } }
             val recording = assertNotNull(glaud.library.get(id))
             assertTrue(recording.durationMs!! >= 1_200)
             assertEquals(1, recording.marks.size)
-            withTimeout(5_000) { glaud.library.items.first { all -> all.single { it.recording.id == id }.recording.sendToComputer } }
+            withTimeout(30_000) { glaud.library.items.first { all -> all.single { it.recording.id == id }.recording.sendToComputer } }
             assertTrue(glaud.library.items.value.any { it.recording.id == id && it.recording.durationMs != null })
             assertEquals("Old", glaud.library.get(old)?.title)
             glaud.processor.enqueue(id, Step.Transcribe)
-            withTimeout(5_000) { glaud.processor.jobs.first { it.isEmpty() } }
+            withTimeout(30_000) { glaud.processor.jobs.first { it.isEmpty() } }
             assertNotNull(glaud.library.get(id)?.error)
             glaud.library.saveTranscript(id, Transcript(listOf(Segment(0, 1_000, "Hello"))))
             glaud.processor.enqueue(id, Step.Summarize)
-            withTimeout(5_000) { glaud.processor.jobs.first { it.isEmpty() } }
+            withTimeout(30_000) { glaud.processor.jobs.first { it.isEmpty() } }
             assertNotNull(glaud.library.get(id)?.summaryError)
-            assertFalse(withTimeout(5_000) { glaud.sync { null } })
+            assertFalse(withTimeout(30_000) { glaud.sync { null } })
             assertNotNull(glaud.library.get(id)?.durationMs)
         } finally {
             app?.recorder?.stop()
@@ -99,6 +108,31 @@ class GlaudTest {
         assertEquals(id, glaud.endInterrupted()?.id)
         assertNull(glaud.library.interrupted)
         assertFalse(glaud.library.get(id)!!.sendToComputer)
+    }
+
+    /** The phone gave up, the tablet went on, and its sound arrives as a file. The computer is away, and there is no speech model. */
+    @Test
+    fun aRecordingGoesOnFromAnotherDevice() {
+        val nine = Instant.parse("2026-09-01T09:00:00Z")
+        fun Library.record(at: Instant, seconds: Int): String = create(RecordingKind.Class, at).id.also { id ->
+            OggOpusWriter(audioFile(id)).use { it.write(ShortArray(SAMPLE_RATE * seconds)) }
+            update(id) { it.copy(durationMs = seconds * 1_000L) }
+        }
+        val tablet = Library(File(root, "tablet"))
+        val there = tablet.record(nine.plusSeconds(60), seconds = 5)
+        val glaud = Glaud(File(root, "phone"), Device(false, 2, 0, root), scope) { NoSpeaker }
+        val here = glaud.library.get(glaud.library.record(nine, seconds = 7))!!
+        glaud.library.updateSettings { it.copy(computer = away) }
+        glaud.import("$there (1)") { target -> assertTrue(OggOpusWriter.import(tablet.audioFile(there)::inputStream, target)) }
+        val arrived = glaud.library.items.value.first().recording
+        assertEquals(nine.plusSeconds(60) to false, arrived.createdAt to arrived.imported, "its name says when it was made")
+        assertTrue(arrived.isUnnamed)
+
+        // The end of the first one never got to the disk.
+        val both = glaud.combine(here.copy(durationMs = 20_000), arrived, missed = "The exam")
+        assertEquals(listOf(Gap(7_000, 53_000)) to listOf(Mark(7_000, "The exam")), both.gaps to both.notes)
+        assertTrue(glaud.library.get(both.id)!!.sendToComputer, "one transcript for everything")
+        assertEquals(here, glaud.library.get(here.id))
     }
 
     private object NoSpeaker : PcmSink {

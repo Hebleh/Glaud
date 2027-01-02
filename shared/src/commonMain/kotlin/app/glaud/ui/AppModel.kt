@@ -21,6 +21,8 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String) { Recordings("Recordings"), Ask("Ask"), Settings("Settings") }
@@ -29,6 +31,9 @@ enum class Tab(val label: String) { Recordings("Recordings"), Ask("Ask"), Settin
 class AppModel(val glaud: Glaud, val platform: Platform) {
     var tab by mutableStateOf(Tab.Recordings)
     var openRecording by mutableStateOf<String?>(null)
+
+    /** The name of the folder whose recordings are listed. Null for the list of all folders. */
+    var openFolder by mutableStateOf<String?>(null)
     var message by mutableStateOf<String?>(null)
 
     var question by mutableStateOf("")
@@ -43,6 +48,7 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
     fun open(id: String) {
         tab = Tab.Recordings
         openRecording = id
+        openFolder = glaud.library.get(id)?.folder?.name
     }
 
     /** Runs a change that a button asked for. On a full storage it can fail, which must not close the app. */
@@ -56,28 +62,48 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
     fun canContinue(recording: Recording) = !glaud.recorder.isRecording.value && !recording.received &&
         System.currentTimeMillis() - recording.createdAtMs - (recording.durationMs ?: 0) < 12 * 3_600_000L
 
-    /** Returns false when there is nowhere to go back to. */
-    fun back(): Boolean = when {
-        openRecording != null -> true.also { openRecording = null }
-        tab != Tab.Recordings -> true.also { tab = Tab.Recordings }
-        else -> false
+    val canGoBack: Boolean get() = openRecording != null || openFolder != null || tab != Tab.Recordings
+
+    fun back() {
+        when {
+            tab != Tab.Recordings -> tab = Tab.Recordings
+            openRecording != null -> openRecording = null
+            else -> openFolder = null
+        }
     }
 
-    /** Moves a recording to the bin. Windows refuses for a moment if it was just being played. */
+    /** Moves a recording to the bin. */
     fun delete(id: String) {
         if (isRunning(id)) return
         openRecording = null
+        glaud.scope.launch(Dispatchers.IO) { moveToBin(id) }
+    }
+
+    /** Windows refuses for a moment if the recording was just being played or transcribed. */
+    private suspend fun moveToBin(id: String) {
         glaud.player.stop()
         glaud.processor.cancel(id)
-        glaud.scope.launch(Dispatchers.IO) {
-            for (attempt in 1..10) {
-                try {
-                    return@launch glaud.library.delete(id)
-                } catch (e: IOException) {
-                    if (attempt == 10) message = "Could not delete it: ${e.message}"
-                }
-                delay(300)
+        for (attempt in 1..10) {
+            try {
+                return glaud.library.delete(id)
+            } catch (e: IOException) {
+                if (attempt == 10) message = "Could not delete it: ${e.message}"
             }
+            delay(300)
+        }
+    }
+
+    /** Makes one recording out of two, see [Glaud.combine]. The two only go to the bin once it is complete. */
+    fun combine(main: Recording, other: Recording, otherFirst: Boolean, missed: String) {
+        glaud.scope.launch(Dispatchers.IO) {
+            val new = try {
+                glaud.combine(main, other, otherFirst, missed)
+            } catch (e: Exception) {
+                message = "Could not combine them, so both are as they were: ${e.message}"
+                return@launch
+            }
+            open(new.id)
+            for (part in listOf(main, other)) moveToBin(part.id)
         }
     }
 
@@ -109,6 +135,28 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
             if (passages.isEmpty()) message = "Nothing in your transcripts matches that question."
             else openChat(buildQuestionPrompt(text, passages))
         }
+    }
+
+    /** A note that someone is still writing. It belongs to the moment when they began, because that is what it is about. */
+    class Draft(val id: String, val atMs: Long, val text: String)
+
+    var draft by mutableStateOf<Draft?>(null)
+        private set
+
+    fun write(id: String, atMs: Long, text: String) {
+        if (draft != null && draft?.id != id) saveNote() // of another recording
+        draft = if (text.isEmpty()) null else Draft(id, draft?.takeIf { it.id == id }?.atMs ?: atMs, text)
+    }
+
+    /** Stays in its field if it cannot be saved. */
+    fun saveNote() = change {
+        draft?.let { glaud.writeNote(it.id, it.atMs, it.text) }
+        draft = null
+    }
+
+    init {
+        // Whoever presses Stop does not think of what is still in that field.
+        glaud.scope.launch { glaud.recorder.live.map { it?.id }.distinctUntilChanged().collect { id -> if (draft != null && draft?.id != id) saveNote() } }
     }
 
     /** The files that this makes are called like the recording. So this asks for its name first, if it has none yet. */
@@ -187,6 +235,7 @@ class AppModel(val glaud: Glaud, val platform: Platform) {
             message = "That is not a Glaud pairing code"
         } else {
             glaud.library.updateSettings { it.copy(computer = pairing) }
+            glaud.contactComputer()
             message = "Paired with ${pairing.name}. New recordings will be processed there."
         }
     }

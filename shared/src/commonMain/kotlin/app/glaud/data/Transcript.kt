@@ -5,15 +5,25 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Segment(val startMs: Long, val endMs: Long, val text: String, val speaker: Int? = null)
 
-/** A voice heard in one recording. [voiceprint] lets it be recognized again in later recordings. */
+/** A voice heard in one recording. [voiceprint] lets it be recognized again in other recordings. */
 @Serializable
-data class Speaker(val id: Int, val name: String? = null, val voiceprint: List<Float> = emptyList()) {
-    val label: String get() = name ?: "Speaker ${id + 1}"
+data class Speaker(
+    val id: Int,
+    /** Null as long as nobody knows, and empty if the user said that it is nobody in particular. */
+    val name: String? = null,
+    val voiceprint: List<Float> = emptyList(),
+) {
+    val label: String get() = name?.ifEmpty { null } ?: "Speaker ${id + 1}"
 }
 
+/** [terms] are those that the recording had when this was written. */
 @Serializable
-data class Transcript(val segments: List<Segment>, val speakers: List<Speaker> = emptyList()) {
+data class Transcript(val segments: List<Segment>, val speakers: List<Speaker> = emptyList(), val terms: List<String> = emptyList()) {
     fun speakerLabel(segment: Segment): String? = speakers.find { it.id == segment.speaker }?.label
+
+    /** How long each speaker talks between two moments. */
+    fun talkTimes(fromMs: Long = 0, untilMs: Long = Long.MAX_VALUE): Map<Int, Long> = segments.filter { it.speaker != null }.groupBy { it.speaker!! }
+        .mapValues { (_, said) -> said.sumOf { (minOf(it.endMs, untilMs) - maxOf(it.startMs, fromMs)).coerceAtLeast(0) } }.filterValues { it > 0 }
 
     /** One line per segment, e.g. `[01:05] Speaker 1: Hello`. */
     fun toText(): String = segments.joinToString("\n", transform = ::lineOf)

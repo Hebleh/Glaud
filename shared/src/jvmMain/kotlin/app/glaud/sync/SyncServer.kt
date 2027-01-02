@@ -149,6 +149,7 @@ class SyncServer(
             val id = match?.groupValues?.get(1)
             when (exchange.requestMethod to match?.groupValues?.get(2)) {
                 "GET" to null -> if (path == "/v1/hello") exchange.reply(200, pairing().let { Hello(it.hosts, it.relay) }) else exchange.reply(404)
+                "PUT" to null -> if (path == "/v1/known") known(exchange) else exchange.reply(404)
                 "PUT" to "" -> begin(exchange, id!!)
                 "POST" to "/audio" -> receive(exchange, id!!)
                 "GET" to "/result" -> result(exchange, id!!)
@@ -159,6 +160,11 @@ class SyncServer(
         } catch (_: IllegalArgumentException) { // malformed JSON or id
             exchange.reply(400)
         }
+    }
+
+    private fun known(exchange: HttpExchange) {
+        val theirs = Library.JSON.decodeFromString(Known.serializer(), exchange.requestBody.readNBytes(MAX_JSON).decodeToString())
+        exchange.reply(200, receiver.exchange(theirs))
     }
 
     private fun begin(exchange: HttpExchange, id: String) {

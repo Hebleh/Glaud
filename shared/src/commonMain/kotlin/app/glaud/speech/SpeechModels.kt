@@ -1,10 +1,15 @@
 package app.glaud.speech
 
+import app.glaud.audio.SAMPLE_RATE
 import java.io.Closeable
 import java.io.File
 
 class Word(val text: String, val startMs: Long, val endMs: Long)
-class SpeechChunk(val startSample: Long, val samples: FloatArray)
+class SpeechChunk(val startSample: Long, val samples: FloatArray) {
+    val startMs: Long get() = startSample * 1000 / SAMPLE_RATE
+    val endMs: Long get() = startMs + samples.size * 1000L / SAMPLE_RATE
+}
+
 /** A piece of recognized text with its start time, as the model returns it. */
 class Token(val text: String, val startSeconds: Float)
 
@@ -25,6 +30,9 @@ interface VoiceprintReader : Closeable {
 /** Opens the sherpa-onnx models in [modelsDir]. Android and desktop ship slightly different bindings. */
 interface SpeechModels {
     fun recognizer(): Recognizer
+
+    /** One that listens for [terms] in particular, and may miss other words because of that. Null if it cannot write any of them. */
+    fun recognizer(terms: List<String>): Recognizer? = null
     fun speechDetector(): SpeechDetector
     fun voiceprintReader(): VoiceprintReader
 }

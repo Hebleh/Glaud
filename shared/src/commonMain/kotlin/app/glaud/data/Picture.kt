@@ -18,8 +18,8 @@ data class Picture(
 @Serializable
 data class ClockPoint(val atMs: Long, val timeMs: Long)
 
-/** Recordings from before Glaud kept these only know when they started and what is missing. */
-private val Recording.clockPoints: List<ClockPoint>
+/** Recordings from before Glaud kept these only know when they started and what is missing. Empty if nobody knows when it was made. */
+internal val Recording.clockPoints: List<ClockPoint>
     get() {
         if (imported) return clock
         val known = clock.firstOrNull()?.atMs ?: Long.MAX_VALUE
@@ -41,6 +41,15 @@ fun Recording.positionOf(timeMs: Long, lengthMs: Long = durationMs ?: Long.MAX_V
     if (index < 0) return 0
     val end = points.getOrNull(index + 1)?.atMs ?: lengthMs
     return (points[index].atMs + timeMs - points[index].timeMs).coerceIn(0, max(0, end))
+}
+
+/** Whether this was recording when it was [timeMs] by the clock, and not in a pause. One that is still running is so since its last pause. */
+fun Recording.wasRunningAt(timeMs: Long): Boolean {
+    val points = clockPoints
+    val index = points.indexOfLast { it.timeMs <= timeMs }
+    if (index < 0) return false
+    val end = points.getOrNull(index + 1)?.atMs ?: durationMs ?: return true
+    return timeMs - points[index].timeMs <= end - points[index].atMs
 }
 
 /**

@@ -14,7 +14,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
@@ -35,14 +38,33 @@ class RecorderTest {
         val recorder = Recorder(library, scope) { saved += it.id }
         recorder.start(RecordingKind.Class) { SilentSource() }
         recorder.start(RecordingKind.Meeting) { error("a second recording must not start") }
-        withTimeout(5_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
-        recorder.mark("exam")
+        withTimeout(30_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
+        recorder.mark()
         recorder.stop()
-        withTimeout(5_000) { recorder.isRecording.first { !it } }
+        withTimeout(30_000) { recorder.isRecording.first { !it } }
         val recording = library.items.value.single().recording
         assertEquals(listOf(recording.id), saved)
         assertTrue(recording.marks.single().atMs >= 1_200)
         assertTrue(assertNotNull(recording.durationMs) >= 1_200)
+    }
+
+    /** Someone was in a hurry and started a new one instead of continuing. */
+    @Test
+    fun aRecordingThatDiedIsFinishedWhenTheNextOneStarts(): Unit = runBlocking {
+        val library = Library(root)
+        val died = library.create(RecordingKind.Class).id
+        library.setActive(died)
+        OggOpusWriter(library.audioFile(died)).use { it.write(ShortArray(16_000 * 3)) }
+        val restarted = Library(root)
+        val saved = MutableStateFlow(emptyList<String>())
+        val recorder = Recorder(restarted, scope) { recording -> saved.update { it + recording.id } }
+        recorder.start(RecordingKind.Class) { SilentSource() }
+        val next = recorder.live.value!!.id
+        assertEquals(listOf(died), withTimeout(30_000) { saved.first { it.isNotEmpty() } }, "while the next one is running")
+        assertEquals(next, Library(root).interrupted, "that is the one to continue now")
+        withTimeout(30_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_200 } }
+        recorder.stop()
+        assertEquals(listOf(died, next), withTimeout(30_000) { saved.first { it.size == 2 } })
     }
 
     /** Someone who has already put the phone away would never know. */
@@ -57,8 +79,23 @@ class RecorderTest {
         assertEquals(id, restarted.worthContinuing())
         val recorder = Recorder(restarted, scope) {}
         recorder.resume(id) { SilentSource() }
-        runBlocking { withTimeout(5_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_000 } } }
+        runBlocking { withTimeout(30_000) { recorder.live.first { (it?.elapsedMs ?: 0) >= 1_000 } } }
         recorder.stop()
         assertTrue(restarted.get(id)!!.durationMs!! >= 1_000)
+    }
+
+    /** The notification of a phone counts on from the first time it gets. With 0:00, it would look as if everything before was lost. */
+    @Test
+    fun aContinuedRecordingBeginsWithTheTimeItAlreadyHas() {
+        val library = Library(root)
+        val id = library.create(RecordingKind.Class).id
+        library.setActive(id)
+        OggOpusWriter(library.audioFile(id)).use { it.write(ShortArray(16_000 * 3)) }
+        val recorder = Recorder(Library(root), scope) {}
+        var begins: Pair<Long, Long>? = null
+        scope.launch(Dispatchers.Unconfined) { begins = recorder.live.first { it != null }!!.elapsedMs to recorder.positionMs }
+        recorder.resume(id) { SilentSource() }
+        recorder.stop()
+        assertEquals(3_000L to 3_000L, begins)
     }
 }

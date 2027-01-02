@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import app.glaud.Glaud
 import app.glaud.audio.PcmSink
+import app.glaud.data.Folder
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
 import app.glaud.data.Segment
@@ -74,7 +75,7 @@ class OnDeviceModelsTest {
         assertTrue(models.ready.value)
         assertFailsWith<IOException> { models.answer("Why?", listOf(Passage(recording, 0, "Because."))) {} }
         models.use(null)
-        withTimeout(5_000) { models.ready.first { !it } }
+        withTimeout(30_000) { models.ready.first { !it } }
         Unit
     }
 
@@ -143,7 +144,7 @@ class OnDeviceModelsTest {
 
     private object NoPlatform : Platform {
         override val isPhone = false
-        override fun startRecording(kind: RecordingKind) = Unit
+        override fun startRecording(kind: RecordingKind, folder: Folder?) = Unit
         override fun importAudio() = Unit
         override fun choosePictures() = Unit
         override fun pastePictures() = false

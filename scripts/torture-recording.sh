@@ -36,6 +36,16 @@ grows() {
     done
     fail "$1 (stuck at ${now:-nothing} bytes)"
 }
+# soon <seconds> <command>: whether it succeeds within that time, because a busy computer is slow
+soon() {
+    for _ in $(seq "$1"); do
+        "${@:2}" && return
+        sleep 1
+    done
+    return 1
+}
+finished() { info=$(phone cat "$FILES/recordings/$ID/recording.json" | tr -d '\n ') && [[ $info == *'"durationMs"'* ]]; }
+copied() { [ "$(phone stat -c %s "/sdcard/Recordings/Glaud/$ID.ogg")" = "$(size)" ]; }
 alerted() {
     for _ in $(seq "$2"); do
         if alerts | grep -q "$1"; then pass "warned: $1"; return; fi
@@ -55,9 +65,9 @@ phone am force-stop app.glaud
 phone pm clear app.glaud >/dev/null
 for permission in RECORD_AUDIO POST_NOTIFICATIONS; do phone pm grant app.glaud android.permission.$permission; done
 phone input keyevent KEYCODE_WAKEUP; phone wm dismiss-keyguard
-start; sleep 4
-ID=$(id)
-[ -n "$ID" ] || { echo "Recording did not start"; exit 1; }
+start
+recording() { ID=$(id); [ -n "$ID" ]; }
+soon 30 recording || { echo "Recording did not start"; exit 1; }
 grows "recording" 5
 
 echo "Screen off, app killed"
@@ -73,7 +83,7 @@ grows "goes on" 10
 
 echo "Microphone switched off, then on"
 phone cmd sensor_privacy enable 0 microphone
-alerted "Check your recording" 20
+alerted "Check your recording" 40 # an emulator on a busy computer only gets half of its sound
 phone cmd sensor_privacy disable 0 microphone
 grows "records again" 5
 
@@ -89,21 +99,24 @@ phone input keyevent KEYCODE_WAKEUP; phone wm dismiss-keyguard
 phone am start -n app.glaud/.MainActivity >/dev/null
 grows "carries on" 10
 
-echo "Phone restarted"
-"$ADB" -s "$SERIAL" reboot; sleep 8
-for _ in $(seq 60); do [ "$(phone getprop sys.boot_completed 2>/dev/null)" = 1 ] && break; sleep 1; done
+echo "Power lost, then on again"
+saved=$(size); sleep 6 # every 5 seconds, everything has to arrive on the storage
+timeout 3 "$ADB" -s "$SERIAL" shell 'echo b > /proc/sysrq-trigger' # starts again at once, without writing anything first
+sleep 8
+for _ in $(seq 90); do [ "$(phone getprop sys.boot_completed 2>/dev/null)" = 1 ] && break; sleep 1; done
 "$ADB" -s "$SERIAL" root >/dev/null; sleep 2; "$ADB" -s "$SERIAL" wait-for-device
 alerted "Tap to continue" 40
+[ "$(size)" -ge "$saved" ] && pass "at most the last seconds are gone" || fail "$(size) bytes are left, and there were $saved"
+phone dumpsys alarm | grep -q "app.glaud/.RecoveryReceiver" && pass "asks again if nobody taps" || fail "asks only once"
 phone input keyevent KEYCODE_WAKEUP; phone wm dismiss-keyguard
 phone am start -n app.glaud/.StartRecordingActivity -a fix --es continue "$ID" >/dev/null # what tapping it does
 grows "carries on after the tap" 10
 
 echo "Stopped"
-send stop; sleep 4
-info=$(phone cat "$FILES/recordings/$ID/recording.json" | tr -d '\n ')
-echo "$info" | grep -q '"durationMs"' && pass "saved as one recording" || fail "not completed: $info"
+send stop
+soon 40 finished && pass "saved as one recording" || fail "not completed: $info"
 [ "$(phone ls $FILES/recordings | wc -l)" -eq 1 ] && pass "nothing left behind" || fail "extra recordings"
-[ "$(phone stat -c %s "/sdcard/Recordings/Glaud/$ID.ogg")" = "$(size)" ] && pass "safety copy is complete" || fail "safety copy differs"
+soon 10 copied && pass "safety copy is complete" || fail "safety copy differs"
 echo "$info" | grep -o '"gaps":.*\]' | sed 's/^/  /'
 
 [ $failures -eq 0 ] && echo "All good" || { echo "$failures failed"; exit 1; }

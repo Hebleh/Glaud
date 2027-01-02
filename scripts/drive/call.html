@@ -7,9 +7,11 @@ the microphone open and its echo cancelled. The other person says whatever is in
   python3 -m http.server 8124 --bind 127.0.0.1 --directory scripts/drive
 
 Record a meeting with Glaud, open http://127.0.0.1:8124/call.html and allow the microphone. Afterwards everything that
-the other person said has to be in the recording. The page and the server's output show what each side hears.
+the other person said has to be in the recording. The page and the server's output show what each side hears. With
+?at= and a time in milliseconds since 1970 after the address, the other person waits until then.
 
-Without a person, in a browser of its own that allows everything:
+Without a person, in a browser of its own that allows everything. Add --use-fake-device-for-media-stream to give it a
+pretend microphone, so that the real one stays off:
 
   chrome --user-data-dir=<new folder> --no-first-run --use-fake-ui-for-media-stream
          --autoplay-policy=no-user-gesture-required http://127.0.0.1:8124/call.html
@@ -53,8 +55,9 @@ async function call() {
 
   let over = false
   speech.onended = () => over = true
-  speech.start()
-  await say(`The other person starts at ${new Date().toISOString()} and speaks for ${Math.round(speech.buffer.duration)} s`)
+  const wait = Math.max(0, new URLSearchParams(location.search).get('at') - Date.now())
+  speech.start(studio.currentTime + wait / 1000)
+  await say(`The other person starts at ${new Date(Date.now() + wait).toISOString()} and speaks for ${Math.round(speech.buffer.duration)} s`)
   while (!over) {
     await sleep(5000)
     const heard = async connection => [...(await connection.getStats()).values()].find(report => report.type == 'inbound-rtp')?.audioLevel

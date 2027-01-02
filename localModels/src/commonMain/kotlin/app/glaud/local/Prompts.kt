@@ -13,12 +13,13 @@ import app.glaud.prompt.sourceOf
  */
 
 /**
- * Only what the listener has to do. Small models overlook a deadline mentioned in passing unless asked for it alone. It
- * starts exactly like `buildSummaryPrompt`, so the model reads the transcript once for both.
+ * Only what the listener has to do, and for a class also what will be in an exam, because the answer replaces that whole
+ * part of the summary. Small models overlook a deadline mentioned in passing unless asked for it alone. It starts exactly
+ * like `buildSummaryPrompt`, so the model reads the transcript once for both.
  */
 internal fun buildTasksPrompt(recording: Recording, transcript: String): String {
     val task = when (recording.kind) {
-        RecordingKind.Class -> "List everything the class still has to do or prepare, and every exam, quiz, deadline or schedule change that was mentioned."
+        RecordingKind.Class -> "List everything the class still has to do or prepare, every exam, quiz, deadline or schedule change that was mentioned, and every hint about what will be in an exam or will not be, with what exactly it is about. If a group shared out work, also list who does what. Leave out a time that was suggested and then changed or turned down."
         RecordingKind.Meeting -> "List every task that someone still has to do after the meeting, with who does it, and every deadline or next meeting that was mentioned. Leave out what was done during the meeting."
         RecordingKind.Note -> "List everything I said I have to do."
     }
@@ -27,7 +28,7 @@ internal fun buildTasksPrompt(recording: Recording, transcript: String): String 
         "$task These are often said in passing, mostly in the first and last minutes. Write one short line for each, starting with \"- [ ] \". " +
             "Include when it is due or takes place, in the words that were used, unless nothing was said about that. " +
             "End each line with its time in the transcript in parentheses. " +
-            "Do not list the topics that were taught or discussed. If there is nothing to list, answer only: None",
+            "Do not list any other topics that were taught or discussed. If there is nothing to list, answer only: None",
     )
 }
 

@@ -2,6 +2,7 @@ package app.glaud.recording
 
 import app.glaud.audio.PcmSource
 import app.glaud.data.ClockPoint
+import app.glaud.data.Folder
 import app.glaud.data.Gap
 import app.glaud.data.Mark
 import app.glaud.data.Recording
@@ -27,21 +28,25 @@ class Recorder(
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
 
-    /** Whether someone is looking, see [RecordingEngine]. Set by the app. */
-    @Volatile var watched = true
+    private val _level = MutableStateFlow(0f)
+    /** Current loudness from 0 to 1. Apart from [live], so that only the level meter is drawn again when it changes. */
+    val level: StateFlow<Float> = _level.asStateFlow()
+
+    /** How far the running recording is right now. What [live] says can be a second old. */
+    val positionMs: Long get() = engine?.savedMs ?: 0
 
     /** Told when a recording ended without saving anything, or could not be completed. */
     var onProblem: (String) -> Unit = {}
 
-    private var engine: RecordingEngine? = null
+    @Volatile private var engine: RecordingEngine? = null
     private var updates: Job? = null
 
     /** Does nothing if a recording is already running. */
     @Synchronized
-    fun start(kind: RecordingKind, openSource: () -> PcmSource) {
+    fun start(kind: RecordingKind, folder: Folder? = null, openSource: () -> PcmSource) {
         if (_isRecording.value) return
         val source = openSource() // may throw, before anything is created
-        begin(source, openSource) { library.create(kind) }
+        begin(source, openSource) { library.create(kind, folder = folder) }
     }
 
     /** Adds to a recording that was interrupted, or stopped too early. */
@@ -70,17 +75,21 @@ class Recorder(
             throw e
         }
         val id = recording.id
-        val noteGap = { atMs: Long, lostMs: Long -> library.update(id) { it.copy(gaps = it.gaps + Gap(atMs, lostMs)) } }
+        val noteGap = { gap: Gap -> library.update(id) { it.copy(gaps = it.gaps + gap) } }
         val noteClock = { atMs: Long, timeMs: Long -> library.update(id) { it.copy(clock = it.clock + ClockPoint(atMs, timeMs)) } }
-        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, append = continuing != null, onGap = noteGap, onClock = noteClock, watched = { watched }) { duration, error ->
+        val engine = RecordingEngine(id, library.audioFile(id), source, openSource, library::freeSpace, continuesAtMs = continuing?.let { it.durationMs ?: 0 }, onGap = noteGap, onClock = noteClock, onLevel = { _level.value = it }) { duration, error ->
             finished(id, duration, continuing, error)
         }
         this.engine = engine
-        _live.value = engine.state.value.copy(markCount = recording.marks.size)
+        val marked = (recording.marks - recording.notes).size // before it was continued
+        _live.value = engine.state.value.copy(markCount = marked)
         _isRecording.value = true
-        updates = scope.launch { engine.state.collect { if (_isRecording.value) _live.value = it.copy(markCount = recording.marks.size + it.markCount) } }
+        updates = scope.launch { engine.state.collect { if (_isRecording.value) _live.value = it.copy(markCount = marked + it.markCount) } }
+        val cutShort = library.interrupted?.takeIf { it != id }?.let(library::get)
         attempt { library.setActive(id) }
         engine.start()
+        // One that died earlier, and that nobody continued, is complete now.
+        if (cutShort?.durationMs != null) scope.launch { attempt { onSaved(cutShort) } }
     }
 
     /** Stops and waits until everything is saved, normally a fraction of a second. */
@@ -93,9 +102,9 @@ class Recorder(
     }
 
     /** Flags this moment. Saved at once, so it survives even if the app is killed. */
-    fun mark(note: String = "") {
+    fun mark() {
         val engine = engine?.takeIf { _isRecording.value } ?: return
-        val mark = Mark(engine.mark(), note)
+        val mark = Mark(engine.mark())
         try {
             library.update(engine.state.value.id) { it.copy(marks = it.marks + mark) }
         } catch (_: java.io.IOException) {

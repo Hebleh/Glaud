@@ -45,12 +45,14 @@ fun openApp(context: Context, recordingId: String?): PendingIntent = PendingInte
     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
 )
 
-/** Shown after every recording, so that a Stop pressed by accident can be undone without unlocking the phone. */
+/**
+ * Shown after every recording, so that a Stop pressed by accident can be undone without unlocking the phone. That is why
+ * the button starts the service itself. Before it opens a screen, Android asks for the PIN.
+ */
 fun notifySaved(context: Context, recording: Recording) {
-    val again = Intent(context, StartRecordingActivity::class.java).setAction(recording.id).putExtra(StartRecordingActivity.CONTINUE, recording.id)
-    val continueIntent = PendingIntent.getActivity(context, 0, again, PendingIntent.FLAG_IMMUTABLE)
+    val again = PendingIntent.getForegroundService(context, 0, GlaudService.toContinue(context, recording.id), PendingIntent.FLAG_IMMUTABLE)
     val text = recording.error ?: "${formatTimestamp(recording.durationMs ?: 0)} saved"
-    notify(context, recording, text) { addAction(Notification.Action.Builder(null, "Continue recording", continueIntent).build()) }
+    notify(context, recording, text) { addAction(Notification.Action.Builder(null, "Continue recording", again).build()) }
 }
 
 fun notifyFinished(context: Context, finished: Finished) = notify(context, finished.recording, finished.message) { this }
@@ -59,7 +61,7 @@ private fun notify(context: Context, recording: Recording, text: String, more: N
     context.getSystemService(NotificationManager::class.java).notify(
         recording.id.hashCode(),
         Notification.Builder(context, GlaudApp.CHANNEL_READY)
-            .setSmallIcon(R.drawable.ic_mic).setContentTitle(recording.title).setContentText(text)
+            .setSmallIcon(R.drawable.ic_mic).setContentTitle(recording.title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(openApp(context, recording.id)).setAutoCancel(true).more().build(),
     )
 }

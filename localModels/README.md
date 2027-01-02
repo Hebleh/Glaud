@@ -8,7 +8,7 @@ How Glaud writes summaries without the internet, how the current models were cho
 
 The base app only knows the interface in [`LocalModels.kt`](../shared/src/commonMain/kotlin/app/glaud/work/LocalModels.kt): summarize this, answer that, and draw your part of the settings. It finds this module when first used, through `META-INF/services`. If that fails, it carries on without.
 
-- The base app decides **when**. Recordings and transcripts always come first, so a summary can be cancelled at any moment and asked for again later.
+- The base app decides **when**: after a tap, or by itself on a computer where **Summarize automatically after transcribing** is on, which it is not at first. Recordings and transcripts always come first, so a summary can be cancelled at any moment and asked for again later.
 - This module decides **how**: which model, which engine, which questions.
 - An error only shows up as "The summary did not work out", with the reason, below the recording's title. A summary that hangs is left behind after 5 seconds.
 
@@ -39,6 +39,8 @@ Glaud starts the packaged `llama-server` as a separate program for each job and 
 
 Pictures are mentioned in the transcript, as `(Picture 1)`, but the models cannot see them. They are asked to keep those notes in the summary. In the first try, the 27B left out all three, so Glaud adds the missing ones at the end, with what was being said.
 
+Notes that the user typed are in the transcript, too, as `(My note: …)`, and the instructions say who the professor is and who belongs to the group, see [FOLDERS.md](../docs/FOLDERS.md). For a class, they ask for a part called "Group discussion". If there was none, Glaud takes the empty heading out.
+
 A one-part summary takes two questions: first the tasks and deadlines, then the summary. Longer transcripts ask about parts and combine their notes.
 
 ## The current choice
@@ -57,17 +59,81 @@ Selection is automatic via `LocalModel.choose` in `LocalModel.kt` and `LlamaServ
 
 What runs where:
 
-- **Android (Snapdragon build):** probes `llama-server --list-devices` (setting `LD_LIBRARY_PATH` system-first with `/system/lib64:/vendor/lib64` and `ADSP_LIBRARY_PATH` so vendor `libc++` does not shadow system `libc++`). Runs `HTP0 -ngl 99 --fit off` → `GPUOpenCL -ngl 99 --fit off` → `--device none`. `--fit off` is required because `llama-server` enables `--fit` by default, and `HTP0` reports `0 MiB` free memory.
-- **Desktop:** uses the default GPU, falling back to `--device none` if it fails or crashes.
+- **Android (Snapdragon build):** probes `llama-server -v --list-devices` (setting `LD_LIBRARY_PATH` system-first with `/system/lib64:/vendor/lib64` and `ADSP_LIBRARY_PATH` so vendor `libc++` does not shadow system `libc++`). Runs `HTP0 -ngl 99 --fit off` → `GPUOpenCL -ngl 99 --fit off` → `--device none`. `--fit off` is required because `llama-server` enables `--fit` by default, and `HTP0` reports `0 MiB` free memory.
+- **Desktop:** uses the default GPU, falling back to `--device none` if it fails or crashes. A graphics chip inside the processor reports the memory of the whole computer, so by that number it would get the large model, which is far too slow there. With `-v`, the engine also says `uma: 1` for such a chip, and Glaud then takes the small model.
 - **Own server:** LM Studio, Ollama, llama.cpp or vLLM on ports `1234`, `11434`, `8080`, `8000` (or any OpenAI-compatible API address).
 
-`Summarizer.kt` keeps `buildSummaryPrompt` for the summary call (preserving the shared transcript prefix so call #2 reuses the KV cache), promotes stray H1 headings (`# `) to H2 (`## `) outside code blocks, leaves out tasks that were done during the meeting, removes duplicates, and converts LaTeX math to plain symbols via `Formulas.kt`. When in doubt it keeps a task, because losing one is the worst mistake a summary can make.
+`Summarizer.kt` keeps `buildSummaryPrompt` for the summary call (preserving the shared transcript prefix so call #2 reuses the KV cache), promotes stray H1 headings (`# `) to H2 (`## `) outside code blocks, leaves out tasks that were done during the meeting, removes duplicates, passes on only those terms of the folder that came up, and converts LaTeX math to plain symbols via `Formulas.kt`. When in doubt it keeps a task, because losing one is the worst mistake a summary can make.
 
 **How much text fits** is counted by the engine itself, because languages differ a lot. With Qwen3.5, transcript lines have 3.5 characters per token in English, 3.3 in German, 2.4 in Czech and 2.1 in Maltese. A fixed estimate for English made the engine refuse an hour of Czech. Servers of your own cannot count, so there the estimate for English still applies, and other languages may need a longer context than the text suggests.
 
 ## Results
 
-### Phase 2 — Verified via `:localModels:evaluate` (current code)
+### With the instructions of today
+
+Since 26 December 2026, the instructions also ask for the user's notes, for group discussions, and to keep dates that people agreed on apart from those that they only suggested. On 27 December, the three public recordings were scored again on the PC, with `llama.cpp` `b13712` on the RTX 3090. No summary had a wrong fact:
+
+| Model | Biology class (20) | Economics class (19) | Meeting (14) | Mean | Before |
+|---|---|---|---|---:|---:|
+| **Qwen3.5 9B, Q4_0** | 17.6 in nine runs | 17.2 in six | 13.5 in four | **48.3 / 53 (91%)** | 46.3 |
+| **Qwen3.5 4B, Q4_0** | 17.2 in six | 14.7 in six | 12.8 in four | **44.6 / 53 (84%)** | 45.0 |
+
+**The question about the tasks** comes first, and its answer goes into the summary as it is, so every word of it counts. Each wording was tried 24 times with each model, on the public recordings and on made-up talks in which a date is changed or left open. These are the tasks and dates that were found, and the wrong ones:
+
+| Wording | Qwen3.5 9B | Qwen3.5 4B |
+|---|---|---|
+| Class, until 26 December | 231, and 43 wrong | 167, and 47 wrong |
+| **Class, now** | **248, and 15 wrong** | **215, and 39 wrong** |
+| **Meeting, until 26 December and now again** | **157, none wrong** | **122, and 5 wrong** |
+| Meeting, with the words for a class | 153, none wrong | 96, and 2 wrong |
+
+Five more wordings for a class were worse with one of the two models. The smaller one lost something with the new words: it no longer finds "problem set due at three" in the biology class, which it did in 10 of 24 tries.
+
+**Since 1 January 2027, the question for a class also asks for exam hints**, such as "I always ask about that" or "you do not have to know this proof". The summary itself often had them, but the answer to this question replaces that whole part, so they were always lost. On a MacBook Air M3, with four made-up classes of one to three minutes, one of them without any task:
+
+| Wording, with Qwen3.5 9B | Tasks and dates | Exam hints | Tries for each class |
+|---|---|---|---|
+| Class, until 1 January | 28 of 30 | 0 of 12 | 3 |
+| **Class, now** | **69 of 70** | **21 of 28** | 7 |
+| The same, with two examples of a hint | 62 of 70 | 22 of 28 | 7 |
+
+None of them listed anything in the class without tasks. Five more wordings found fewer tasks or hints. Sometimes a hint brings the formulas along that it is about.
+
+Later that day, both models got the words from before and the words of now on the PC, 24 times each, with the public recordings and nine made-up talks:
+
+| What was found, before → now | Qwen3.5 9B | Qwen3.5 4B |
+|---|---|---|
+| Tasks and dates in classes | 444 → **438** of 480 | 351 → **399** of 480 |
+| Exam hints in classes | 87 → **174** of 360 | 34 → **155** of 360 |
+| Wrong ones in classes, such as a date that was left open | 5 → **0** of 96 | 42 → **31** of 96 |
+| Tasks and dates in meetings | 158 → **156** of 216 | 95 → **96** of 216 |
+| Wrong ones in meetings | 0 → **0** of 48 | 2 → **1** of 48 |
+
+So both keep the new words, and the smaller model gains the most from them. **Hints in the middle of a long lecture are still missed:** of three that were put into the 49 minutes of biology, such as "Inhibitors are something that I like to put on the midterm", neither model ever listed one. In the economics lecture, what will be on the midterm and on the final is there most of the time.
+
+**Since 2 January 2027, a rule says not to write "he" or "she" about somebody who speaks.** Nothing in a transcript says which one is right, but on the phone the larger model called a made-up Dr. Stone "he". On the PC, three made-up classes with a named professor were summarized eight times each, and the question about the tasks was asked eight times for each of 13 recordings:
+
+| Without the rule → with it | Qwen3.5 9B | Qwen3.5 4B |
+|---|---|---|
+| Summaries with a sentence that begins with He or She | 21 → **8** of 24 | 17 → **4** of 24 |
+| "he", "she", "his" and "her" in all of them | 48 → **25** | 31 → **13** |
+| Facts in them | 147 → **147** of 152 | 151 → **151** of 152 |
+| Tasks and dates, in classes and meetings | 205 → **212** of 240 | 184 → **191** of 240 |
+| Exam hints, in classes | 60 → **66** of 120 | 56 → **74** of 120 |
+| Wrong ones, in classes and meetings | 0 → **1** of 48 | 11 → **12** of 48 |
+
+So the rule costs nothing, but both models still break it. Some of what is left is "her sister", about a student who said "my sister". Five other wordings were no better. In a class about Marie Curie, she was still "she" in every summary.
+
+Before that, made-up recordings were tried on a MacBook Air M3 with Qwen3.5 9B, while other programs came first:
+
+| Recording | Time | What came out |
+|---|---|---|
+| A class of 47 minutes that ends with a discussion between four people | 250 s | Who suggested what, who does what, the date they agreed on, what is open, and both notes |
+| A lecture of 45 minutes without a discussion | 205 s | Nothing made up. The model wrote that there was no discussion, and Glaud took that part out |
+| The discussion alone, as a meeting | 58 s | The same as in the class, and the date that somebody refused is not listed as agreed |
+| Two classes of 59 and 91 seconds, transcribed from computer voices | 46 s and 1 minute | The same. In the shorter one nobody settled on a date, and the summary says so |
+
+### Phase 2 — Verified via `:localModels:evaluate`, before 26 December
 
 Three public recordings (MIT 7.016 F18 lecture 5, MIT 14.01 F18 lecture 11, AMI ES2004a meeting), three runs each with the app's own `Summarizer` and `Formulas` code on `llama.cpp` `b13712` (idle RTX 3090, `Vulkan1`, `-fa on -ctk q8_0 -ctv q8_0`, 0 anti-fact mistakes on both models):
 
@@ -160,6 +226,18 @@ End-to-end `llama-server` on OnePlus 15 via `adb shell` (`ctx = 16,384`, 1,853-t
 
 Inside Android's `untrusted_app` sandbox (`PhoneTest`, `app.glaud.local.test`, `Qwen3.5 9B Q4_0`), `fastrpc_apps_user` automatically routed through the `dsp-manager` HAL (`domain 3`): `probeHardware` reported `hasHtp=true, hasOpenCl=true`, the default chain loaded in `9,320 ms` and answered in `848 ms`, and explicit `HTP0` loaded in `7,194 ms` and answered in `839 ms`.
 
+**A whole class in Glaud itself**, on the same phone with Qwen3.5 9B on 1 January 2027: the 49-minute biology lecture, with the text that the phone had written, while it lay on a charger.
+
+- Both questions together took 3 minutes and 47 seconds, with 0.6 of one processor core. The battery went from 33.8 to 38.7 °C, and 1.6 GB of the memory stayed free. An earlier try that began at 36.4 °C was stopped after three and a half minutes, at 40.9 °C.
+- 16 of the 20 points on the checklist are in it, and nothing on it is wrong. The two tasks of the class became one: "Have a preview of the DNA reading material by Monday at 3".
+- **It explained terms that nobody had said.** The folder had a list of 81, and the summary went through all of them, although the instructions say to leave out those that never come up. So now the model only gets the ones that are in the text. On the PC, with the same model and text, 63 of 63 such terms were in the summary before, and none after that. It also became a third shorter, so the phone should be done sooner.
+
+**When a class begins during a summary**, the engine has to be gone with all of its memory. On Android, that went wrong one time in ten:
+
+- Java's `destroyForcibly` only asks a program to end there, and closes its input. The engine then closes the connection to the NPU while that is still at work, which `ggml-hexagon` takes for an error.
+- To report an error, ggml copies its own process and looks for a debugger in the copy. That copy sometimes waited forever, most likely for a lock that another thread held when it was made. With Qwen3.5 4B, it kept 3.3 GB.
+- With `GGML_NO_BACKTRACE=1` there is no such copy. Before, 3 of 30 stops left one behind. Since then, none of 60 did, and the engine was gone after 75 milliseconds at the latest.
+
 **MacBook Air M3 (16 GB, macOS 26.6.2, `llama.cpp` `b13712`, Metal `MTL0`):**
 
 `llama-server --list-devices` reports `MTL0: Apple M3 (12124 MiB, 12123 MiB free)` and `BLAS: Accelerate (0 MiB, 0 MiB free)`. `LlamaServer.parseDevices` detects `hasMetal=true` and `LocalModel.choose` selects **Qwen3.5 9B**.
@@ -216,10 +294,11 @@ It is not used as the default because `Qwen3.5 9B` (5.4 GB) comes within ~1% of 
 
 ## What to try next
 
-1. **Test `GPUOpenCL` fallback on a non-Hexagon phone** (or an Android device where the FastRPC HAL is restricted).
-2. **Per-course word lists** to fix misheard proper nouns (like "Cima" heard as "SEMA") where text context alone gives no clue.
-3. **Optional desktop/Mac-only tier evaluation:** consider Gemma 4 26B-A4B `UD-IQ2_XXS` (fast MoE, tight on 16 GB) or Qwen3.8 27B `UD-IQ2_XS` (90.6% quality once Vulkan/Metal speed improves).
-4. **Optional overnight MoE mode** (BigMoeOnEdge) only if users ask for a plugged-in, >20 GB tier.
+1. **Exam hints in the middle of a long lecture**, which both models overlook. A question of its own for them could help, or one for each part of the text. The engine still knows the transcript from the question before, so it would only cost the time to write the answer.
+2. **Try it on a computer with only a graphics chip inside the processor.** It should get the small model. That rests on the source of the engine and on a made-up report, because no such computer was at hand.
+3. **Test `GPUOpenCL` fallback on a non-Hexagon phone** (or an Android device where the FastRPC HAL is restricted).
+4. **Optional desktop/Mac-only tier evaluation:** consider Gemma 4 26B-A4B `UD-IQ2_XXS` (fast MoE, tight on 16 GB) or Qwen3.8 27B `UD-IQ2_XS` (90.6% quality once Vulkan/Metal speed improves).
+5. **Optional overnight MoE mode** (BigMoeOnEdge) only if users ask for a plugged-in, >20 GB tier.
 
 ### Measuring on a phone
 
@@ -231,6 +310,12 @@ adb install -r -t localModels/build/outputs/apk/androidTest/localModels-androidT
 adb push model.gguf /data/local/tmp/model.gguf
 adb shell am instrument -w -e model /data/local/tmp/model.gguf app.glaud.local.test/androidx.test.runner.AndroidJUnitRunner
 adb logcat -d -s GlaudTest
+```
+
+**Does the engine leave anything behind** when a recording stops it in the middle of its work? This stops it 30 times, takes about two minutes, and warms up the phone by a degree or two. Run it after every new version of llama.cpp, with a model of 2 GB or more, because a tiny one is gone too quickly for anything to go wrong:
+
+```powershell
+adb shell am instrument -w -e class app.glaud.local.PhoneTest#leavesNothingBehind -e model /data/local/tmp/model.gguf -e rounds 30 app.glaud.local.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 To compare the processor with the phone's other chips, unpack `llama-b13712-bin-android-arm64-snapdragon.tar.gz` from the [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b13712), then:
@@ -253,7 +338,7 @@ Any GGUF file works, without changing the app. Make a transcript once, then summ
 .\gradlew.bat :localModels:evaluate --args="C:/audio/out/transcript.json C:/audio/new facts=C:/audio/facts.txt model=C:/models/new.gguf"
 ```
 
-If the `recording.json` is next to the transcript, its marks, gaps and pictures count as well. Add `device=none` to leave out the graphics card, or `request={...}` for other settings. The rest is at the top of `Evaluate.kt`. The recordings behind the results are named in the files in `src/jvmTest/facts`. Run each at least three times, then read the summaries.
+If the `recording.json` is next to the transcript, its marks, gaps and pictures count as well. Without one, the model is told that the recording is from today. Add `device=none` to leave out the graphics card, or `request={...}` for other settings. The rest is at the top of `Evaluate.kt`. The recordings behind the results are named in the files in `src/jvmTest/facts`. Run each at least three times, then read the summaries.
 
 To switch, change `LocalModel.kt`: address with a fixed commit, exact size, SHA-256 and settings. Give the file a new name, and Glaud deletes the old one from people's devices. Then run the tests.
 

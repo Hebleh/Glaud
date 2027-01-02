@@ -52,4 +52,4 @@ To try your build next to somebody's real recordings, add `-Ptrial` to the Gradl
 - **Next** in [docs/PLAN.md](docs/PLAN.md) lists what is missing.
 - [localModels](localModels/README.md) has its own list for the summary models. That folder is separate from the rest, so nothing you do there can break recording.
 
-[docs/STRUCTURE.md](docs/STRUCTURE.md) shows what goes where, and how to add something without breaking the rest. [docs/DEVELOPING.md](docs/DEVELOPING.md) has all the ways to test.
+[docs/MAP.md](docs/MAP.md) shows where everything is, and how to add something without breaking the rest. [docs/DEVELOPING.md](docs/DEVELOPING.md) has all the ways to test.

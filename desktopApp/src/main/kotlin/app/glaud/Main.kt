@@ -31,14 +31,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
 import androidx.compose.ui.window.MenuBar
-import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowExceptionHandler
 import androidx.compose.ui.window.WindowExceptionHandlerFactory
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import app.glaud.audio.AFTER_CRASH
 import app.glaud.audio.CaptureHelper
 import app.glaud.audio.Signal
 import app.glaud.data.Mark
@@ -49,7 +53,9 @@ import app.glaud.ui.Tab
 import java.awt.Color
 import java.awt.Desktop
 import java.awt.RenderingHints
+import java.awt.SystemTray
 import java.awt.Taskbar
+import java.awt.TrayIcon.MessageType
 import java.awt.desktop.AppReopenedListener
 import java.awt.geom.Ellipse2D
 import java.awt.image.BufferedImage
@@ -63,7 +69,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 
-fun main() {
+fun main(vararg args: String) {
     if (CaptureHelper.isMac) keepFullSpeedWhileHidden()
     val root = (System.getProperty("glaud.home")?.let(::File) ?: dataFolder(File(System.getProperty("user.home")))).apply { mkdirs() }
 
@@ -79,7 +85,8 @@ fun main() {
     val app = DesktopApp(root)
     Runtime.getRuntime().addShutdownHook(Thread { app.glaud.recorder.stop() }) // shutting down or signing out mid-recording
     val continued = app.recover()
-    val screens = Screens(app, showRequest, File(root, "errors.txt"), continued)
+    // Whoever opens Glaud wants to see that it records again.
+    val screens = Screens(app, showRequest, File(root, "errors.txt"), continued, hidden = continued && AFTER_CRASH in args)
     // If the screens fail as a whole, a recording goes on without them while they are started again.
     while (!screens.run() && app.glaud.recorder.isRecording.value) Thread.sleep(1_000)
     lock.close()
@@ -103,11 +110,13 @@ private fun keepFullSpeedWhileHidden() = attempt {
 }
 
 /** The window and the tray icon. */
-private class Screens(private val app: DesktopApp, private val showRequest: File, private val errors: File, private val continued: Boolean) {
+private class Screens(private val app: DesktopApp, private val showRequest: File, private val errors: File, private val continued: Boolean, hidden: Boolean) {
     private val icon = iconWithDot(null).toPainter()
     private val recordingIcon = iconWithDot(Color(0xE5322D)).toPainter()
     private val troubleIcon = iconWithDot(Color(0xFFB300)).toPainter()
-    private var visible by mutableStateOf(!continued)
+    private val isTest = System.getProperty("glaud.keepNotifications") != null // so nothing comes up on the screen of whoever uses this computer
+    private val mac = if (CaptureHelper.isMac && !isTest) MacNotifications(showRequest) else null
+    private var visible by mutableStateOf(!hidden)
     private var crashes by mutableStateOf(0)
 
     /** Returns true when the user has quit, and false after a crash. */
@@ -145,7 +154,6 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     private fun ApplicationScope.Contents(onQuit: () -> Unit) {
-        val tray = rememberTrayState()
         val recording by app.glaud.recorder.isRecording.collectAsState()
         // Not the whole state, which changes all the time while recording and would keep the computer busy.
         val paused by remember { app.glaud.recorder.live.map { it?.paused == true }.distinctUntilChanged() }.collectAsState(false)
@@ -153,7 +161,7 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
             app.glaud.recorder.live.map { it != null && (it.paused || it.problem != null || it.signal == Signal.Silent) }.distinctUntilChanged()
         }.collectAsState(false)
         val status = if (trouble) troubleIcon else if (recording) recordingIcon else icon
-        SideEffect { app.glaud.recorder.watched = visible }
+        LaunchedEffect(visible) { if (visible) app.glaud.contactComputer() }
 
         LaunchedEffect(Unit) {
             if (CaptureHelper.isMac) {
@@ -169,24 +177,29 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                 delay(500)
             }
         }
+        fun notify(title: String, text: String, type: MessageType = MessageType.WARNING) {
+            if (isTest) println("notification: $title | $text")
+            else if (mac?.show(title, text, sound = type == MessageType.WARNING) != true) {
+                // Compose would drop what comes right at the start, such as the message after a crash.
+                attempt { SystemTray.getSystemTray().trayIcons.first().displayMessage(title, text, type) }
+            }
+        }
         LaunchedEffect(Unit) {
-            app.glaud.finished.collect { tray.sendNotification(Notification(it.recording.title, it.message)) }
+            app.glaud.finished.collect { notify(it.recording.title, it.message, MessageType.NONE) }
         }
         LaunchedEffect(Unit) {
             app.alerts.collect {
-                tray.sendNotification(Notification(it.title, it.text, Notification.Type.Warning))
+                notify(it.title, it.text)
                 jumpInDock(untilOpened = it.urgent)
             }
         }
         LaunchedEffect(Unit) {
-            if (continued) tray.sendNotification(Notification("Glaud had to restart", "Your recording is running again.", Notification.Type.Warning))
-            snapshotFlow { crashes }.drop(1).collect {
-                tray.sendNotification(Notification("Glaud had a problem", "Only the window was affected. Open it again from here.", Notification.Type.Warning))
-            }
+            if (continued) notify("Glaud had to restart", "Your recording is running again.")
+            snapshotFlow { crashes }.drop(1).collect { notify("Glaud had a problem", "Only the window was affected. Open it again from here.") }
         }
 
         val tooltip = if (trouble) "Glaud is recording no sound" else if (recording) "Glaud is recording" else "Glaud"
-        Tray(status, tray, tooltip, onAction = { visible = true }) {
+        Tray(status, tooltip = tooltip, onAction = { visible = true }) {
             if (recording) {
                 Item("Stop recording") { app.glaud.recorder.stop() }
                 Item("Mark this moment") { app.glaud.recorder.mark() }
@@ -230,11 +243,21 @@ private class Screens(private val app: DesktopApp, private val showRequest: File
                             override fun onDrop(event: DragAndDropEvent) = app.pictures.add(event.awtTransferable)
                         }
                     }
-                    Box(Modifier.dragAndDropTarget({ true }, drop)) { App(app.model) }
+                    RestsWhenClosed(visible) { Box(Modifier.dragAndDropTarget({ true }, drop)) { App(app.model) } }
                 }
             }
         }
     }
+}
+
+/** Compose only asks whether a window is minimized. Without this, a closed one goes on following everything that changes. */
+@Composable
+internal fun RestsWhenClosed(visible: Boolean, content: @Composable () -> Unit) {
+    val window by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val now = if (visible) maxOf(window, Lifecycle.State.CREATED) else Lifecycle.State.CREATED // read here, or nothing notices when it changes
+    val owner = remember { object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) } }
+    SideEffect { owner.lifecycle.currentState = now }
+    CompositionLocalProvider(LocalLifecycleOwner provides owner, content)
 }
 
 /** Only on a Mac. Notifications can be off there or hidden by a Focus, and macOS asks only once whether an app may send any. */

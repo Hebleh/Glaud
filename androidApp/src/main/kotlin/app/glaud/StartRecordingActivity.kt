@@ -2,45 +2,19 @@ package app.glaud
 
 import android.Manifest
 import android.app.ActivityManager
-import android.app.PendingIntent
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.service.quicksettings.Tile
-import android.service.quicksettings.TileService
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Starts and stops a recording from Quick Settings, without unlocking or opening the app. */
-class RecordTile : TileService() {
-    override fun onStartListening() {
-        val recording = glaud.recorder.isRecording.value
-        qsTile?.apply {
-            state = if (recording) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            subtitle = if (recording) "Tap to stop" else glaud.library.settings.value.defaultKind.label
-            updateTile()
-        }
-    }
-
-    override fun onClick() {
-        val live = glaud.recorder.live.value
-        when {
-            live == null -> startActivityAndCollapse(PendingIntent.getActivity(this, 0, Intent(this, StartRecordingActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            live.elapsedMs > 2_000 -> GlaudService.send(this, GlaudService.STOP) // a double tap must not stop what it just started
-        }
-    }
-
-    companion object {
-        fun refresh(context: Context) = requestListeningState(context, ComponentName(context, RecordTile::class.java))
-    }
-}
-
-/** See the manifest for why this exists. */
+/**
+ * Goes on with a recording or gets it the microphone back, for a tap on a warning. There is nothing to see, but Android only
+ * gives the microphone to something on the screen.
+ */
 class StartRecordingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

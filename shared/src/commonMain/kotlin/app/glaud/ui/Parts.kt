@@ -15,7 +15,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.store.ModelDownload
 import app.glaud.store.ModelState
 
@@ -46,7 +46,7 @@ fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(vertic
 /** A model to download or remove. */
 @Composable
 fun ModelRow(download: ModelDownload) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    val state by download.state.collectAsState()
+    val state by download.state.collectAsStateWithLifecycle()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text("${download.model.name}, ${sizeOf(download.model.bytes)}")
@@ -65,14 +65,14 @@ fun ModelRow(download: ModelDownload) = Column(verticalArrangement = Arrangement
 private fun sizeOf(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "${bytes / 1_000_000} MB"
 
 @Composable
-fun TextDialog(title: String, initial: String, label: String, onDismiss: () -> Unit, note: String? = null, onSave: (String) -> Unit) {
+fun TextDialog(title: String, initial: String, label: String, onDismiss: () -> Unit, note: String? = null, singleLine: Boolean = true, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = true)
+                OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = singleLine)
                 note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         },

@@ -9,11 +9,12 @@
 set -u
 cd "$(dirname "$0")/.."
 
-APP=$PWD/desktopApp/build/compose/binaries/main/app/Glaud.app
-WORK=$(mktemp -d) || exit 1
+APP=$PWD/desktopApp/build/compose/binaries.noindex/main/app/Glaud.app
+TEMP=$(mktemp -d) || exit 1
+WORK=$TEMP/glaud # a disk of its own, see survives_a_power_cut
 ID=20260101-120000-test
 AUDIO=$WORK/recordings/$ID/audio.opus
-OPTIONS="-Dglaud.home=$WORK -Dglaud.fakeMicrophone=1"
+OPTIONS="-Dglaud.home=$WORK -Dglaud.fakeMicrophone=1 -Dglaud.keepNotifications=1"
 failures=0
 
 pass() { echo "  ok    $1"; }
@@ -22,9 +23,9 @@ fail() { echo "  FAIL  $1"; failures=$((failures + 1)); }
 check() {
     local what=$1
     shift
-    if "$@" >"$WORK/output" 2>&1; then pass "$what"; else
+    if "$@" >"$TEMP/output" 2>&1; then pass "$what"; else
         fail "$what"
-        tail -5 "$WORK/output" | sed 's/^/        /'
+        tail -5 "$TEMP/output" | sed 's/^/        /'
         return 1
     fi
 }
@@ -44,6 +45,18 @@ grows() {
     echo "stuck at $(size) bytes"
     return 1
 }
+# A copy of a disk only has what has really arrived on it. Without more than Java's sync, that is missing up to 25 seconds.
+survives_a_power_cut() {
+    local before saved
+    before=$(size)
+    sleep 6
+    cp "$TEMP/disk.dmg" "$TEMP/cut.dmg"
+    hdiutil attach -quiet -nobrowse -mountpoint "$TEMP/cut" "$TEMP/cut.dmg" || return 1
+    saved=$(wc -c <"$TEMP/cut/recordings/$ID/audio.opus")
+    hdiutil detach -quiet -force "$TEMP/cut"
+    echo "Six seconds ago it had $before bytes. Only $saved of them are on the disk."
+    [ "$saved" -ge "$before" ]
+}
 # -128 means that Glaud said no. Without macOS's permission to ask it, there is another number, and Glaud never knew.
 refused() { echo "$answer"; [[ $answer == *-128* ]]; }
 same_app() { [ -n "$pid" ] && [ "$(app)" = "$pid" ]; }
@@ -60,12 +73,11 @@ is_finished() { [ ! -e "$WORK/active" ] && grep -Eq '"durationMs": *[1-9]' "$WOR
 [ "$(uname -sm)" = "Darwin arm64" ] || { echo "This needs a Mac with an Apple chip"; exit 2; }
 if pgrep -x Glaud >/dev/null; then echo "Quit Glaud first"; exit 2; fi
 
-old_options=$(launchctl getenv JAVA_TOOL_OPTIONS)
 clean_up() {
     rm -f "$WORK/active" # or else Glaud starts again
     app | xargs kill -9 2>/dev/null
-    if [ -n "$old_options" ]; then launchctl setenv JAVA_TOOL_OPTIONS "$old_options"; else launchctl unsetenv JAVA_TOOL_OPTIONS; fi
-    rm -rf "$WORK"
+    hdiutil detach -quiet -force "$WORK" 2>/dev/null
+    rm -rf "$TEMP" "$APP" # the app as well, or people find two Glauds and open the wrong one
 }
 trap clean_up EXIT
 
@@ -83,6 +95,7 @@ check "the summary engine runs" "$(find "$APP" -name llama-server)" --version
 check "this Mac's sound can be captured" hears "$(find "$APP" -name glaud-capture)"
 
 echo "Recording silence"
+hdiutil create -quiet -size 100m -fs APFS -layout NONE "$TEMP/disk.dmg" && hdiutil attach -quiet -nobrowse -mountpoint "$WORK" "$TEMP/disk.dmg" || { echo "Could not create a disk for it"; exit 1; }
 mkdir -p "$(dirname "$AUDIO")"
 base64 --decode >"$AUDIO" <<'END' # one second
 T2dnUwACAAAAAAAAAAAs6raJAAAAAPjjzwUBE09wdXNIZWFkAQE4AYA+AAAAAABPZ2dTAAAAAAAAAAAAACzqtokBAAAAYoBsuQEVT3B1c1RhZ3MFAAAAR2
@@ -91,12 +104,11 @@ xhdWQAAAAAT2dnUwAAgLsAAAAAAAAs6raJAgAAALvZ+ZEyAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw
 64//64//64//64//64//64//64//64//64//64//64//64//64//64//64//64//64//64//64//5PZ2dTAAS4vAAAAAAAACzqtokDAAAA33z4ogEDuP/+
 END
 echo "$ID" >"$WORK/active" # as if Glaud had died while recording it
-launchctl setenv JAVA_TOOL_OPTIONS "$OPTIONS" # the only way to reach an app that something else opens
-[ "$(launchctl getenv JAVA_TOOL_OPTIONS)" = "$OPTIONS" ] || { echo "Could not give Glaud a folder of its own"; exit 1; }
 
-export JAVA_TOOL_OPTIONS=$OPTIONS # an app opened from a terminal also gets what is set there
+export JAVA_TOOL_OPTIONS=$OPTIONS # "open" hands it on, also when Glaud starts itself again. Nobody else's Glaud gets it
 open "$APP"
 check "continues a recording that was cut off" grows 40 || { cat "$WORK/errors.txt" 2>/dev/null; exit 1; }
+check "has everything on the disk after six seconds" survives_a_power_cut
 pid=$(app)
 kill -9 $pid
 check "starts again after being killed, and goes on" grows 20

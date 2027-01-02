@@ -2,6 +2,7 @@ package app.glaud.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import app.glaud.data.Folder
 import app.glaud.data.Pairing
 import app.glaud.data.RecordingKind
 import app.glaud.picture.PicturesForChat
@@ -16,7 +17,9 @@ interface Platform {
     val isPhone: Boolean
 
     /** Asks for permission if needed, then records in the background. */
-    fun startRecording(kind: RecordingKind)
+    fun startRecording(kind: RecordingKind, folder: Folder? = null)
+
+    /** What people choose goes into the folder that is open. */
     fun importAudio()
 
     /** Lets people choose pictures for [AppModel.addPictures]. */
@@ -45,6 +48,9 @@ interface Platform {
 
     /** False if [app] would keep the pictures and drop the sound. */
     fun takesPicturesWithAudio(app: ChatApp) = true
+
+    /** Phone only: hands over the sound of a recording under a name that tells Glaud on another device when it was made. */
+    fun sendRecording(id: String, audio: File) = Unit
 
     /** Adds to a recording that was interrupted, or stopped by accident. */
     fun continueRecording(id: String)

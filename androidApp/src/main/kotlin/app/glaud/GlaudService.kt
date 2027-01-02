@@ -50,7 +50,7 @@ class GlaudService : Service() {
     private val blocked = MutableStateFlow(false)
 
     private fun status(live: LiveRecording? = glaud.recorder.live.value, jobs: List<Job> = glaud.processor.jobs.value) = Status(
-        live?.copy(level = 0f, elapsedMs = if (live.paused) live.elapsedMs else 0),
+        live?.copy(elapsedMs = if (live.paused) live.elapsedMs else 0),
         // The one being worked on, or else the next.
         jobs.find { it.progress != null } ?: jobs.firstOrNull(),
         blocked.value,
@@ -77,10 +77,11 @@ class GlaudService : Service() {
         when (intent?.action) {
             RECORD -> {
                 val kind = RecordingKind.valueOf(intent.getStringExtra(KIND)!!)
-                if (!record { glaud.recorder.start(kind) { MicrophoneSource(this) } }) Alerts.show(this, "Not recording", startError ?: "Open Glaud and start again.")
+                val folder = glaud.library.folders.find(intent.getStringExtra(FOLDER))
+                if (!record { glaud.recorder.start(kind, folder) { MicrophoneSource(this) } }) Alerts.show(this, "Not recording", startError ?: "Open Glaud and start again.")
             }
             CONTINUE -> {
-                val id = intent.getStringExtra(RECORDING)!!
+                val id = intent.identifier!!
                 if (!record { glaud.recorder.resume(id) { MicrophoneSource(this) } }) RecoveryReceiver.askToContinue(this, id)
             }
             // Asked for from the screen, which lets Android give the microphone back if it had been muted.
@@ -141,7 +142,7 @@ class GlaudService : Service() {
         blocked.value = live != null && foregroundServiceType == 0
         watch.check(
             live,
-            blocked = if (blocked.value) "This phone is set to stop Glaud in the background. Nothing more is recorded once you leave the app. Tap to fix." else null,
+            blocked = if (blocked.value) "Android is set to stop Glaud in the background. Nothing more is recorded once you leave the app. Tap to fix." else null,
             onCall = live != null && getSystemService(AudioManager::class.java).mode >= AudioManager.MODE_IN_CALL,
         )
         val now = SystemClock.elapsedRealtime()
@@ -175,7 +176,6 @@ class GlaudService : Service() {
             return false
         }
         shown = status
-        RecordTile.refresh(this)
         return true
     }
 
@@ -195,7 +195,6 @@ class GlaudService : Service() {
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         val live = status.live
         if (live != null) {
-            val elapsed = glaud.recorder.live.value?.elapsedMs ?: 0
             val silent = live.signal == Signal.Silent || live.problem == Problem.Microphone
             val running = !live.paused && !status.blocked && !silent
             builder.setContentTitle(
@@ -217,7 +216,7 @@ class GlaudService : Service() {
                         else -> "Tap Mark when something matters"
                     },
                 )
-                .setUsesChronometer(running).setShowWhen(running).setWhen(System.currentTimeMillis() - elapsed)
+                .setUsesChronometer(running).setShowWhen(running).setWhen(System.currentTimeMillis() - glaud.recorder.positionMs)
                 .addAction(action("Mark", MARK)).addAction(action(if (live.paused) "Resume" else "Pause", PAUSE)).addAction(action("Stop", STOP))
         } else {
             val title = status.job?.let { glaud.library.get(it.recordingId)?.title }
@@ -240,7 +239,6 @@ class GlaudService : Service() {
     override fun onDestroy() {
         scope.cancel()
         wakeLock?.release()
-        RecordTile.refresh(this)
         super.onDestroy()
     }
 
@@ -249,24 +247,26 @@ class GlaudService : Service() {
     companion object {
         private const val ID = 1
         private const val KIND = "kind"
+        private const val FOLDER = "folder"
         const val RECORD = "record"
         const val STOP = "stop"
         const val MARK = "mark"
         const val PAUSE = "pause"
         private const val PROCESS = "process"
         private const val CONTINUE = "continue"
-        private const val RECORDING = "recording"
         const val REFRESH = "refresh"
 
         /** Why the last recording could not start, for the app to show once. */
         @Volatile var startError: String? = null
 
-        fun startRecording(context: Context, kind: RecordingKind) {
-            context.startForegroundService(Intent(context, GlaudService::class.java).setAction(RECORD).putExtra(KIND, kind.name))
+        fun startRecording(context: Context, kind: RecordingKind, folder: String? = null) {
+            context.startForegroundService(Intent(context, GlaudService::class.java).setAction(RECORD).putExtra(KIND, kind.name).putExtra(FOLDER, folder))
         }
 
+        fun toContinue(context: Context, id: String): Intent = Intent(context, GlaudService::class.java).setAction(CONTINUE).setIdentifier(id)
+
         fun continueRecording(context: Context, id: String) {
-            context.startForegroundService(Intent(context, GlaudService::class.java).setAction(CONTINUE).putExtra(RECORDING, id))
+            context.startForegroundService(toContinue(context, id))
         }
 
         fun send(context: Context, action: String) {

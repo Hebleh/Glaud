@@ -17,6 +17,12 @@ class Receiver(private val library: Library, private val processor: Processor) {
     private fun partFile(id: String) = File(library.audioFile(id).parentFile, "audio.part")
     private fun sizeFile(id: String) = File(library.audioFile(id).parentFile, "audio.size")
 
+    /** Learns what the sender knows, and returns what both know now. */
+    fun exchange(theirs: Known): Known = library.run {
+        learn(theirs)
+        known()
+    }
+
     /**
      * Prepares for a recording and returns how much of its audio is already here.
      * @throws IllegalArgumentException if the details make no sense
@@ -27,12 +33,14 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val size = upload.audioBytes
         require(size in 1..MAX_AUDIO)
         val here = library.audioFile(id).length() // refuses ids that are not ids
-        library.addVoices(upload.voices)
+        library.learn(Known(upload.folders + listOfNotNull(upload.recording.folder), upload.voices))
+        if (library.deletedBytes(id) >= size) return size // it stays in the bin, unless it has been continued since
         if (here >= size) {
-            // Already here, for example when the sender missed the last reply. Make sure it gets processed. A recording
-            // only ever grows, so a longer one is not for the sender to replace.
-            if (library.transcript(id) == null) processor.enqueue(id, Step.Transcribe)
+            // Already here, for example when the sender missed the last reply, or wants it checked for other terms. Make sure
+            // it gets processed. A recording only ever grows, so a longer one is not for the sender to replace.
             update(upload.recording)
+            val transcript = library.writtenTranscript(id)
+            if (transcript == null || library.get(id)?.hasTermsAfter(transcript) == true) processor.enqueue(id, Step.Transcribe)
             return size
         }
         if (library.root.usableSpace < size * 2) throw IOException("Not enough free space")
@@ -40,10 +48,12 @@ class Receiver(private val library: Library, private val processor: Processor) {
         val details = (library.get(id) ?: upload.recording).withDetailsFrom(upload.recording)
         library.add(
             upload.recording.copy(
-                title = details.title, pictures = details.pictures,
+                title = details.title, folder = details.folder, marks = details.marks, removedNotes = details.removedNotes, talking = details.talking,
+                pictures = details.pictures, removedPictures = details.removedPictures,
                 durationMs = null, sendToComputer = false, received = true, error = null, attempts = 0, sentDetails = null,
             ),
         )
+        deleteRemovedPictures(id)
         val part = partFile(id)
         if (sizeFile(id).takeIf { it.exists() }?.readText() != "$size") part.delete()
         sizeFile(id).writeText("$size")
@@ -51,17 +61,30 @@ class Receiver(private val library: Library, private val processor: Processor) {
         return if (library.audioFile(id).length() == size) size else part.length()
     }
 
-    /** Takes over a new name and other pictures. Returns false if the recording is not here. */
+    /** Takes over a new name, another folder, and other notes and pictures. Returns false if the recording is not here. */
     fun update(changed: Recording): Boolean {
+        if (library.get(changed.id) == null) return false
+        library.folders.learn(listOfNotNull(changed.folder))
         library.update(changed.id) { it.withDetailsFrom(changed) }
+        deleteRemovedPictures(changed.id)
         return library.get(changed.id) != null
     }
 
-    /** Keeps what was named or added here. */
+    private fun deleteRemovedPictures(id: String) {
+        for (name in library.get(id)?.removedPictures.orEmpty()) if (Library.isPictureName(name)) library.pictureFile(id, name).delete()
+    }
+
+    /** Keeps what was named or added here. A note or picture that was taken out on one of the two stays out. */
     private fun Recording.withDetailsFrom(sender: Recording): Recording {
         val theirs = sender.pictures.filter { Library.isPictureName(it.file) }
         val mine = pictures.filter { own -> Library.isPictureName(own.file) && theirs.none { it.file == own.file } }
-        return copy(title = if (sender.isUnnamed) title else sender.title, pictures = (theirs + mine).sortedBy { it.atMs })
+        val removed = (removedPictures + sender.removedPictures).distinct()
+        val withoutNotes = (removedNotes + sender.removedNotes).distinct()
+        return copy(title = if (sender.isNamed) sender.title else title).into(library.folders.current(sender.folder) ?: folder).copy(
+            marks = (marks + sender.marks - withoutNotes.toSet()).distinct().sortedBy { it.atMs }, removedNotes = withoutNotes,
+            talking = (talking + sender.talking).distinct().sortedBy { it.atMs },
+            pictures = (theirs + mine).filter { it.file !in removed }.sortedBy { it.atMs }, removedPictures = removed,
+        )
     }
 
     /** The pictures that a recording mentions, but that are not here. */
@@ -101,14 +124,19 @@ class Receiver(private val library: Library, private val processor: Processor) {
         processor.enqueue(id, Step.Transcribe)
     }
 
-    /** Null if this computer does not have the recording. The transcript does not wait for the summary. */
+    /** Null if this computer does not have the recording, not even in its bin. The transcript does not wait for the summary. */
     fun result(id: String): RemoteResult? {
         val job = processor.jobs.value.find { it.recordingId == id }
-        val recording = library.get(id) ?: return null
+        val recording = library.get(id) ?: return if (library.deletedBytes(id) == 0L) null else {
+            val transcript = library.deletedTranscript(id)
+            RemoteResult(done = true, transcript, error = if (transcript == null) "The recording was deleted there, or combined with another one" else null)
+        }
         if (recording.durationMs == null) return RemoteResult(done = false)
-        val transcript = library.transcript(id)
+        val transcript = library.writtenTranscript(id)
+        val recognized = library.transcript(id)?.speakers.orEmpty().map { it.name }
+        val voices = library.voices.all.value.filter { it.name in recognized }
         val done = job == null && (transcript != null || recording.error != null)
-        return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError) else RemoteResult(done, transcript)
+        return if (done) RemoteResult(done, transcript, library.summary(id), recording.error, recording.summaryError, voices, library.folders.withGone) else RemoteResult(done, transcript, voices = voices)
     }
 
     private companion object {

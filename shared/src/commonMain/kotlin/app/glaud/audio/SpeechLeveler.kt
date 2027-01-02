@@ -3,6 +3,7 @@ package app.glaud.audio
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
@@ -23,12 +24,12 @@ class SpeechLeveler {
     /** Estimated level of the person talking, in dBFS, or null until speech has been heard. */
     val speechLevelDb: Float? get() = if (speech > 0f) toDb(speech) else null
 
+    private val wanted get() = if (speech > 0f) (TARGET / speech).coerceIn(1f, MAX_GAIN) else 1f
+
     /** Updates the level estimate without changing the audio. */
     fun observe(samples: FloatArray, from: Int = 0, to: Int = samples.size) {
         if (to <= from) return
-        var sum = 0f
-        for (i in from until to) sum += samples[i] * samples[i]
-        observe(sqrt(sum / (to - from)))
+        observe(loudness(samples, from, to))
     }
 
     /** The same, for about a tenth of a second whose average loudness is [rms]. */
@@ -37,18 +38,19 @@ class SpeechLeveler {
         // The noise floor drops at once and climbs slowly, so it settles on the quiet gaps between words.
         noise = if (noise == 0f) rms else min(rms, noise * 1.02f)
         if (rms > noise * 2f) {
-            val rate = if (rms > speech) 0.3f else 0.03f
-            speech = if (speech == 0f) rms else speech + (rms - speech) * rate
+            // Counted in decibels. Otherwise a single bump against the table would hide a quiet voice for the next ten seconds.
+            val rate = if (rms > speech) 0.3f else 0.05f
+            speech = if (speech == 0f) rms else speech * (rms / speech).pow(rate)
         }
     }
 
-    /** Levels [samples] in place. */
-    fun process(samples: FloatArray): FloatArray {
-        var from = 0
-        while (from < samples.size) {
-            val to = min(from + BLOCK, samples.size)
-            observe(samples, from, to)
-            val wanted = if (speech > 0f) (TARGET / speech).coerceIn(1f, MAX_GAIN) else gain
+    /** Levels [samples] in place, from [start] to [end]. */
+    fun process(samples: FloatArray, start: Int = 0, end: Int = samples.size): FloatArray {
+        val begins = speech == 0f && hearsSomebody(samples, start, end)
+        var from = start
+        while (from < end) {
+            val to = min(from + BLOCK, end)
+            if (!begins) observe(samples, from, to)
             val step = (wanted - gain) * 0.5f / (to - from)
             for (i in from until to) {
                 gain += step
@@ -57,6 +59,27 @@ class SpeechLeveler {
             from = to
         }
         return samples
+    }
+
+    /**
+     * Until somebody has spoken, this listens ahead. Otherwise the first words of a quiet voice stay quiet, and the recognizer
+     * misses them. It goes by the middle one of the louder parts, because a recording often begins with a bump, such as the tap on Record.
+     */
+    private fun hearsSomebody(samples: FloatArray, start: Int, end: Int): Boolean {
+        val parts = (start until end step BLOCK).map { loudness(samples, it, min(it + BLOCK, end)) }.filter { it >= SILENCE }.sorted()
+        if (parts.isEmpty()) return false
+        noise = if (noise == 0f) parts.first() else min(noise, parts.first())
+        val voice = parts.filter { it > noise * 2f }
+        if (voice.isEmpty()) return false
+        speech = voice[(voice.size - 1) / 2]
+        gain = wanted
+        return true
+    }
+
+    private fun loudness(samples: FloatArray, from: Int, to: Int): Float {
+        var sum = 0f
+        for (i in from until to) sum += samples[i] * samples[i]
+        return sqrt(sum / (to - from))
     }
 
     /** Leaves normal levels untouched and bends peaks over 0.7 smoothly towards 1. */

@@ -1,6 +1,5 @@
 package app.glaud.ui
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,15 +10,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -36,25 +36,27 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.audio.Signal
+import app.glaud.data.Folder
 import app.glaud.data.LibraryItem
 import app.glaud.data.Mark
-import app.glaud.data.Picture
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
-import app.glaud.data.Transcript
+import app.glaud.data.defaultTitle
 import app.glaud.data.formatTimestamp
 import app.glaud.recording.LiveRecording
 import app.glaud.store.ModelState
@@ -64,24 +66,35 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @Composable
 fun RecordingsScreen(model: AppModel) {
-    val items by model.glaud.library.items.collectAsState()
-    val jobs by model.glaud.processor.jobs.collectAsState()
-    val live by model.glaud.recorder.live.collectAsState()
-    val speechModel by model.glaud.speechModel.state.collectAsState()
-    val settings by model.glaud.library.settings.collectAsState()
-    val trash by model.glaud.library.trash.collectAsState()
+    val items by model.glaud.library.items.collectAsStateWithLifecycle()
+    val jobs by model.glaud.processor.jobs.collectAsStateWithLifecycle()
+    val live by model.glaud.recorder.live.collectAsStateWithLifecycle()
+    val speechModel by model.glaud.speechModel.state.collectAsStateWithLifecycle()
+    val settings by model.glaud.library.settings.collectAsStateWithLifecycle()
+    val trash by model.glaud.library.trash.collectAsStateWithLifecycle()
+    val folders by model.glaud.library.folders.all.collectAsStateWithLifecycle()
     var showTrash by remember { mutableStateOf(false) }
+    var addingFolder by remember { mutableStateOf(false) }
+    val folder = folders.find { it.isCalled(model.openFolder) }
+    val shown = items.filter { it.recording.folder?.name == folder?.name && it.recording.id != live?.id }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // A folder opens at its top, because that is where the record button is, however far down it was in the list of folders.
+    val ofFolders = rememberLazyListState()
+    val inFolder = key(folder?.name) { rememberLazyListState() }
+
+    LazyColumn(Modifier.fillMaxSize(), if (folder == null) ofFolders else inFolder, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (folder != null) item { FolderTitle(model, folder, shown.map { it.recording }) }
         item {
             val current = live
-            if (current == null) StartPanel(model) else LivePanel(model, current, items.find { it.recording.id == current.id }?.recording)
+            if (current == null) StartPanel(model, folder) else LivePanel(model, current, items.find { it.recording.id == current.id }?.recording)
             Spacer(Modifier.height(12.dp))
         }
+        if (folder != null && live == null) item { PeopleCard(model, folder) }
         items(model.platform.obstacles) { HintCard(it.text, it.button, warning = true, it.remove) }
         if (speechModel != ModelState.Ready && settings.computer == null) {
             item {
@@ -89,27 +102,40 @@ fun RecordingsScreen(model: AppModel) {
                 HintCard("You can record now. To get transcripts, download the speech model$phone.", "Open settings") { model.tab = Tab.Settings }
             }
         }
-        val finished = items.filter { it.recording.id != live?.id }
-        if (finished.isEmpty()) {
-            item {
-                Text(
-                    "Recordings appear here, with their transcripts.",
-                    Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        if (folder == null) {
+            item { Heading("Folders", "New folder") { addingFolder = true } }
+            if (folders.isEmpty()) item { Empty("Make one for each class or meeting, and record in it. Glaud then knows what a recording is about, and who speaks there.") }
+            items(folders, key = { "folder ${it.name}" }) { row ->
+                FolderRow(row, items.map { it.recording }.filter { it.folder?.name == row.name }, jobs) { model.openFolder = row.name }
             }
+            if (shown.isNotEmpty() && folders.isNotEmpty()) item { Heading("Not in a folder") }
+        } else if (shown.isEmpty()) {
+            item { Empty("Recordings appear here, with their transcripts.") }
         }
-        items(finished, key = { it.recording.id }) { item ->
+        items(shown, key = { it.recording.id }) { item ->
             RecordingRow(item, jobs.find { it.recordingId == item.recording.id }, item.recording.id == model.openRecording) {
                 model.open(item.recording.id)
             }
         }
-        if (trash.isNotEmpty()) {
+        if (trash.isNotEmpty() && folder == null) {
             item { TextButton(onClick = { showTrash = !showTrash }) { Text("Recently deleted (${trash.size})") } }
             if (showTrash) items(trash, key = { "deleted-${it.id}" }) { DeletedRow(it, model) }
         }
     }
+    if (addingFolder) FolderDialog(model, null, onDismiss = { addingFolder = false }) { model.openFolder = it.name }
 }
+
+@Composable
+private fun Heading(title: String, button: String? = null, onClick: () -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(title, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleMedium)
+    if (button != null) TextButton(onClick) {
+        Icon(Icons.Add, contentDescription = null, Modifier.size(18.dp))
+        Text(" $button")
+    }
+}
+
+@Composable
+private fun Empty(text: String) = Text(text, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 private fun DeletedRow(recording: Recording, model: AppModel) = Row(
@@ -139,8 +165,8 @@ private fun Panel(content: @Composable () -> Unit) = Surface(
 }
 
 @Composable
-private fun StartPanel(model: AppModel) = Panel {
-    val settings by model.glaud.library.settings.collectAsState()
+private fun StartPanel(model: AppModel, folder: Folder?) = Panel {
+    val settings by model.glaud.library.settings.collectAsStateWithLifecycle()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (kind in RecordingKind.entries) {
             FilterChip(
@@ -151,13 +177,14 @@ private fun StartPanel(model: AppModel) = Panel {
         }
     }
     Button(
-        onClick = { model.platform.startRecording(settings.defaultKind) },
+        onClick = { model.platform.startRecording(settings.defaultKind, folder) },
         modifier = Modifier.fillMaxWidth().height(56.dp),
         colors = ButtonDefaults.buttonColors(RecordRed, Color.White),
     ) {
         Icon(Icons.Mic, contentDescription = null)
         Spacer(Modifier.width(8.dp))
-        Text("Record", style = MaterialTheme.typography.titleMedium)
+        val name = folder?.let { " " + defaultTitle(settings.defaultKind, Instant.now(), it) }.orEmpty()
+        Text("Record$name", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (model.platform.canRecordComputerAudio) {
         val kind = settings.defaultKind
@@ -176,10 +203,21 @@ private fun StartPanel(model: AppModel) = Panel {
     }
 }
 
+/** Moves ten times a second for as long as a class takes. So it has no animation, and only draws itself again. */
+@Composable
+private fun LevelMeter(loudness: StateFlow<Float>, color: Color) {
+    val level = loudness.collectAsStateWithLifecycle()
+    Box(
+        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+            .drawBehind { drawRect(color, size = size.copy(width = size.width * level.value)) },
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LivePanel(model: AppModel, live: LiveRecording, recording: Recording?) = Panel {
     val recorder = model.glaud.recorder
+    var changing by remember { mutableStateOf<Mark?>(null) }
     if (recording != null) Name(model, recording, MaterialTheme.typography.titleMedium)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(if (live.paused) MaterialTheme.colorScheme.outline else RecordRed))
@@ -195,10 +233,7 @@ private fun LivePanel(model: AppModel, live: LiveRecording, recording: Recording
             Text(" ${recording.pictures.size}")
         }
     }
-    val level by animateFloatAsState(live.level)
-    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-        Box(Modifier.fillMaxWidth(level).fillMaxHeight().background(if (live.signal == Signal.Good) MaterialTheme.colorScheme.primary else MarkAmber))
-    }
+    LevelMeter(recorder.level, if (live.signal == Signal.Good) MaterialTheme.colorScheme.primary else MarkAmber)
     Text(
         when {
             live.problem != null -> live.problem.message
@@ -229,6 +264,10 @@ private fun LivePanel(model: AppModel, live: LiveRecording, recording: Recording
             Text(" Stop")
         }
     }
+    if (recording != null) TalkingChips(model, live, recording)
+    NoteField(model, live.id, live.elapsedMs)
+    if (recording != null) for (note in recording.notes.reversed()) NoteRow(note) { changing = note }
+    changing?.let { NoteDialog(model, recording!!, it, onDismiss = { changing = null }) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
         if (model.platform.isPhone) OutlinedButton(onClick = model.platform::takePicture, contentPadding = PaddingValues(horizontal = 16.dp)) {
             Icon(Icons.Camera, contentDescription = null, Modifier.size(18.dp))
@@ -255,7 +294,7 @@ private fun HintCard(text: String, button: String, warning: Boolean = false, onC
 
 @Composable
 private fun RecordingRow(item: LibraryItem, job: Job?, selected: Boolean, onClick: () -> Unit) {
-    val recording = item.recording
+    val recording = item.recording.into(null) // in a folder, most of them would have the same name
     Surface(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
@@ -263,7 +302,7 @@ private fun RecordingRow(item: LibraryItem, job: Job?, selected: Boolean, onClic
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(recording.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(dateOf(recording.createdAtMs), recording.durationMs?.let(::formatTimestamp), statusOf(item, job)).joinToString("  ·  "),
+                listOfNotNull(dateOf(recording.createdAtMs).takeIf { !recording.isUnnamed }, recording.durationMs?.let(::formatTimestamp), statusOf(item, job)).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (recording.error != null && job == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )

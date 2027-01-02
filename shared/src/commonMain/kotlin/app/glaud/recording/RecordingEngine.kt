@@ -1,10 +1,12 @@
 package app.glaud.recording
 
+import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.PcmSource
 import app.glaud.audio.SAMPLE_RATE
 import app.glaud.audio.Signal
 import app.glaud.audio.SignalMeter
+import app.glaud.data.Gap
 import app.glaud.data.attempt
 import java.io.File
 import java.io.IOException
@@ -27,10 +29,9 @@ enum class Problem(val message: String) {
 
 data class LiveRecording(
     val id: String,
+    /** Up to a second old, see [RecordingEngine.savedMs]. */
     val elapsedMs: Long = 0,
     val paused: Boolean = false,
-    /** Current loudness from 0 to 1, for the level meter. */
-    val level: Float = 0f,
     val signal: Signal = Signal.Good,
     val markCount: Int = 0,
     val problem: Problem? = null,
@@ -55,13 +56,14 @@ class RecordingEngine(
     source: PcmSource,
     private val reopen: () -> PcmSource,
     private val freeSpace: () -> Unit = {},
-    private val append: Boolean = false,
-    private val openWriter: (File) -> OggOpusWriter = { if (append) OggOpusWriter.append(it) else OggOpusWriter(it) },
+    /** How long the recording already is that this goes on with, or null for a new one. */
+    continuesAtMs: Long? = null,
+    private val openWriter: (File) -> OggOpusWriter = { if (continuesAtMs != null) OggOpusWriter.append(it) else OggOpusWriter(it) },
     private val timing: Timing = Timing(),
-    private val onGap: (atMs: Long, lostMs: Long) -> Unit = { _, _ -> },
+    private val onGap: (Gap) -> Unit = {},
     private val onClock: (atMs: Long, timeMs: Long) -> Unit = { _, _ -> },
-    /** Whether someone is looking, so that the level has to move with the voice. */
-    private val watched: () -> Boolean = { true },
+    /** Current loudness from 0 to 1, for the level meter. It changes ten times a second, so it is not a part of [state]. */
+    private val onLevel: (Float) -> Unit = {},
     private val onFinished: (durationMs: Long, error: Throwable?) -> Unit,
 ) {
     /** Shortened in tests. */
@@ -70,7 +72,7 @@ class RecordingEngine(
         val wallClock: () -> Long = System::currentTimeMillis,
     )
 
-    private val _state = MutableStateFlow(LiveRecording(id))
+    private val _state = MutableStateFlow(LiveRecording(id, elapsedMs = continuesAtMs ?: 0))
     val state: StateFlow<LiveRecording> = _state.asStateFlow()
 
     /** [lostMs] is how long nothing was heard before this block, and [timeMs] what the clock on the wall said when it began. */
@@ -86,7 +88,9 @@ class RecordingEngine(
     @Volatile private var capture = Capture { source }
     @Volatile private var stopping = false
     @Volatile private var storageFull = false
-    @Volatile private var savedMs = 0L
+    /** How much there is so far, to the tenth of a second. */
+    @Volatile var savedMs = continuesAtMs ?: 0
+        private set
     private val thread = Thread(::run, "glaud-recorder").apply { priority = Thread.MAX_PRIORITY }
 
     fun start() {
@@ -94,7 +98,10 @@ class RecordingEngine(
         thread.start()
     }
 
-    fun setPaused(paused: Boolean) = _state.update { it.copy(paused = paused, level = 0f) }
+    fun setPaused(paused: Boolean) {
+        _state.update { it.copy(paused = paused) }
+        onLevel(0f)
+    }
 
     /** Counts a mark and returns its position in the recording. */
     fun mark(): Long {
@@ -185,7 +192,9 @@ class RecordingEngine(
             } catch (e: Throwable) {
                 error = error ?: e
             }
-            onFinished(writer?.lengthMs ?: 0, error)
+            // What never got out of memory is not in the recording.
+            val saved = if (error == null) null else runCatching { OggOpusReader.durationMs(file) }.getOrNull()
+            onFinished(saved ?: writer?.lengthMs ?: 0, error)
         }
     }
 
@@ -225,7 +234,8 @@ class RecordingEngine(
             if (capture.stalled() && System.nanoTime() >= nextOpen) {
                 nextOpen = System.nanoTime() + timing.retryMs.milliseconds
                 survive {
-                    _state.update { it.copy(problem = Problem.Microphone, level = 0f) }
+                    _state.update { it.copy(problem = Problem.Microphone) }
+                    onLevel(0f)
                     capture.retire()
                     capture = Capture(reopen).also { it.start() }
                 }
@@ -245,18 +255,19 @@ class RecordingEngine(
                 attempt(freeSpace)
             }
         }
-        if (block.lostMs > GAP_MS) attempt { onGap(at, block.lostMs) }
+        if (block.lostMs > GAP_MS) attempt { onGap(Gap(at, block.lostMs)) }
         noteClock(at, block.timeMs)
         noteMuted(block.muted, at)
         savedMs = writer.lengthMs
         val (level, signal) = meter.measure(block.samples)
+        onLevel(level)
         fun LiveRecording.now() = copy(
-            elapsedMs = savedMs, level = level, signal = if (block.muted) Signal.Silent else signal,
+            elapsedMs = savedMs, signal = if (block.muted) Signal.Silent else signal,
             problem = problem.takeIf { it != Problem.Microphone }, computerHeard = block.computerHeard, microphoneName = block.microphoneName,
         )
-        // Each change wakes up everything that shows it. In the background once a second is enough, except for news.
+        // Each change wakes up everything that shows it. Once a second is enough, except for news.
         val shown = _state.value
-        if (watched() || savedMs - shown.elapsedMs >= 1_000 || shown.now() != shown.copy(elapsedMs = savedMs, level = level)) _state.update { it.now() }
+        if (savedMs - shown.elapsedMs >= 1_000 || shown.now() != shown.copy(elapsedMs = savedMs)) _state.update { it.now() }
     }
 
     /** Even running out of memory must not end a recording. */
@@ -271,7 +282,7 @@ class RecordingEngine(
     private fun noteMuted(muted: Boolean, atMs: Long) {
         val from = mutedFromMs ?: atMs
         mutedFromMs = if (muted) from else null
-        if (!muted && atMs - from > GAP_MS) attempt { onGap(from, atMs - from) }
+        if (!muted && atMs - from > GAP_MS) attempt { onGap(Gap(from, atMs - from, silent = true)) }
     }
 
     /**

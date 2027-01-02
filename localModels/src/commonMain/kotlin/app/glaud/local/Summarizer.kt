@@ -3,6 +3,7 @@ package app.glaud.local
 import app.glaud.data.Recording
 import app.glaud.data.Transcript
 import app.glaud.data.formatTimestamp
+import app.glaud.prompt.GROUP_HEADING
 import app.glaud.prompt.buildSummaryPrompt
 import app.glaud.prompt.pictureLabel
 import app.glaud.prompt.tasksHeading
@@ -13,10 +14,12 @@ import app.glaud.prompt.transcriptLines
  * separately, because losing one of those is the worst mistake a summary can make.
  */
 class Summarizer(private val model: LanguageModel) {
-    private val inputTokens = model.contextTokens - PROMPT_TOKENS - ANSWER_TOKENS
-
-    suspend fun summarize(recording: Recording, transcript: Transcript, onProgress: (Float) -> Unit = {}): String {
-        var pieces = pieces(transcriptLines(transcript, recording))
+    suspend fun summarize(whole: Recording, transcript: Transcript, onProgress: (Float) -> Unit = {}): String {
+        val lines = transcriptLines(transcript, whole)
+        // Small models write about every term on the list, also about those that nobody mentioned.
+        val recording = whole.copy(folder = whole.folder?.let { folder -> folder.copy(terms = folder.terms.filter { isSaid(it, lines) }) })
+        val room = model.contextTokens - PROMPT_TOKENS - ANSWER_TOKENS - mostTokens(recording.terms.joinToString())
+        var pieces = pieces(lines, room)
         if (transcript.segments.isEmpty() || pieces.isEmpty()) return "" // models make something up from pictures alone
         val calls = if (pieces.size == 1) 2 else pieces.size * 2 + 1
         var finished = 0
@@ -40,20 +43,20 @@ class Summarizer(private val model: LanguageModel) {
                 if (round == 0) tasks += tasksIn(ask(buildTasksPrompt(recording, piece), TASK_TOKENS))
                 "Part ${i + 1}:\n" + ask(buildPartPrompt(recording, piece, i + 1, pieces.size), PART_TOKENS)
             }
-            pieces = pieces(notes.flatMap { it.lines() })
+            pieces = pieces(notes.flatMap { it.lines() }, room)
             round++
         }
         val text = pieces.single()
         if (round == 0) tasks += tasksIn(ask(buildTasksPrompt(recording, text), TASK_TOKENS))
         val summary = ask(if (round == 0) buildSummaryPrompt(recording, text) else buildCombinePrompt(recording, text), ANSWER_TOKENS)
         onProgress(1f)
-        return plainFormulas(withPictures(withTasks(normalizeHeadings(summary), tasks, tasksHeading(recording.kind)), recording, transcript))
+        return plainFormulas(withPictures(withTasks(withoutEmptyDiscussion(normalizeHeadings(summary)), tasks, tasksHeading(recording.kind)), recording, transcript))
     }
 
-    /** As few pieces as the model can read. A word takes up to twice as many tokens in some languages as in English, so the model counts. */
-    private suspend fun pieces(lines: List<String>): List<String> {
+    /** As few pieces of up to [room] tokens as possible. A word takes up to twice as many in some languages as in English, so the model counts. */
+    private suspend fun pieces(lines: List<String>, room: Int): List<String> {
         val text = lines.joinToString("\n")
-        return split(lines, (inputTokens.toLong() * estimateTokens(text) / model.count(text).coerceAtLeast(1)).toInt())
+        return split(lines, (room.toLong() * estimateTokens(text) / model.count(text).coerceAtLeast(1)).toInt())
     }
 
     internal companion object {
@@ -63,6 +66,12 @@ class Summarizer(private val model: LanguageModel) {
         const val TASK_TOKENS = 500
         const val QUOTE_LENGTH = 160
 
+        /** Whether [lines] have the word [term] or its plural. A "reaction" is no ion, and "based on" is no base. */
+        private fun isSaid(term: String, lines: List<String>): Boolean {
+            val word = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(term) + "(?:e?s)?(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+            return lines.any(word::containsMatchIn)
+        }
+
         /** The list items in an answer to [buildTasksPrompt], filtered and deduplicated. */
         fun tasksIn(answer: String): List<String> = answer.lines().map { it.trim() }
             .filter { Regex("(?:[-*]|\\d+[.)]) .+").matches(it) }
@@ -70,8 +79,8 @@ class Summarizer(private val model: LanguageModel) {
             .filterNot { NOTHING.matches(it.removePrefix("- [ ] ")) || DONE.containsMatchIn(it) }
             .distinctBy { task -> task.replace(TIME, "").lowercase().filter(Char::isLetterOrDigit) } // the same one, mentioned again later
 
-        /** How models say that there is nothing to list, although they were asked not to list that. */
-        private val NOTHING = Regex("\\W*(?:none|nothing|n/a|no (?:\\w+ ){0,8}(?:mentioned|assigned|given|stated|discussed)\\b.*)\\W*", RegexOption.IGNORE_CASE)
+        /** How models say that there is nothing to list, although they were asked not to list that. What "will" be is a hint about an exam. */
+        private val NOTHING = Regex("\\W*(?:none|nothing|n/a|no (?!.*\\bwill\\b)(?:\\w+ ){0,8}(?:mentioned|assigned|given|stated|discussed)\\b.*)\\W*", RegexOption.IGNORE_CASE)
 
         /** What was done in this meeting is no task any more. A next meeting still is one, so this has to be exact. */
         private val DONE = Regex("\\(during (?:the|this|the first|the current) meeting\\)", RegexOption.IGNORE_CASE)
@@ -90,6 +99,20 @@ class Summarizer(private val model: LanguageModel) {
                     line
                 }
             }
+        }
+
+        private val noDiscussion = Regex(
+            """\W*((none|nothing|n/a|not applicable)( \w+){0,2}\W*|(there (is|was|were) )?no ((\w+ ){0,2}(discussion|conversation)|group (work|activity))\b.*)""", RegexOption.IGNORE_CASE,
+        )
+
+        /** Small models would rather write that there was no discussion than leave out its heading. In doubt it stays. */
+        fun withoutEmptyDiscussion(summary: String): String {
+            val lines = summary.lines()
+            val from = lines.indexOfFirst { it.startsWith("#") && GROUP_HEADING in it }.takeIf { it >= 0 } ?: return summary
+            val to = (from + 1..lines.lastIndex).firstOrNull { lines[it].startsWith("#") } ?: lines.size
+            val said = lines.subList(from + 1, to).filter { it.isNotBlank() }
+            val isEmpty = said.isEmpty() || said.size == 1 && noDiscussion.matches(said.single())
+            return if (isEmpty) (lines.take(from) + lines.drop(to)).joinToString("\n") else summary
         }
 
         /** Puts [tasks] under [heading], in place of whatever the summary said there. */

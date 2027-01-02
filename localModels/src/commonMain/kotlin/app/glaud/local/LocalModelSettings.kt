@@ -10,7 +10,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -19,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.glaud.store.Library
 import app.glaud.ui.Hint
 import app.glaud.ui.ModelRow
@@ -29,13 +29,14 @@ import app.glaud.ui.Toggle
 /** What this module adds to the settings screen. */
 @Composable
 internal fun LocalModelSettings(models: OnDeviceModels, library: Library, isPhone: Boolean, onMessage: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    val settings by library.settings.collectAsState()
+    val settings by library.settings.collectAsStateWithLifecycle()
     Section("Summaries on this device")
     val download by produceState(models.begun(), models) { if (value == null) value = models.best() }
     download?.let { ModelRow(it) } ?: Hint("Choosing a model for this device")
     if (!isPhone) Toggle("Summarize automatically after transcribing", settings.summarizeAutomatically) { on ->
         library.updateSettings { it.copy(summarizeAutomatically = on) }
     }
+    if (!isPhone) Hint("Keeps this computer busy for some minutes after every recording, also after those from your other devices. Without it, a summary is one tap away.")
     if (!isPhone) OwnServerSection(models, onMessage)
 }
 
@@ -48,7 +49,7 @@ private fun OwnServerSection(models: OnDeviceModels, onMessage: (String) -> Unit
     var editingContext by remember { mutableStateOf(false) }
     val find = { address: String?, key: String -> models.findServers(address, key, onMessage) }
     val choices = models.offered
-    val server = models.server.collectAsState().value
+    val server = models.server.collectAsStateWithLifecycle().value
     if (choices != null) {
         for (choice in choices) Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {

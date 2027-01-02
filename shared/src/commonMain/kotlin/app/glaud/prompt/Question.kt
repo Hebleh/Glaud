@@ -17,7 +17,7 @@ class PassageSearch(passages: List<Passage>) {
     private class Entry(val passage: Passage, val counts: Map<String, Int>, val length: Int)
 
     private val entries = passages.map { passage ->
-        val words = words("${passage.recording.title} ${passage.text}")
+        val words = words("${passage.recording.folder?.name.orEmpty()} ${passage.recording.title} ${passage.text}")
         Entry(passage, words.groupingBy { it }.eachCount(), words.size)
     }
     private val averageLength = entries.map { it.length }.average()
@@ -94,10 +94,11 @@ class PassageSearch(passages: List<Passage>) {
                 if (lines.isNotEmpty()) passages += Passage(recording, startMs, lines.joinToString("\n"))
                 lines.clear()
             }
-            for (segment in transcript.segments) {
-                if (lines.isEmpty()) startMs = segment.startMs
-                // No timestamps here: small models mistake [00:40] for a citation.
-                lines += (transcript.speakerLabel(segment)?.let { "$it: " } ?: "") + segment.text
+            // No timestamps here: small models mistake [00:40] for a citation.
+            val spoken = transcript.segments.map { it.startMs to (transcript.speakerLabel(it)?.let { name -> "$name: " } ?: "") + it.text }
+            for ((atMs, line) in (spoken + recording.notes.map { it.atMs to "My note: ${it.note}" }).sortedBy { it.first }) {
+                if (lines.isEmpty()) startMs = atMs
+                lines += line
                 if (lines.sumOf { it.length } > 800) flush()
             }
             flush()

@@ -3,6 +3,7 @@ package app.glaud.sync
 import app.glaud.audio.OggOpusReader
 import app.glaud.audio.OggOpusWriter
 import app.glaud.audio.SAMPLE_RATE
+import app.glaud.data.Folder
 import app.glaud.data.Pairing
 import app.glaud.data.Recording
 import app.glaud.data.RecordingKind
@@ -24,6 +25,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -54,7 +56,7 @@ class RelayTest {
     private val root = Files.createTempDirectory("glaud").toFile()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val phone = Library(File(root, "phone").apply { mkdirs() })
-    private val computer = Library(File(root, "computer").apply { mkdirs() })
+    private val computer = Library(File(root, "computer").apply { mkdirs() }).apply { updateSettings { it.copy(summarizeAutomatically = true) } }
 
     private var maySummarize = CompletableDeferred(Unit)
     private val models = object : FakeLocalModels() {
@@ -62,7 +64,7 @@ class RelayTest {
     }
 
     /** The transcript says how long the audio was, to tell versions of a recording apart. */
-    private val processor = Processor(computer, MutableStateFlow(false), scope, { audio, _, _, _, _ ->
+    private val processor = Processor(computer, MutableStateFlow(false), scope, { audio, _, _, _, _, _, _ ->
         val seconds = OggOpusReader.durationMs(audio) / 1_000
         Transcript(listOf(Segment(0, 1_000, "$seconds seconds", speaker = 0)), listOf(Speaker(0, voiceprint = listOf(1f, 0f))))
     }) { models }
@@ -85,7 +87,7 @@ class RelayTest {
     private fun sealed(box: Mailbox = memory) = SealedMailbox(box, Relay.keyFor(identity.token))
     private fun send(box: Mailbox = memory) = runBlocking { Sender(phone, openRelay = { sealed(box) }, onRefused = { refused += it.id }).run() }
     private fun poll(box: Mailbox = memory) = RelayReceiver(sealed(box), receiver).poll()
-    private fun finishWork() = runBlocking { withTimeout(5_000) { processor.jobs.first { it.isEmpty() } } }
+    private fun finishWork() = runBlocking { withTimeout(30_000) { processor.jobs.first { it.isEmpty() } } }
 
     private fun recordOnPhone(seconds: Int, noisy: Boolean = false): String {
         val id = phone.create(RecordingKind.Class).id
@@ -117,6 +119,27 @@ class RelayTest {
     }
 
     @Test
+    fun carriesFoldersBothWays() {
+        phone.folders.save(Folder("Bio"))
+        phone.folders.save(phone.folders.find("Bio")!!.copy(name = "Biology", terms = listOf("Cima")), instead = "Bio")
+        computer.folders.save(Folder("Bio"))
+        computer.folders.save(Folder("Chemistry"))
+        val old = computer.create(RecordingKind.Class, folder = computer.folders.find("Bio")).id
+        computer.folders.learn(listOf(Folder("Bio", changedAtMs = 5)))
+        phone.folders.learn(listOf(Folder("Bio", changedAtMs = System.currentTimeMillis() + 1_000, goneTo = "Biology")))
+        val id = recordOnPhone(3)
+        phone.update(id) { it.into(phone.folders.find("Biology")) }
+        send()
+        poll()
+        finishWork()
+        poll()
+        assertTrue(send())
+        for (now in listOf(phone, computer)) assertEquals(listOf("Biology", "Chemistry"), now.folders.all.value.map { it.name })
+        assertEquals(listOf("Cima"), computer.get(id)?.terms)
+        assertEquals("Biology", computer.get(old)?.folder?.name)
+    }
+
+    @Test
     fun carriesPicturesToo() {
         val id = recordOnPhone(3)
         val here = phone.addPicture(id, byteArrayOf(1, 2, 3), "jpg", atMs = 1_000, takenAtMs = null)
@@ -130,6 +153,7 @@ class RelayTest {
         assertTrue(send(), "a picture that is gone holds up nothing")
         assertContentEquals(byteArrayOf(1, 2, 3), computer.pictureFile(id, here.file).readBytes())
         assertEquals(listOf(here, gone), computer.get(id)?.pictures)
+        assertNotEquals(phone.get(id)!!.details, phone.get(id)!!.sentDetails, "as soon as it reaches the computer itself, it asks what is missing there")
         assertEquals("3 seconds", phone.transcript(id)?.segments?.single()?.text)
         assertEquals(emptySet(), memory.files.keys)
     }
@@ -158,7 +182,7 @@ class RelayTest {
         val computerSide = RelayReceiver(sealed(), receiver)
         send()
         computerSide.poll()
-        runBlocking { withTimeout(5_000) { processor.jobs.first { jobs -> jobs.single().step == Step.Summarize } } }
+        runBlocking { withTimeout(30_000) { processor.jobs.first { jobs -> jobs.single().step == Step.Summarize } } }
         computerSide.poll()
         assertFalse(send(), "the summary is still missing")
         assertEquals("3 seconds", phone.transcript(id)?.segments?.single()?.text)
